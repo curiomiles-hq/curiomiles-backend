@@ -205,6 +205,20 @@ Environment variables are validated with Zod at startup (`src/infrastructure/con
 The ESLint boundary rules will flag any attempt to import an outer layer from an
 inner one.
 
+## Documentation
+
+Living documentation lives in [`docs/`](docs/README.md):
+
+- [Business rules](docs/business-rules.md) — numbered rules, error codes, enforcement, tests
+- [Architecture](docs/architecture.md) — layers, dependency rule, flows, decisions
+- [Code logic](docs/code-logic.md) — module-by-module behavior
+- [Decisions (ADRs)](docs/decisions/README.md) — significant technical decisions
+
+The project skill
+[`.claude/skills/curiomiles-docs/SKILL.md`](.claude/skills/curiomiles-docs/SKILL.md)
+and [`CLAUDE.md`](CLAUDE.md) require these documents to be updated with every
+coding change.
+
 ## Notes
 
 - Authentication/authorization is not wired yet; the user module is the

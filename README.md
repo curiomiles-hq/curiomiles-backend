@@ -127,14 +127,23 @@ curl http://localhost:4000/health
 
 ## API
 
-Base path: `/api/v1`
+Health is at `/health`; all business endpoints are under `/api/v1`. Full
+contracts, examples, pagination, data ownership, and attribution are in
+[`docs/api.md`](docs/api.md).
 
-| Method | Path         | Description                    |
-| ------ | ------------ | ------------------------------ |
-| GET    | `/health`    | Liveness probe                 |
-| POST   | `/users`     | Register a user                |
-| GET    | `/users`     | List users (`?limit=&offset=`) |
-| GET    | `/users/:id` | Fetch a user by id             |
+| Area         | Endpoints                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| Users        | `POST /users`, `GET /users`, `GET /users/:id`                                                                             |
+| Regions      | `GET /regions`, `GET /regions/:id`, `GET /regions/:id/countries`, `POST /regions`                                         |
+| Countries    | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                       |
+| Cities       | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`                                                      |
+| Currencies   | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                              |
+| Destinations | `POST /destinations`, `GET /destinations`, `GET /destinations/:id`, `PATCH /destinations/:id`, `DELETE /destinations/:id` |
+
+List endpoints default to 20 items (max 100) and return `{ data, meta }`. City
+search is a case-insensitive name prefix; nearby results are sorted by distance.
+`POST /regions`, `POST /cities`, and `POST /currencies` add app-owned custom
+records; the reference collections are never modified.
 
 Create a user:
 
@@ -157,6 +166,14 @@ Success responses are `{ "data": ... }` (lists also include `meta`). Errors are:
 
 Validation errors additionally include `details[]`.
 
+Create a destination using a real city id from the reference data:
+
+```bash
+curl -X POST http://localhost:4000/api/v1/destinations \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Paris City Break","countryId":"FR","cityId":"city_a7b72d9f41418faa","tags":["city","europe"],"status":"published"}'
+```
+
 ## Scripts
 
 | Script                      | Purpose                                |
@@ -172,6 +189,8 @@ Validation errors additionally include `details[]`.
 | `npm run test:integration`  | HTTP tests with in-memory MongoDB      |
 | `npm run test:coverage`     | Coverage report (V8)                   |
 | `npm run db:up` / `db:down` | Start/stop local MongoDB via Docker    |
+| `npm run setup:indexes`     | Sync app-owned MongoDB indexes         |
+| `npm run seed:destinations` | Upsert six sample destinations         |
 
 The first integration run downloads a MongoDB binary for
 `mongodb-memory-server`; it is cached for subsequent runs.
@@ -190,6 +209,57 @@ See `.env.example`.
 | `LOG_LEVEL`       | no       | `info`        | pino level                               |
 
 Environment variables are validated with Zod at startup (`src/infrastructure/config/env.ts`).
+
+## Reference data and destinations
+
+The geographic reference dataset is imported into MongoDB ahead of the app:
+
+| Collection                                               | Documents | Access                                           |
+| -------------------------------------------------------- | --------- | ------------------------------------------------ |
+| `regions`                                                | 31        | Read-only: 7 continents + 24 subregions          |
+| `countries`                                              | 252       | Read-only                                        |
+| `currencies`                                             | 181       | Read-only                                        |
+| `cities`                                                 | 172,220   | Read-only                                        |
+| `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions via `POST`                   |
+| `destinations`                                           | grows     | App-owned CRUD; products can reference these ids |
+| `app_users`                                              | grows     | App accounts (existing user module)              |
+
+- Reference collections are **never modified** by the API. Re-importing the
+  dataset does not touch `destinations`, `custom_*`, or `app_users`.
+- The Atlas database also has a pre-existing unrelated `users` collection. The
+  app does not read or write it; app accounts live in `app_users`.
+- Custom additions are merged into region/currency/city reads and marked
+  `source: "custom"`.
+- Custom cities derive their region/subregion from an existing country. Custom
+  regions are display/tagging records with `countryCount: 0`.
+- Reference and custom city search is prefix-based. Nearby search uses a
+  bounding box + Haversine calculation.
+
+Run once per environment (app-owned collections only):
+
+```bash
+npm run setup:indexes
+npm run seed:destinations   # optional sample data; safe to rerun
+```
+
+Both commands use `MONGODB_URL` and `MONGODB_DB_NAME`, so point `.env` at the
+local or Atlas database before running them.
+
+## Data attribution
+
+The reference dataset requires attribution:
+
+| Data                            | Source                                  | License   |
+| ------------------------------- | --------------------------------------- | --------- |
+| Cities, admin divisions         | GeoNames via `cities.json`              | CC BY 4.0 |
+| Countries, currencies           | annexare/Countries via `countries-list` | MIT       |
+| Subregions, country coordinates | mledoze/countries via `world-countries` | ODbL 1.0  |
+
+Credit [GeoNames](https://www.geonames.org/) (CC BY 4.0) in the product's
+about/credits page and any public API documentation. The ODbL is share-alike for
+derived databases; review the terms before redistributing the dataset or a
+database built from it. See [`docs/api.md`](docs/api.md#data-attribution) for
+license links.
 
 ## Adding a feature (e.g. Projects)
 
@@ -210,6 +280,7 @@ inner one.
 
 Living documentation lives in [`docs/`](docs/README.md):
 
+- [API reference](docs/api.md) — endpoint contracts, examples, data ownership, attribution
 - [Business rules](docs/business-rules.md) — numbered rules, error codes, enforcement, tests
 - [Architecture](docs/architecture.md) — layers, dependency rule, flows, decisions
 - [Code logic](docs/code-logic.md) — module-by-module behavior

@@ -64,31 +64,41 @@ fails `npm run lint`. See
 ```text
 src/
 ├── domain/
-│   ├── entities/user.entity.ts            # User aggregate + invariants
-│   ├── value-objects/email.value-object.ts# Email normalization/validation
-│   ├── repositories/user.repository.ts    # Persistence port
-│   └── errors/domain.error.ts             # Domain error base
+│   ├── entities/{user,destination}.entity.ts
+│   ├── value-objects/{email,slug}.value-object.ts
+│   ├── models/reference-data.ts            # Region/Country/Currency/City read models
+│   ├── repositories/                       # user, destination, region, country, city, currency ports
+│   └── errors/domain.error.ts
 ├── application/
-│   ├── use-cases/users/                   # register, get by id, list
-│   ├── ports/                             # PasswordHasher, IdGenerator
-│   ├── dtos/user.dto.ts                   # Public user shape
-│   ├── mappers/user.mapper.ts             # Entity → DTO
-│   └── errors/application.error.ts        # Validation/Conflict/NotFound
+│   ├── use-cases/users/                    # register, get by id, list
+│   ├── use-cases/destinations/             # destination CRUD
+│   ├── use-cases/reference/                # region/country/city/currency queries + custom creates
+│   ├── services/destination-reference.resolver.ts
+│   ├── ports/                              # PasswordHasher, IdGenerator
+│   ├── dtos/ · mappers/                    # user, reference, destination
+│   ├── utils/pagination.ts                 # page/limit normalization + meta
+│   └── errors/application.error.ts         # Validation/Conflict/NotFound
 ├── infrastructure/
-│   ├── database/mongoose/                 # connection, model, mapper, repository
+│   ├── database/mongoose/
+│   │   ├── models/reference.models.ts · destination.model.ts
+│   │   ├── repositories/                   # reference + destination repositories
+│   │   ├── mappers/ · utils/
+│   │   └── connection.ts
 │   ├── crypto/scrypt-password-hasher.ts    # PasswordHasher adapter
 │   ├── id/crypto-id-generator.ts           # UUID adapter
 │   ├── config/env.ts                       # Zod-validated environment
 │   └── logging/logger.ts                   # pino factory
 ├── presentation/http/
-│   ├── controllers/user.controller.ts
-│   ├── routes/{api,user}.routes.ts
-│   ├── schemas/user.schemas.ts
+│   ├── controllers/{user,reference,destination}.controller.ts
+│   ├── routes/{api,user,reference,destination}.routes.ts
+│   ├── schemas/{user,reference,destination}.schemas.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 └── main/
-    ├── container.ts                       # Ports → adapters → use cases
-    ├── app.ts                             # Express app factory (testable)
-    └── server.ts                          # Bootstrap + graceful shutdown
+    ├── container.ts                        # Ports → adapters → use cases
+    ├── app.ts                              # Express app factory (testable)
+    ├── server.ts                           # Bootstrap + graceful shutdown
+    ├── setup-indexes.ts                    # Sync app-owned indexes (not reference)
+    └── seed-destinations.ts                # Seed sample destinations
 ```
 
 ## Runtime request flow
@@ -127,13 +137,13 @@ central error middleware, which maps application/domain errors to HTTP statuses
 
 ## Error mapping
 
-| Source                            | HTTP | Code                        |
-| --------------------------------- | ---- | --------------------------- |
-| `ZodError` (body/query/params)    | 400  | `VALIDATION_ERROR`          |
-| `DomainError` / `ValidationError` | 400  | Domain-specific code        |
-| `NotFoundError`                   | 404  | `USER_NOT_FOUND`            |
-| `ConflictError`                   | 409  | `USER_EMAIL_ALREADY_EXISTS` |
-| Unknown error                     | 500  | `INTERNAL_SERVER_ERROR`     |
+| Source                            | HTTP | Code                                                    |
+| --------------------------------- | ---- | ------------------------------------------------------- |
+| `ZodError` (body/query/params)    | 400  | `VALIDATION_ERROR`                                      |
+| `DomainError` / `ValidationError` | 400  | Domain-specific code (e.g. `CITY_COUNTRY_MISMATCH`)     |
+| `NotFoundError`                   | 404  | Resource-specific code (e.g. `DESTINATION_NOT_FOUND`)   |
+| `ConflictError`                   | 409  | Resource-specific code (e.g. `CURRENCY_ALREADY_EXISTS`) |
+| Unknown error                     | 500  | `INTERNAL_SERVER_ERROR`                                 |
 
 ## Persistence
 
@@ -148,6 +158,113 @@ central error middleware, which maps application/domain errors to HTTP statuses
 - `createdAt` / `updatedAt` are stored as dates and serialized as ISO strings.
 - The repository sort is `createdAt` descending, `_id` ascending for stable
   pagination.
+- App accounts are stored in `app_users`. The Atlas database's pre-existing
+  `users` collection is unrelated and is never read, modified, or dropped.
+
+## Destination management context
+
+The destination module reads the geographic reference dataset and writes only to
+app-owned collections. See [ADR-0002](decisions/0002-read-only-reference-data.md).
+
+| Collection                                             | Ownership   | Access                                |
+| ------------------------------------------------------ | ----------- | ------------------------------------- |
+| `regions`, `countries`, `currencies`, `cities`         | Reference   | Read-only                             |
+| `custom_regions`, `custom_currencies`, `custom_cities` | Application | Read + create via API                 |
+| `destinations`                                         | Application | Full CRUD                             |
+| `app_users`                                            | Application | Register / read via existing user API |
+
+```mermaid
+flowchart LR
+    subgraph Ref["Read-only reference"]
+        REG[(regions)]
+        COU[(countries)]
+        CUR[(currencies)]
+        CIT[(cities)]
+    end
+
+    subgraph Owned["App-owned"]
+        CREG[(custom_regions)]
+        CCUR[(custom_currencies)]
+        CCIT[(custom_cities)]
+    end
+
+    subgraph Ports["Domain repository ports"]
+        RR[RegionRepository]
+        CR[CountryRepository]
+        CURP[CurrencyRepository]
+        CIR[CityRepository]
+    end
+
+    REG --> RR
+    CREG --> RR
+    COU --> CR
+    CUR --> CURP
+    CCUR --> CURP
+    CIT --> CIR
+    CCIT --> CIR
+
+    RR --> APP[Reference use cases]
+    CR --> APP
+    CURP --> APP
+    CIR --> APP
+    APP --> RES[DestinationReferenceResolver]
+    RES --> DEST[(destinations)]
+```
+
+### Read merging
+
+- Region and currency lists merge reference + custom documents in memory (small
+  bounded sets) and sort by name/id before paginating.
+- City lists use a `$unionWith` aggregation with the same filter against
+  `custom_cities`, then sort/skip/limit; totals are counted in both collections.
+- Every merged result carries `source: "reference" | "custom"`.
+- Country reads are reference-only.
+- Custom regions have `countryCount = 0`; countries cannot be reassigned to them.
+  Custom cities derive `region`/`subregion` from their existing country.
+
+### Destination creation flow
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant Ctl as DestinationController
+    participant UC as CreateDestinationUseCase
+    participant Res as DestinationReferenceResolver
+    participant Ref as Reference repositories
+    participant Repo as DestinationRepository
+    participant DB as destinations
+
+    C->>Ctl: POST /api/v1/destinations
+    Ctl->>UC: execute(validated input)
+    UC->>Res: resolve(country, city, region, subregion)
+    Res->>Ref: country / city / region lookups
+    Ref-->>Res: reference or custom records
+    Res-->>UC: validated references + coordinates
+    UC->>UC: Slug + Destination.create (invariants)
+    UC->>Repo: save(destination)
+    Repo->>DB: insertOne
+    UC-->>Ctl: DestinationDTO
+    Ctl-->>C: 201 { data }
+```
+
+### Nearby cities
+
+`GET /cities/near` converts the radius into latitude/longitude deltas (handling
+antimeridian wrap), matches a bounding box, unions `custom_cities`, computes
+Haversine distance in aggregation, filters by the exact radius, and sorts by
+distance. No field or index is added to the read-only `cities` collection. See
+[ADR-0003](decisions/0003-nearby-cities-haversine.md).
+
+### Indexes
+
+App-owned indexes are created from the Mongoose schemas and synchronized with
+`npm run setup:indexes` (which never touches reference indexes):
+
+- `destinations`: unique `slug`; `countryId`, `regionId`, `subregionId`,
+  `cityId`, `status`, `tags`; 2dsphere `location`.
+- `custom_regions`: `type`, `parent`.
+- `custom_cities`: `country`, `region`, `subregion`, `name`, `admin1`.
+- `custom_currencies`: `_id` is the code.
 
 ## Composition root
 
@@ -169,13 +286,13 @@ Adding a module means extending this container and the API router.
 
 ## Quality strategy
 
-| Layer          | Test style                                                             |
-| -------------- | ---------------------------------------------------------------------- |
-| domain         | Pure unit tests for value objects/invariants                           |
-| application    | Unit tests with in-memory `UserRepository` and deterministic fakes     |
-| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server` |
-| presentation   | HTTP integration tests with Supertest (status, body, error codes)      |
-| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting       |
+| Layer          | Test style                                                                            |
+| -------------- | ------------------------------------------------------------------------------------- |
+| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Destination`, `Slug`) |
+| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                    |
+| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                |
+| presentation   | HTTP integration tests with Supertest for users, reference data, and destinations     |
+| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                      |
 
 ## Decisions
 

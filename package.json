@@ -23,6 +23,8 @@
     "test:coverage": "vitest run --coverage",
     "db:up": "docker compose up -d mongo",
     "db:down": "docker compose down",
+    "setup:indexes": "tsx src/main/setup-indexes.ts",
+    "seed:destinations": "tsx src/main/seed-destinations.ts",
     "lint-staged": "lint-staged",
     "prepare": "husky"
   },

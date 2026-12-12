@@ -47,7 +47,17 @@ export function createApp({ env, logger, container }: AppDependencies): Express 
     });
   });
 
-  app.use('/api/v1', createApiRouter(container.userController));
+  app.use(
+    '/api/v1',
+    createApiRouter({
+      userController: container.userController,
+      regionController: container.regionController,
+      countryController: container.countryController,
+      cityController: container.cityController,
+      currencyController: container.currencyController,
+      destinationController: container.destinationController,
+    }),
+  );
 
   // Order matters: 404 first, then the centralized error handler.
   app.use(notFoundHandler);

@@ -15,6 +15,7 @@ and summarized in [`CLAUDE.md`](../CLAUDE.md).
 | New to the repository       | Root [`README.md`](../README.md) → [Architecture](architecture.md) → [Code logic](code-logic.md) |
 | Changing behavior           | [Business rules](business-rules.md) → relevant [code logic](code-logic.md) section → tests       |
 | Changing structure or stack | [Architecture](architecture.md) → [Decisions](decisions/README.md)                               |
+| Calling the API             | [API reference](api.md)                                                                          |
 | Debugging a request         | [Code logic](code-logic.md) request flow → [Architecture](architecture.md) error mapping         |
 
 ## Canonical documents
@@ -22,6 +23,7 @@ and summarized in [`CLAUDE.md`](../CLAUDE.md).
 | Document                                 | Contents                                                                         |
 | ---------------------------------------- | -------------------------------------------------------------------------------- |
 | [`business-rules.md`](business-rules.md) | Numbered rules (BR-###), invariants, validation, error codes, enforcement, tests |
+| [`api.md`](api.md)                       | Endpoint contracts, examples, pagination, data ownership, attribution            |
 | [`architecture.md`](architecture.md)     | Layers, dependency rule, module map, flows, ports/adapters, quality strategy     |
 | [`code-logic.md`](code-logic.md)         | Module-by-module implementation behavior, inputs/outputs, errors, tests          |
 | [`decisions/`](decisions/README.md)      | Architecture Decision Records (ADRs)                                             |
@@ -32,18 +34,18 @@ and summarized in [`CLAUDE.md`](../CLAUDE.md).
 Add each document when it has real content to maintain—not as an empty
 placeholder.
 
-| Area               | Suggested document  | Status   | Create when…                                       |
-| ------------------ | ------------------- | -------- | -------------------------------------------------- |
-| Business rules     | `business-rules.md` | Existing | —                                                  |
-| Architecture       | `architecture.md`   | Existing | —                                                  |
-| Code logic         | `code-logic.md`     | Existing | —                                                  |
-| Decisions          | `decisions/`        | Existing | —                                                  |
-| API reference      | `api.md`            | Planned  | Endpoints or payloads grow beyond the README table |
-| Operations runbook | `operations.md`     | Planned  | Deployment, environments, or on-call work begins   |
-| Security           | `security.md`       | Planned  | Auth, roles, or secrets management is introduced   |
-| Testing strategy   | `testing.md`        | Planned  | Test layers or fixtures need explanation           |
-| Domain glossary    | `glossary.md`       | Planned  | Domain vocabulary becomes ambiguous                |
-| Release changelog  | `../CHANGELOG.md`   | Planned  | First release is tagged                            |
+| Area               | Suggested document  | Status   | Create when…                                     |
+| ------------------ | ------------------- | -------- | ------------------------------------------------ |
+| Business rules     | `business-rules.md` | Existing | —                                                |
+| Architecture       | `architecture.md`   | Existing | —                                                |
+| Code logic         | `code-logic.md`     | Existing | —                                                |
+| Decisions          | `decisions/`        | Existing | —                                                |
+| API reference      | `api.md`            | Existing | —                                                |
+| Operations runbook | `operations.md`     | Planned  | Deployment, environments, or on-call work begins |
+| Security           | `security.md`       | Planned  | Auth, roles, or secrets management is introduced |
+| Testing strategy   | `testing.md`        | Planned  | Test layers or fixtures need explanation         |
+| Domain glossary    | `glossary.md`       | Planned  | Domain vocabulary becomes ambiguous              |
+| Release changelog  | `../CHANGELOG.md`   | Planned  | First release is tagged                          |
 
 ## Maintenance rules
 

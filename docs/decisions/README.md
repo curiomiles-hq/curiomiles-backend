@@ -42,6 +42,8 @@ What else was considered and why it was rejected.
 
 ## Index
 
-| ADR                                         | Title                       | Status   |
-| ------------------------------------------- | --------------------------- | -------- |
-| [0001](0001-clean-architecture-layering.md) | Clean Architecture layering | Accepted |
+| ADR                                         | Title                                               | Status   |
+| ------------------------------------------- | --------------------------------------------------- | -------- |
+| [0001](0001-clean-architecture-layering.md) | Clean Architecture layering                         | Accepted |
+| [0002](0002-read-only-reference-data.md)    | Read-only reference data with app-owned custom data | Accepted |
+| [0003](0003-nearby-cities-haversine.md)     | Nearby cities via bounding box + Haversine          | Accepted |

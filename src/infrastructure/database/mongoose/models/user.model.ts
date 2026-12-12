@@ -24,7 +24,9 @@ const userSchema = new Schema<UserDocument>(
     updatedAt: { type: Date, required: true },
   },
   {
-    collection: 'users',
+    // App-owned accounts. The Atlas database has an unrelated `users`
+    // collection that must not be modified.
+    collection: 'app_users',
     versionKey: false,
     timestamps: false,
   },

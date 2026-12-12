@@ -1,0 +1,86 @@
+import type { Express } from 'express';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+
+import { loadEnv } from '../../src/infrastructure/config/env.js';
+import {
+  connectToDatabase,
+  disconnectFromDatabase,
+} from '../../src/infrastructure/database/mongoose/connection.js';
+import { DestinationModel } from '../../src/infrastructure/database/mongoose/models/destination.model.js';
+import {
+  CityReferenceModel,
+  CountryReferenceModel,
+  CurrencyReferenceModel,
+  CustomCityModel,
+  CustomCurrencyModel,
+  CustomRegionModel,
+  RegionReferenceModel,
+} from '../../src/infrastructure/database/mongoose/models/reference.models.js';
+import { createLogger } from '../../src/infrastructure/logging/logger.js';
+import { createApp } from '../../src/main/app.js';
+import { buildContainer } from '../../src/main/container.js';
+import {
+  cityFixtures,
+  countryFixtures,
+  currencyFixtures,
+  regionFixtures,
+} from './reference-fixtures.js';
+
+export interface IntegrationContext {
+  mongo: MongoMemoryServer;
+  app: Express;
+}
+
+export async function createIntegrationContext(): Promise<IntegrationContext> {
+  const mongo = await MongoMemoryServer.create();
+  const env = loadEnv({
+    ...process.env,
+    NODE_ENV: 'test',
+    MONGODB_URL: mongo.getUri(),
+    MONGODB_DB_NAME: 'curiomiles_test',
+    LOG_LEVEL: 'silent',
+  });
+
+  await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
+  await DestinationModel.init();
+  await seedReferenceData();
+  await resetAppData();
+
+  const app = createApp({
+    env,
+    logger: createLogger(env),
+    container: buildContainer(),
+  });
+
+  return { mongo, app };
+}
+
+export async function closeIntegrationContext(context: IntegrationContext): Promise<void> {
+  await disconnectFromDatabase();
+  await context.mongo.stop();
+}
+
+export async function seedReferenceData(): Promise<void> {
+  await Promise.all([
+    RegionReferenceModel.deleteMany({}),
+    CountryReferenceModel.deleteMany({}),
+    CurrencyReferenceModel.deleteMany({}),
+    CityReferenceModel.deleteMany({}),
+  ]);
+
+  await Promise.all([
+    RegionReferenceModel.insertMany(regionFixtures),
+    CountryReferenceModel.insertMany(countryFixtures),
+    CurrencyReferenceModel.insertMany(currencyFixtures),
+    CityReferenceModel.insertMany(cityFixtures),
+  ]);
+}
+
+export async function resetAppData(): Promise<void> {
+  await Promise.all([
+    DestinationModel.deleteMany({}),
+    CustomRegionModel.deleteMany({}),
+    CustomCurrencyModel.deleteMany({}),
+    CustomCityModel.deleteMany({}),
+  ]);
+}

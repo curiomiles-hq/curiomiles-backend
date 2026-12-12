@@ -49,3 +49,34 @@ export interface CrmAssigneeDTO {
   name: string;
   email: string;
 }
+
+export interface SalesPerformanceTotalsDTO {
+  totalLeads: number;
+  assignedLeads: number;
+  wonLeads: number;
+  conversionRate: number;
+  totalBookings: number;
+  totalRevenue: number;
+}
+
+export interface DestinationPerformanceDTO {
+  destination: string;
+  bookings: number;
+  revenue: number;
+}
+
+export interface SalespersonPerformanceDTO {
+  userId: string;
+  name: string;
+  assignedLeads: number;
+  wonLeads: number;
+  conversionRate: number;
+  bookings: number;
+  revenue: number;
+}
+
+export interface SalesPerformanceDTO {
+  totals: SalesPerformanceTotalsDTO;
+  destinations: DestinationPerformanceDTO[];
+  salespeople: SalespersonPerformanceDTO[];
+}

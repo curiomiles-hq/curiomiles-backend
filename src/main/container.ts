@@ -15,6 +15,7 @@ import {
   CreateOpportunityUseCase,
   ListOpportunitiesUseCase,
 } from '../application/use-cases/crm/opportunity.use-cases.js';
+import { GetSalesPerformanceUseCase } from '../application/use-cases/crm/sales-performance.use-case.js';
 import {
   ChangeInternalPasswordUseCase,
   GetCurrentInternalUserUseCase,
@@ -105,6 +106,7 @@ import { MongooseRegionRepository } from '../infrastructure/database/mongoose/re
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
 import { MongooseFreshLeadRepository } from '../infrastructure/database/mongoose/repositories/crm/mongoose-fresh-lead.repository.js';
 import { MongooseOpportunityRepository } from '../infrastructure/database/mongoose/repositories/crm/mongoose-opportunity.repository.js';
+import { MongooseSalesPerformanceRepository } from '../infrastructure/database/mongoose/repositories/crm/mongoose-sales-performance.repository.js';
 import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import {
   CrmInternalController,
@@ -196,6 +198,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   const internalUserRepository = new MongooseInternalUserRepository();
   const freshLeadRepository = new MongooseFreshLeadRepository();
   const opportunityRepository = new MongooseOpportunityRepository();
+  const salesPerformanceRepository = new MongooseSalesPerformanceRepository();
 
   const crmLeadIntakeController = new CrmLeadIntakeController(
     new CreateFreshLeadUseCase(freshLeadRepository, idGenerator),
@@ -211,6 +214,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     new ListCrmAssigneesUseCase(internalUserRepository),
     new CreateOpportunityUseCase(opportunityRepository, freshLeadRepository, idGenerator),
     new ListOpportunitiesUseCase(opportunityRepository),
+    new GetSalesPerformanceUseCase(salesPerformanceRepository),
   );
 
   const departmentRepository = new MongooseDepartmentRepository();

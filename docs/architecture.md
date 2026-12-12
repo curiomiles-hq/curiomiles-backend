@@ -97,7 +97,8 @@ src/
     ├── app.ts                              # Express app factory (testable)
     ├── server.ts                           # Bootstrap + graceful shutdown
     ├── setup-indexes.ts                    # Sync app-owned indexes (not reference)
-    └── seed-crm-sample.ts                  # Optional CRM demo data
+    ├── seed-crm-sample.ts                  # Optional CRM demo data
+    └── seed-spd-sample.ts                  # Optional sales-performance demo data
 ```
 
 ## Runtime request flow
@@ -281,6 +282,8 @@ flowchart LR
     LIST --> LEADS
     INT -->|Bearer + crm.read| UTM[ListFreshLeadUtmOptionsUseCase]
     UTM --> LEADS
+    INT -->|Bearer + crm.read| PERF[GetSalesPerformanceUseCase]
+    PERF --> LEADS
     INT -->|Bearer + crm.manage| OPP[CreateOpportunityUseCase]
     OPP --> OPPM[(crm_opportunities)]
     INT -->|Bearer + crm.read| OPLIST[ListOpportunitiesUseCase]
@@ -298,7 +301,10 @@ flowchart LR
   hot-lead state live on the lead; age is computed per request using
   Fresh/Warm/Aging/Stale/Cold buckets. The list query supports free-text,
   date-range, status, hot, assignee, and exact UTM-field filters; a separate
-  read aggregates distinct stored UTM values for the UI dropdowns.
+  read aggregates distinct stored UTM values for the UI dropdowns. The Sales
+  Performance Dashboard reads an all-time aggregate over the same lead
+  collection, combining lead assignment/won state with booking destination,
+  author, count, and revenue.
 - The workspace stores assigned-salesperson snapshots, sales profile data,
   activity entries, notes, and trip/service bookings inside the lead document.
 - `CreateOpportunityUseCase` accepts an optional `leadId`; when present, the lead

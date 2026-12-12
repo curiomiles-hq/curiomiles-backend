@@ -312,6 +312,7 @@ status: "fresh", createdAt, updatedAt } }`.
 | ------ | ------------------------------------ | --------------------- |
 | GET    | `/internal/crm/leads`                | `internal.crm.read`   |
 | GET    | `/internal/crm/leads/utm-options`    | `internal.crm.read`   |
+| GET    | `/internal/crm/sales-performance`    | `internal.crm.read`   |
 | GET    | `/internal/crm/leads/:id`            | `internal.crm.read`   |
 | PATCH  | `/internal/crm/leads/:id`            | `internal.crm.manage` |
 | POST   | `/internal/crm/leads/:id/activities` | `internal.crm.manage` |
@@ -360,6 +361,45 @@ currently stored in `crm_fresh_leads`, keyed by every UTM field:
 ```
 
 Values are sorted per field and feed the Fresh Leads UTM dropdowns.
+
+`GET /internal/crm/sales-performance` returns the all-time Sales Performance
+Dashboard read model. Conversion rate is `wonLeads / totalLeads × 100`, rounded
+to one decimal. Revenue is the sum of all trip and service booking amounts; a
+missing booking amount contributes zero. Destination contribution groups by the
+booking destination, and salesperson performance merges assigned/won lead counts
+with booking counts and revenue credited to the booking author.
+
+```json
+{
+  "data": {
+    "totals": {
+      "totalLeads": 10,
+      "assignedLeads": 8,
+      "wonLeads": 4,
+      "conversionRate": 40,
+      "totalBookings": 6,
+      "totalRevenue": 1275000
+    },
+    "destinations": [
+      { "destination": "Maldives", "bookings": 2, "revenue": 520000 },
+      { "destination": "Bali", "bookings": 1, "revenue": 275000 }
+    ],
+    "salespeople": [
+      {
+        "userId": "<internal-user-id>",
+        "name": "Priya Sharma",
+        "assignedLeads": 4,
+        "wonLeads": 2,
+        "conversionRate": 50,
+        "bookings": 3,
+        "revenue": 760000
+      }
+    ]
+  }
+}
+```
+
+A booking with no destination is grouped under `Unspecified`.
 
 Lead statuses are `fresh`, `follow_up`, `lost`, `won`, and `unassigned`.
 Automatic aging uses `age.stage` and `age.label`:

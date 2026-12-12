@@ -273,7 +273,7 @@ totalPages}`.
   - validates the opportunity name, optional lead link, optional email,
     non-negative estimated value, notes, and one of
     `new`/`qualified`/`proposal`/`won`/`lost`.
-- Repository ports: `fresh-lead`, `opportunity`, `pagination`.
+- Repository ports: `fresh-lead`, `opportunity`, `sales-performance`, `pagination`.
 
 ### Application
 
@@ -298,6 +298,13 @@ totalPages}`.
   - `CreateOpportunityUseCase` generates a UUID, validates an optional `leadId`,
     and requires the linked lead to have an assigned salesperson;
   - `ListOpportunitiesUseCase` applies standard pagination.
+- `use-cases/crm/sales-performance.use-case.ts`:
+  - `GetSalesPerformanceUseCase` maps the repository snapshot to the dashboard
+    DTO;
+  - computes overall and per-salesperson won conversion rounded to one decimal;
+  - merges assignment metrics and booking-author metrics by user id;
+  - labels blank booking destinations as `Unspecified` and sorts destinations
+    and salespeople by revenue descending.
 - `mappers/crm.mapper.ts` converts entities to DTOs with ISO timestamps and the
   computed age object.
 
@@ -317,6 +324,11 @@ totalPages}`.
   `$addToSet` per UTM field, drops empty strings, and sorts each option list.
 - `repositories/crm/mongoose-opportunity.repository.ts` — create and newest-first
   paginated list.
+- `repositories/crm/mongoose-sales-performance.repository.ts` — runs one
+  `$facet` aggregation over `crm_fresh_leads`: lead totals/won/assigned counts,
+  total booking count/revenue, destination grouping, assignment metrics per
+  salesperson, and booking-author metrics per salesperson. Booking amounts use
+  `$ifNull` so a missing amount contributes zero.
 - `mappers/crm.mapper.ts` — explicit field mapping, including nested UTM/activity/
   note/booking fields, so Mongoose subdocument internals never leak into API
   responses.
@@ -329,12 +341,12 @@ totalPages}`.
   check, and opportunity validation.
 - `controllers/crm.controller.ts` — public `CrmLeadIntakeController` and
   `CrmInternalController` for lead detail, edits, threads, bookings, assignees,
-  UTM dropdown options, and opportunities. Thread authors come from the
-  authenticated principal.
+  UTM dropdown options, sales performance, and opportunities. Thread authors
+  come from the authenticated principal.
 - `routes/crm.routes.ts` — public `POST /crm/leads`.
 - `routes/internal.routes.ts` — authenticated CRM routes with `crm.read` and
-  `crm.manage` guards; `utm-options`, `assignees`, and detail routes are
-  registered before the generic lead id routes.
+  `crm.manage` guards; `sales-performance`, `utm-options`, `assignees`, and
+  detail routes are registered before the generic lead id routes.
 
 ## Internal access management
 

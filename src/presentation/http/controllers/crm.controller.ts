@@ -15,6 +15,7 @@ import type {
   CreateOpportunityUseCase,
   ListOpportunitiesUseCase,
 } from '../../../application/use-cases/crm/opportunity.use-cases.js';
+import type { GetSalesPerformanceUseCase } from '../../../application/use-cases/crm/sales-performance.use-case.js';
 import { getInternalPrincipal } from '../middlewares/internal-auth.middleware.js';
 import { idParamsSchema } from '../schemas/reference.schemas.js';
 import {
@@ -55,6 +56,7 @@ export class CrmInternalController {
     private readonly listCrmAssigneesUseCase: ListCrmAssigneesUseCase,
     private readonly createOpportunityUseCase: CreateOpportunityUseCase,
     private readonly listOpportunitiesUseCase: ListOpportunitiesUseCase,
+    private readonly getSalesPerformanceUseCase: GetSalesPerformanceUseCase,
   ) {}
 
   listLeads = async (request: Request, response: Response): Promise<void> => {
@@ -147,6 +149,12 @@ export class CrmInternalController {
     const assignees = await this.listCrmAssigneesUseCase.execute();
 
     response.status(200).json({ data: assignees });
+  };
+
+  getSalesPerformance = async (_request: Request, response: Response): Promise<void> => {
+    const performance = await this.getSalesPerformanceUseCase.execute();
+
+    response.status(200).json({ data: performance });
   };
 
   listOpportunities = async (request: Request, response: Response): Promise<void> => {

@@ -1,0 +1,57 @@
+import cors from 'cors';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import type { Logger } from 'pino';
+import { pinoHttp } from 'pino-http';
+import type { Env } from '../infrastructure/config/env.js';
+import { createErrorHandler } from '../presentation/http/middlewares/error-handler.middleware.js';
+import { notFoundHandler } from '../presentation/http/middlewares/not-found.middleware.js';
+import { createApiRouter } from '../presentation/http/routes/api.routes.js';
+import type { Container } from './container.js';
+
+export interface AppDependencies {
+  env: Env;
+  logger: Logger;
+  container: Container;
+}
+
+function parseCorsOrigins(value: string): string | string[] {
+  const trimmed = value.trim();
+  if (trimmed === '*') {
+    return '*';
+  }
+
+  return trimmed
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+export function createApp({ env, logger, container }: AppDependencies): Express {
+  const app = express();
+
+  app.disable('x-powered-by');
+
+  // Security headers, CORS, body parsing, and structured request logging.
+  app.use(helmet());
+  app.use(cors({ origin: parseCorsOrigins(env.CORS_ORIGIN) }));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(pinoHttp({ logger }));
+
+  app.get('/health', (_request, response) => {
+    response.status(200).json({
+      status: 'ok',
+      service: 'curiomiles-backend',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    });
+  });
+
+  app.use('/api/v1', createApiRouter(container.userController));
+
+  // Order matters: 404 first, then the centralized error handler.
+  app.use(notFoundHandler);
+  app.use(createErrorHandler(logger));
+
+  return app;
+}

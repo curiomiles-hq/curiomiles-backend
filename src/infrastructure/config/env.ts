@@ -3,7 +3,19 @@ import { z } from 'zod';
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
-  MONGODB_URI: z.string().min(1),
+  MONGODB_URL: z
+    .string()
+    .min(1)
+    .refine(
+      (value) => value.startsWith('mongodb://') || value.startsWith('mongodb+srv://'),
+      'must start with mongodb:// or mongodb+srv://',
+    ),
+  MONGODB_DB_NAME: z
+    .string()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/, 'may contain only letters, numbers, underscores, and hyphens'),
   CORS_ORIGIN: z.string().default('*'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });

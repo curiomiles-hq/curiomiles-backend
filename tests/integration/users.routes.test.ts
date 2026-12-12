@@ -26,15 +26,16 @@ describe('Users HTTP API', () => {
     mongo = await MongoMemoryServer.create();
     const uri = mongo.getUri();
 
-    await connectToDatabase(uri);
-    await UserModel.init();
-
     const env = loadEnv({
       ...process.env,
       NODE_ENV: 'test',
-      MONGODB_URI: uri,
+      MONGODB_URL: uri,
+      MONGODB_DB_NAME: 'curiomiles_test',
       LOG_LEVEL: 'silent',
     });
+
+    await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
+    await UserModel.init();
 
     app = createApp({ env, logger: createLogger(env), container: buildContainer() });
   }, 180_000);

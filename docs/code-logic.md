@@ -93,13 +93,16 @@ offset} }` (BR-008).
 
 ### Configuration — `src/infrastructure/config/env.ts`
 
-- Validates environment with Zod (`NODE_ENV`, `PORT`, `MONGODB_URI`,
-  `CORS_ORIGIN`, `LOG_LEVEL`) and fails fast with an aggregated error. Defaults:
-  development, 4000, `*`, info.
+- Validates environment with Zod (`NODE_ENV`, `PORT`, `MONGODB_URL`,
+  `MONGODB_DB_NAME`, `CORS_ORIGIN`, `LOG_LEVEL`) and fails fast with an
+  aggregated error. The URL must start with `mongodb://` or `mongodb+srv://`; the
+  database name is trimmed, limited to 64 characters, and restricted to letters,
+  numbers, underscores, and hyphens. Defaults: development, 4000, `*`, info.
 
 ### Mongoose
 
-- `connection.ts` sets `strictQuery` and wraps connect/disconnect.
+- `connection.ts` sets `strictQuery`, connects with a separate URL and `dbName`
+  option, and wraps connect/disconnect.
 - `models/user.model.ts` defines collection `users`: string `_id`, trimmed name,
   unique/lowercase/trimmed email, hash, dates, no `__v` or auto timestamps.
 - `mappers/user.mapper.ts` translates `UserDocument` ↔ `User`; persistence uses

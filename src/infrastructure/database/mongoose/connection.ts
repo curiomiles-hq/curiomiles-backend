@@ -1,8 +1,13 @@
 import mongoose from 'mongoose';
 
-export async function connectToDatabase(uri: string): Promise<void> {
+export interface ConnectToDatabaseOptions {
+  url: string;
+  name: string;
+}
+
+export async function connectToDatabase({ url, name }: ConnectToDatabaseOptions): Promise<void> {
   mongoose.set('strictQuery', true);
-  await mongoose.connect(uri);
+  await mongoose.connect(url, { dbName: name });
 }
 
 export async function disconnectFromDatabase(): Promise<void> {

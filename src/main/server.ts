@@ -19,7 +19,7 @@ async function bootstrap(): Promise<void> {
   const env = loadEnv();
   const logger = createLogger(env);
 
-  await connectToDatabase(env.MONGODB_URI);
+  await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
   logger.info('Connected to MongoDB.');
 
   const app = createApp({ env, logger, container: buildContainer() });

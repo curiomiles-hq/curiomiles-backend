@@ -180,13 +180,14 @@ The first integration run downloads a MongoDB binary for
 
 See `.env.example`.
 
-| Variable      | Required | Default       | Notes                             |
-| ------------- | -------- | ------------- | --------------------------------- |
-| `NODE_ENV`    | no       | `development` | `development` enables pretty logs |
-| `PORT`        | no       | `4000`        |                                   |
-| `MONGODB_URI` | yes      | —             | Connection string                 |
-| `CORS_ORIGIN` | no       | `*`           | Comma-separated origin list       |
-| `LOG_LEVEL`   | no       | `info`        | pino level                        |
+| Variable          | Required | Default       | Notes                                    |
+| ----------------- | -------- | ------------- | ---------------------------------------- |
+| `NODE_ENV`        | no       | `development` | `development` enables pretty logs        |
+| `PORT`            | no       | `4000`        |                                          |
+| `MONGODB_URL`     | yes      | —             | Connection URL without the database name |
+| `MONGODB_DB_NAME` | yes      | —             | Database name                            |
+| `CORS_ORIGIN`     | no       | `*`           | Comma-separated origin list              |
+| `LOG_LEVEL`       | no       | `info`        | pino level                               |
 
 Environment variables are validated with Zod at startup (`src/infrastructure/config/env.ts`).
 

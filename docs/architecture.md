@@ -138,6 +138,9 @@ central error middleware, which maps application/domain errors to HTTP statuses
 ## Persistence
 
 - The domain `User` is separate from the Mongoose model (`UserDocument`).
+- The connection URL and database name are configured separately
+  (`MONGODB_URL`, `MONGODB_DB_NAME`); the adapter passes the name as Mongoose's
+  `dbName` option.
 - Domain-generated UUIDs are stored as MongoDB `_id` strings; no ObjectId
   casting.
 - `email` has a unique index, providing defense in depth for BR-003. The adapter
@@ -155,7 +158,8 @@ Adding a module means extending this container and the API router.
 ## Configuration and observability
 
 - `src/infrastructure/config/env.ts` validates `NODE_ENV`, `PORT`,
-  `MONGODB_URI`, `CORS_ORIGIN`, and `LOG_LEVEL` with Zod at startup.
+  `MONGODB_URL`, `MONGODB_DB_NAME`, `CORS_ORIGIN`, and `LOG_LEVEL` with Zod at
+  startup.
 - `.env` is optional; process environment is supported.
 - `src/infrastructure/logging/logger.ts` creates a pino logger; development uses
   `pino-pretty`, other environments emit JSON.

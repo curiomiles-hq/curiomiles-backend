@@ -56,6 +56,7 @@ export function createApp({ env, logger, container }: AppDependencies): Express 
         countryController: container.countryController,
         cityController: container.cityController,
         currencyController: container.currencyController,
+        crmLeadIntakeController: container.crmLeadIntakeController,
         internal: container.internalControllers,
       },
       container.internalAuthMiddleware,

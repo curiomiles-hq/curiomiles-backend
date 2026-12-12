@@ -253,11 +253,60 @@ totalPages}`.
 - `routes/api.routes.ts` — mounts all routers under `/api/v1`; there is no
   `/destinations` router.
 
+## CRM
+
+### Domain
+
+- `entities/fresh-lead.entity.ts` — `FreshLead`:
+  - requires a non-empty name; normalizes phone, destination, email, and UTM
+    strings;
+  - validates email when supplied;
+  - defaults `autoLeadCreationTime` to the provided `now` (server time) when the
+    source omits it;
+  - stores UUID `id`, source, UTM, `fresh` status, and timestamps.
+- `entities/opportunity.entity.ts` — `Opportunity`:
+  - validates the opportunity name, optional email, non-negative estimated
+    value, notes, and one of `new`/`qualified`/`proposal`/`won`/`lost`.
+- Repository ports: `fresh-lead`, `opportunity`, `pagination`.
+
+### Application
+
+- `use-cases/crm/fresh-lead.use-cases.ts`:
+  - `CreateFreshLeadUseCase` generates the UUID through `IdGenerator`, calls
+    `FreshLead.create`, saves, and returns the DTO;
+  - `ListFreshLeadsUseCase` applies standard pagination.
+- `use-cases/crm/opportunity.use-cases.ts`:
+  - `CreateOpportunityUseCase` generates a UUID and persists the domain entity;
+  - `ListOpportunitiesUseCase` applies standard pagination.
+- `mappers/crm.mapper.ts` converts entities to DTOs with ISO timestamps.
+
+### Infrastructure
+
+- `models/crm.models.ts` — nested `crm_fresh_leads` schema and flat
+  `crm_opportunities` schema; both use string `_id`, `createdAt`-descending
+  indexes, and the CRM indexes listed in `setup-indexes.ts`.
+- `repositories/crm/mongoose-fresh-lead.repository.ts` — create and newest-first
+  paginated list.
+- `repositories/crm/mongoose-opportunity.repository.ts` — create and newest-first
+  paginated list.
+- `mappers/crm.mapper.ts` — explicit field mapping, including nested UTM fields,
+  so Mongoose subdocument internals never leak into API responses.
+
+### Presentation
+
+- `schemas/crm.schemas.ts` — nested public intake schema, list pagination, and
+  opportunity creation validation.
+- `controllers/crm.controller.ts` — public `CrmLeadIntakeController` and
+  `CrmInternalController` for lead/opportunity reads and creation.
+- `routes/crm.routes.ts` — public `POST /crm/leads`.
+- `routes/internal.routes.ts` — authenticated CRM routes with `crm.read` and
+  `crm.manage` guards.
+
 ## Internal access management
 
 ### Domain
 
-- `access-control/permissions.ts` — the 10 `internal.*` permission codes, their
+- `access-control/permissions.ts` — the 12 `internal.*` permission codes, their
   descriptions, `ALL_PERMISSIONS`, `isPermission`, and `hasPermission` (honours
   the `*` wildcard).
 - `value-objects/entity-code.ts` — trims, uppercases, converts whitespace to
@@ -369,6 +418,7 @@ the roles already exist.
 | Get/list use cases                | `tests/unit/application/user-queries.use-case.test.ts`                                          |
 | Reference APIs + custom creates   | `tests/integration/reference.routes.test.ts`                                                    |
 | Custom city update/delete/guards  | `tests/integration/reference.routes.test.ts`                                                    |
+| CRM intake, reads, opportunities  | `tests/integration/crm.routes.test.ts`                                                          |
 | Internal access entities/codes    | `tests/unit/domain/internal-access.test.ts`                                                     |
 | IAM auth/RBAC/CRUD + denial paths | `tests/integration/internal-access.routes.test.ts`                                              |
 | Google SSO login/linking/domain   | `tests/integration/internal-access.routes.test.ts`; `tests/unit/domain/internal-access.test.ts` |

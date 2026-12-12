@@ -138,6 +138,7 @@ contracts, examples, pagination, data ownership, and attribution are in
 | Countries      | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                                                                                                                                                                      |
 | Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`, `PATCH /cities/:id`, `DELETE /cities/:id`                                                                                                                                                          |
 | Currencies     | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                                                             |
+| CRM            | `POST /crm/leads` (public intake), `GET /internal/crm/leads`, `GET/POST /internal/crm/opportunities`                                                                                                                                                                     |
 | Internal tools | `POST /internal/auth/login`, `POST /internal/auth/google`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
 
 List endpoints default to 20 items (max 100) and return `{ data, meta }`. City
@@ -182,23 +183,62 @@ curl -X POST http://localhost:4000/api/v1/cities \
 `PATCH /cities/:id` and `DELETE /cities/:id` accept custom city ids only.
 Attempts to modify a reference city return `403 REFERENCE_CITY_READ_ONLY`.
 
+Send a fresh lead from any external source:
+
+```bash
+curl -X POST http://localhost:4000/api/v1/crm/leads \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "leadData": {
+      "leadInfo": {
+        "name": "Aarav Mehta",
+        "phoneNumber": "+91 98765 43210",
+        "destination": "Maldives",
+        "email": "aarav.mehta@example.com"
+      },
+      "leadSource": {
+        "leadSourceUrl": "https://curiomiles.com/honeymoon/maldives",
+        "leadSourcePosition": "Hero enquiry form"
+      },
+      "leadUtmSource": {
+        "utmSource": "google",
+        "utmMedium": "cpc",
+        "utmCampaign": "honeymoon-maldives-2027",
+        "utmTerm": "maldives honeymoon package",
+        "utmId": "utm_8f21",
+        "ad": "Maldives Honeymoon",
+        "adId": "ad_4012",
+        "adName": "Overwater Villa Escape",
+        "campaignId": "cmp_7710",
+        "campaignName": "Maldives Honeymoon 2027",
+        "campaignType": "search"
+      }
+    }
+  }'
+```
+
+The API generates a UUID, sets `autoLeadCreationTime` when omitted, and stores the
+lead in `crm_fresh_leads`. Internal users read it via
+`GET /api/v1/internal/crm/leads` with `internal.crm.read`.
+
 ## Scripts
 
-| Script                        | Purpose                                |
-| ----------------------------- | -------------------------------------- |
-| `npm run dev`                 | Watch mode with tsx                    |
-| `npm run build`               | Compile to `dist/`                     |
-| `npm start`                   | Run the compiled server                |
-| `npm run typecheck`           | `tsc --noEmit` over source + tests     |
-| `npm run lint`                | ESLint (includes layer-boundary rules) |
-| `npm run format`              | Prettier write                         |
-| `npm test`                    | All tests                              |
-| `npm run test:unit`           | Unit tests only (fast, no DB)          |
-| `npm run test:integration`    | HTTP tests with in-memory MongoDB      |
-| `npm run test:coverage`       | Coverage report (V8)                   |
-| `npm run db:up` / `db:down`   | Start/stop local MongoDB via Docker    |
-| `npm run setup:indexes`       | Sync app-owned MongoDB indexes         |
-| `npm run seed:internal-admin` | Seed internal roles + bootstrap admin  |
+| Script                        | Purpose                                 |
+| ----------------------------- | --------------------------------------- |
+| `npm run dev`                 | Watch mode with tsx                     |
+| `npm run build`               | Compile to `dist/`                      |
+| `npm start`                   | Run the compiled server                 |
+| `npm run typecheck`           | `tsc --noEmit` over source + tests      |
+| `npm run lint`                | ESLint (includes layer-boundary rules)  |
+| `npm run format`              | Prettier write                          |
+| `npm test`                    | All tests                               |
+| `npm run test:unit`           | Unit tests only (fast, no DB)           |
+| `npm run test:integration`    | HTTP tests with in-memory MongoDB       |
+| `npm run test:coverage`       | Coverage report (V8)                    |
+| `npm run db:up` / `db:down`   | Start/stop local MongoDB via Docker     |
+| `npm run setup:indexes`       | Sync app-owned MongoDB indexes          |
+| `npm run seed:crm-sample`     | Seed sample CRM leads and opportunities |
+| `npm run seed:internal-admin` | Seed internal roles + bootstrap admin   |
 
 The first integration run downloads a MongoDB binary for
 `mongodb-memory-server`; it is cached for subsequent runs.
@@ -237,6 +277,8 @@ The geographic reference dataset is imported into MongoDB ahead of the app:
 | `currencies`                                             | 181       | Read-only                                                |
 | `cities`                                                 | 172,220   | Read-only; every city is a destination in the tools      |
 | `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions; custom cities support CRUD          |
+| `crm_fresh_leads`                                        | grows     | Public lead intake; internal read                        |
+| `crm_opportunities`                                      | grows     | Internal CRM opportunity creation and read               |
 | `app_users`                                              | grows     | Website accounts (existing user API; website auth later) |
 | `internal_users`                                         | grows     | Internal staff accounts managed through IAM              |
 
@@ -252,15 +294,19 @@ The geographic reference dataset is imported into MongoDB ahead of the app:
   regions are display/tagging records with `countryCount: 0`.
 - Reference and custom city search is prefix-based. Nearby search uses a
   bounding box + Haversine calculation.
+- Fresh leads are stored in `crm_fresh_leads`; opportunity records are stored in
+  `crm_opportunities`. The public lead endpoint intentionally does not require a
+  token, so deploy it behind rate limiting/anti-spam controls.
 
 Run once per environment (app-owned collections only):
 
 ```bash
 npm run setup:indexes
+npm run seed:crm-sample   # optional: 10 leads + 2 opportunities
 ```
 
-The command uses `MONGODB_URL` and `MONGODB_DB_NAME`, so point `.env` at the
-local or Atlas database before running it.
+The commands use `MONGODB_URL` and `MONGODB_DB_NAME`, so point `.env` at the
+local or Atlas database before running them.
 
 ## Internal tools access (RBAC)
 

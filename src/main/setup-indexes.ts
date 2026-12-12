@@ -11,6 +11,10 @@ import {
   InternalUserModel,
 } from '../infrastructure/database/mongoose/models/access.models.js';
 import {
+  CrmFreshLeadModel,
+  CrmOpportunityModel,
+} from '../infrastructure/database/mongoose/models/crm.models.js';
+import {
   CustomCityModel,
   CustomCurrencyModel,
   CustomRegionModel,
@@ -39,11 +43,11 @@ async function main(): Promise<void> {
       InternalRoleModel.syncIndexes(),
       InternalGroupModel.syncIndexes(),
       InternalUserModel.syncIndexes(),
+      CrmFreshLeadModel.syncIndexes(),
+      CrmOpportunityModel.syncIndexes(),
     ]);
 
-    logger.info(
-      'Indexes synchronized for custom reference collections and internal access collections.',
-    );
+    logger.info('Indexes synchronized for custom reference, internal access, and CRM collections.');
   } finally {
     await disconnectFromDatabase();
   }

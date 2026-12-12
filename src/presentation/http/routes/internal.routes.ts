@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 
 import { PERMISSIONS } from '../../../domain/access-control/permissions.js';
+import type { CrmInternalController } from '../controllers/crm.controller.js';
 import type { InternalAuthController } from '../controllers/internal-auth.controller.js';
 import type {
   DepartmentController,
@@ -20,6 +21,7 @@ export interface InternalAccessControllers {
   designations: DesignationController;
   roles: InternalRoleController;
   groups: InternalGroupController;
+  crm: CrmInternalController;
 }
 
 export function createInternalRouter(
@@ -132,6 +134,18 @@ export function createInternalRouter(
     '/groups/:id',
     requirePermission(PERMISSIONS.GROUPS_MANAGE),
     controllers.groups.deactivate,
+  );
+
+  router.get('/crm/leads', requirePermission(PERMISSIONS.CRM_READ), controllers.crm.listLeads);
+  router.get(
+    '/crm/opportunities',
+    requirePermission(PERMISSIONS.CRM_READ),
+    controllers.crm.listOpportunities,
+  );
+  router.post(
+    '/crm/opportunities',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.createOpportunity,
   );
 
   return router;

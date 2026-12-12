@@ -75,6 +75,8 @@ the wildcard permission `*`, which satisfies every check.
 | `internal.roles.manage`        | Create/update/deactivate roles                   |
 | `internal.groups.read`         | Read groups                                      |
 | `internal.groups.manage`       | Create/update/deactivate groups                  |
+| `internal.crm.read`            | Read fresh leads and opportunities               |
+| `internal.crm.manage`          | Create opportunities                             |
 
 ### Guarded routes
 
@@ -140,5 +142,10 @@ internal tools where possible.
 - Public website/reference endpoints remain unauthenticated by design,
   including custom region/currency/city writes. Apply authentication and
   authorization guards before exposing write endpoints publicly.
+- `POST /api/v1/crm/leads` is an unauthenticated public intake endpoint by
+  design. It needs rate limiting, payload-size controls, bot/abuse protection,
+  and monitoring before production traffic is enabled.
+- Internal CRM reads require `internal.crm.read`; opportunity creation requires
+  `internal.crm.manage`.
 - `helmet` and CORS are enabled, but production origins must be configured
   explicitly via `CORS_ORIGIN`.

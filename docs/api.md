@@ -11,6 +11,8 @@ All request and response bodies are JSON. Errors use the envelope in
 | ------------------------------------------------------ | ----------------- | ----------------------------------------------------- |
 | `regions`, `countries`, `currencies`, `cities`         | Reference dataset | **No** — read-only                                    |
 | `custom_regions`, `custom_currencies`, `custom_cities` | This application  | Yes (`POST`; custom cities also `PATCH`/`DELETE`)     |
+| `crm_fresh_leads`                                      | This application  | Public intake `POST`; internal read                   |
+| `crm_opportunities`                                    | This application  | Internal create/read                                  |
 | `app_users`                                            | This application  | Website users (existing user API; website auth later) |
 | `internal_users`                                       | This application  | Internal staff accounts (JWT-protected)               |
 | `departments`, `designations`                          | This application  | Internal organization directory                       |
@@ -257,6 +259,82 @@ Merges reference currencies and app-owned `custom_currencies`.
 - `name` is required; other fields have sensible defaults.
 - Records are written only to `custom_currencies`.
 
+## CRM
+
+### `POST /crm/leads` (public intake)
+
+Accepts a lead from any external source. No Bearer token is required on this
+endpoint.
+
+```json
+{
+  "leadData": {
+    "leadInfo": {
+      "name": "Aarav Mehta",
+      "phoneNumber": "+91 98765 43210",
+      "destination": "Maldives",
+      "email": "aarav.mehta@example.com"
+    },
+    "leadSource": {
+      "leadSourceUrl": "https://curiomiles.com/honeymoon/maldives",
+      "leadSourcePosition": "Hero enquiry form"
+    },
+    "leadUtmSource": {
+      "utmSource": "google",
+      "utmMedium": "cpc",
+      "utmCampaign": "honeymoon-maldives-2027",
+      "utmTerm": "maldives honeymoon package",
+      "utmId": "utm_8f21",
+      "ad": "Maldives Honeymoon",
+      "adId": "ad_4012",
+      "adName": "Overwater Villa Escape",
+      "campaignId": "cmp_7710",
+      "campaignName": "Maldives Honeymoon 2027",
+      "campaignType": "search"
+    }
+  }
+}
+```
+
+- `leadInfo.name` is required; other fields are optional and normalized to empty
+  strings when omitted.
+- `leadData` is required. `leadSource` and `leadUtmSource` may be omitted.
+- The server generates a UUID `id` and stores the same value as the Mongo `_id`.
+- `autoLeadCreationTime` defaults to the server time when omitted; a supplied
+  ISO-8601 value is normalized and stored.
+- The response is `201 { data: { id, leadInfo, leadSource, leadUtmSource,
+status: "fresh", createdAt, updatedAt } }`.
+- Data is written to `crm_fresh_leads`.
+
+### Fresh lead and opportunity reads
+
+| Method | Path                          | Permission            |
+| ------ | ----------------------------- | --------------------- |
+| GET    | `/internal/crm/leads`         | `internal.crm.read`   |
+| GET    | `/internal/crm/opportunities` | `internal.crm.read`   |
+| POST   | `/internal/crm/opportunities` | `internal.crm.manage` |
+
+Fresh leads are returned newest first with pagination. The paginated response is
+`{ data, meta }`.
+
+Create an opportunity:
+
+```json
+{
+  "name": "Maldives Honeymoon",
+  "contactName": "Aarav Mehta",
+  "email": "aarav.mehta@example.com",
+  "phoneNumber": "+91 98765 43210",
+  "destination": "Maldives",
+  "estimatedValue": 450000,
+  "stage": "qualified",
+  "notes": "Six nights, overwater villa."
+}
+```
+
+Stages: `new`, `qualified`, `proposal`, `won`, `lost`. The server generates an
+opportunity UUID and stores records in `crm_opportunities`.
+
 ## Internal tools access
 
 Internal staff management lives under `/api/v1/internal`. The `app_users`
@@ -367,7 +445,7 @@ Password login remains available as a fallback for provisioned users.
 
 ### Permissions catalog
 
-`GET /internal/permissions` requires `internal.roles.read` and returns the 10
+`GET /internal/permissions` requires `internal.roles.read` and returns the 12
 assignable permission codes with descriptions.
 
 ### Roles
@@ -489,6 +567,13 @@ Statuses: `active`, `inactive`, `suspended`.
 | Code                                 | HTTP | Meaning                                          |
 | ------------------------------------ | ---- | ------------------------------------------------ |
 | `VALIDATION_ERROR`                   | 400  | Zod payload/query/param validation failed        |
+| `INVALID_LEAD_NAME`                  | 400  | Fresh lead name is empty or too long             |
+| `INVALID_LEAD_EMAIL`                 | 400  | Fresh lead email is malformed                    |
+| `INVALID_LEAD_TIME`                  | 400  | Fresh lead creation time is not a valid ISO date |
+| `INVALID_OPPORTUNITY_NAME`           | 400  | Opportunity name is outside 2–150 characters     |
+| `INVALID_OPPORTUNITY_EMAIL`          | 400  | Opportunity email is malformed                   |
+| `INVALID_OPPORTUNITY_VALUE`          | 400  | Estimated value is negative or invalid           |
+| `INVALID_OPPORTUNITY_STAGE`          | 400  | Unknown opportunity stage                        |
 | `INVALID_COORDINATES`                | 400  | Lat/lng invalid or not provided together         |
 | `INVALID_RADIUS`                     | 400  | Nearby radius outside 1–1000 km                  |
 | `REGION_PARENT_REQUIRED`             | 400  | Custom subregion missing a parent                |

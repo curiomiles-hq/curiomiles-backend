@@ -4,6 +4,10 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import type { GoogleIdentityVerifier } from '../../src/application/ports/google-identity-verifier.port.js';
 import { loadEnv } from '../../src/infrastructure/config/env.js';
 import {
+  CrmFreshLeadModel,
+  CrmOpportunityModel,
+} from '../../src/infrastructure/database/mongoose/models/crm.models.js';
+import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../../src/infrastructure/database/mongoose/connection.js';
@@ -50,6 +54,7 @@ export async function createIntegrationContext(
   });
 
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
+  await Promise.all([CrmFreshLeadModel.init(), CrmOpportunityModel.init()]);
   await seedReferenceData();
   await resetAppData();
 
@@ -90,5 +95,7 @@ export async function resetAppData(): Promise<void> {
     CustomRegionModel.deleteMany({}),
     CustomCurrencyModel.deleteMany({}),
     CustomCityModel.deleteMany({}),
+    CrmFreshLeadModel.deleteMany({}),
+    CrmOpportunityModel.deleteMany({}),
   ]);
 }

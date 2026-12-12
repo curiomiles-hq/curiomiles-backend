@@ -51,6 +51,15 @@ is no `destinations` collection. See ADR-0002 and ADR-0006.
 | BR-040 | Only custom cities may be edited or deleted. `PATCH/DELETE` on a reference city returns `403 REFERENCE_CITY_READ_ONLY`; an unknown id returns `404 CITY_NOT_FOUND`; custom deletes are permanent.   | `UpdateCityUseCase`; `DeleteCityUseCase`; `MongooseCityRepository.update/delete`                                                              | `tests/integration/reference.routes.test.ts` (custom update/delete, reference 403)               | Active               |
 | BR-041 | Custom city updates are partial, require at least one field, and require latitude and longitude together when either is provided. Changing the country re-resolves the city's region and subregion. | `UpdateCityUseCase`; `updateCitySchema`; `MongooseCityRepository.update`                                                                      | `tests/integration/reference.routes.test.ts` (country move, coordinate pair, empty patch)        | Active               |
 
+## CRM rules
+
+| ID     | Rule                                                                                                                                                                                                       | Enforced in                                                                                           | Tests                                                                        | Status |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------ |
+| BR-042 | `POST /crm/leads` accepts the nested `leadData` contract from any source, generates a UUID stored as the lead `_id`, defaults `autoLeadCreationTime` to server time, and writes only to `crm_fresh_leads`. | `CreateFreshLeadUseCase`; `FreshLead`; `MongooseFreshLeadRepository`; `createFreshLeadSchema`         | `tests/integration/crm.routes.test.ts` (UUID, defaults, nested fields)       | Active |
+| BR-043 | Fresh-lead and opportunity reads require `internal.crm.read`; creating an opportunity requires `internal.crm.manage`. Missing authentication returns 401 and a missing permission returns 403.             | `src/presentation/http/routes/internal.routes.ts`; `requirePermission`; CRM controllers               | `tests/integration/crm.routes.test.ts` (401, viewer read, viewer create 403) | Active |
+| BR-044 | Fresh leads are listed newest first with the standard pagination contract and return all lead info, source, UTM, UUID, and timestamps.                                                                     | `MongooseFreshLeadRepository.list`; `ListFreshLeadsUseCase`; `FreshLeadDTO`                           | `tests/integration/crm.routes.test.ts` (list fields and total)               | Active |
+| BR-045 | An opportunity requires a 2–150 character name, uses only `new`/`qualified`/`proposal`/`won`/`lost`, accepts only a non-negative estimated value, and receives a UUID and timestamps on creation.          | `Opportunity`; `CreateOpportunityUseCase`; `MongooseOpportunityRepository`; `createOpportunitySchema` | `tests/integration/crm.routes.test.ts` (create/list opportunity)             | Active |
+
 ## Internal access rules
 
 Internal-tools identities are separate from website users. See
@@ -106,6 +115,13 @@ Internal-tools identities are separate from website users. See
 | `CURRENCY_ALREADY_EXISTS`     | `CreateCurrencyUseCase`, repository (`ConflictError`)             | 409         | Currency code exists in reference or custom data            |
 | `REGION_ALREADY_EXISTS`       | `CreateRegionUseCase`, repository (`ConflictError`)               | 409         | Generated custom region id already exists                   |
 | `CITY_ALREADY_EXISTS`         | `MongooseCityRepository.create` (`ConflictError`)                 | 409         | Generated custom city id already exists                     |
+| `INVALID_LEAD_NAME`           | `FreshLead.create` (`DomainError`)                                | 400         | Lead name is empty or too long                              |
+| `INVALID_LEAD_EMAIL`          | `FreshLead.create` (`DomainError`)                                | 400         | Lead email is malformed                                     |
+| `INVALID_LEAD_TIME`           | `FreshLead.create` (`DomainError`)                                | 400         | Lead creation time is not a valid ISO-8601 value            |
+| `INVALID_OPPORTUNITY_NAME`    | `Opportunity.create` (`DomainError`)                              | 400         | Opportunity name is outside 2–150 characters                |
+| `INVALID_OPPORTUNITY_EMAIL`   | `Opportunity.create` (`DomainError`)                              | 400         | Opportunity email is malformed                              |
+| `INVALID_OPPORTUNITY_VALUE`   | `Opportunity.create` (`DomainError`)                              | 400         | Estimated value is negative or invalid                      |
+| `INVALID_OPPORTUNITY_STAGE`   | `Opportunity.create` (`DomainError`)                              | 400         | Opportunity stage is not in the allowed set                 |
 | Other `INVALID_*` codes       | Domain/use-case validation                                        | 400         | Name/slug/currency/coordinates input invalid                |
 
 ### Internal access error codes

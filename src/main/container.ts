@@ -1,10 +1,5 @@
 import type { RequestHandler } from 'express';
 
-import { CreateDestinationUseCase } from '../application/use-cases/destinations/create-destination.use-case.js';
-import { DeleteDestinationUseCase } from '../application/use-cases/destinations/delete-destination.use-case.js';
-import { GetDestinationUseCase } from '../application/use-cases/destinations/get-destination.use-case.js';
-import { ListDestinationsUseCase } from '../application/use-cases/destinations/list-destinations.use-case.js';
-import { UpdateDestinationUseCase } from '../application/use-cases/destinations/update-destination.use-case.js';
 import {
   ChangeInternalPasswordUseCase,
   GetCurrentInternalUserUseCase,
@@ -51,9 +46,11 @@ import {
 } from '../application/use-cases/internal-access/role.use-cases.js';
 import {
   CreateCityUseCase,
+  DeleteCityUseCase,
   FindNearbyCitiesUseCase,
   GetCityUseCase,
   ListCitiesUseCase,
+  UpdateCityUseCase,
 } from '../application/use-cases/reference/city.use-cases.js';
 import {
   GetCountryUseCase,
@@ -74,7 +71,6 @@ import {
 import { GetUserByIdUseCase } from '../application/use-cases/users/get-user-by-id.use-case.js';
 import { ListUsersUseCase } from '../application/use-cases/users/list-users.use-case.js';
 import { RegisterUserUseCase } from '../application/use-cases/users/register-user.use-case.js';
-import { DestinationReferenceResolver } from '../application/services/destination-reference.resolver.js';
 import { InternalAccessReferenceResolver } from '../application/services/internal-access-reference.resolver.js';
 import { InternalAccessResolver } from '../application/services/internal-access.resolver.js';
 import type { GoogleIdentityVerifier } from '../application/ports/google-identity-verifier.port.js';
@@ -87,14 +83,12 @@ import { MongooseCountryRepository } from '../infrastructure/database/mongoose/r
 import { MongooseCurrencyRepository } from '../infrastructure/database/mongoose/repositories/mongoose-currency.repository.js';
 import { MongooseDepartmentRepository } from '../infrastructure/database/mongoose/repositories/mongoose-department.repository.js';
 import { MongooseDesignationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
-import { MongooseDestinationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-destination.repository.js';
 import { MongooseInternalGroupRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-group.repository.js';
 import { MongooseInternalRoleRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-role.repository.js';
 import { MongooseInternalUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-user.repository.js';
 import { MongooseRegionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-region.repository.js';
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
 import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
-import { DestinationController } from '../presentation/http/controllers/destination.controller.js';
 import { InternalAuthController } from '../presentation/http/controllers/internal-auth.controller.js';
 import {
   DepartmentController,
@@ -125,7 +119,6 @@ export interface Container {
   countryController: CountryController;
   cityController: CityController;
   currencyController: CurrencyController;
-  destinationController: DestinationController;
   internalControllers: InternalAccessControllers;
   internalAuthMiddleware: RequestHandler;
 }
@@ -149,13 +142,6 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   const countryRepository = new MongooseCountryRepository();
   const currencyRepository = new MongooseCurrencyRepository();
   const cityRepository = new MongooseCityRepository();
-  const destinationRepository = new MongooseDestinationRepository();
-
-  const referenceResolver = new DestinationReferenceResolver(
-    countryRepository,
-    cityRepository,
-    regionRepository,
-  );
 
   const regionController = new RegionController(
     new ListRegionsUseCase(regionRepository),
@@ -175,20 +161,14 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     new GetCityUseCase(cityRepository, countryRepository, regionRepository, currencyRepository),
     new FindNearbyCitiesUseCase(cityRepository),
     new CreateCityUseCase(cityRepository, countryRepository, idGenerator),
+    new UpdateCityUseCase(cityRepository, countryRepository),
+    new DeleteCityUseCase(cityRepository),
   );
 
   const currencyController = new CurrencyController(
     new ListCurrenciesUseCase(currencyRepository),
     new GetCurrencyUseCase(currencyRepository),
     new CreateCurrencyUseCase(currencyRepository),
-  );
-
-  const destinationController = new DestinationController(
-    new CreateDestinationUseCase(destinationRepository, referenceResolver, idGenerator),
-    new GetDestinationUseCase(destinationRepository),
-    new ListDestinationsUseCase(destinationRepository),
-    new UpdateDestinationUseCase(destinationRepository, referenceResolver),
-    new DeleteDestinationUseCase(destinationRepository),
   );
 
   const internalUserRepository = new MongooseInternalUserRepository();
@@ -307,7 +287,6 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     countryController,
     cityController,
     currencyController,
-    destinationController,
     internalControllers: {
       auth: internalAuthController,
       users: internalUserController,

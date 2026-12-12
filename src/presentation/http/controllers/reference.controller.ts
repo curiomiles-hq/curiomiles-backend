@@ -14,9 +14,11 @@ import type {
 } from '../../../application/use-cases/reference/country.use-cases.js';
 import type {
   CreateCityUseCase,
+  DeleteCityUseCase,
   FindNearbyCitiesUseCase,
   GetCityUseCase,
   ListCitiesUseCase,
+  UpdateCityUseCase,
 } from '../../../application/use-cases/reference/city.use-cases.js';
 import type {
   CreateCurrencyUseCase,
@@ -33,6 +35,7 @@ import {
   listCurrenciesQuerySchema,
   listRegionsQuerySchema,
   nearbyCitiesQuerySchema,
+  updateCitySchema,
 } from '../schemas/reference.schemas.js';
 
 export class RegionController {
@@ -126,6 +129,8 @@ export class CityController {
     private readonly getCity: GetCityUseCase,
     private readonly findNearbyCities: FindNearbyCitiesUseCase,
     private readonly createCity: CreateCityUseCase,
+    private readonly updateCity: UpdateCityUseCase,
+    private readonly deleteCity: DeleteCityUseCase,
   ) {}
 
   list = async (request: Request, response: Response): Promise<void> => {
@@ -162,6 +167,21 @@ export class CityController {
     const city = await this.createCity.execute(input);
 
     response.status(201).json({ data: city });
+  };
+
+  update = async (request: Request, response: Response): Promise<void> => {
+    const { id } = idParamsSchema.parse(request.params);
+    const input = updateCitySchema.parse(request.body);
+    const city = await this.updateCity.execute(id, input);
+
+    response.status(200).json({ data: city });
+  };
+
+  delete = async (request: Request, response: Response): Promise<void> => {
+    const { id } = idParamsSchema.parse(request.params);
+    await this.deleteCity.execute(id);
+
+    response.status(204).send();
   };
 }
 

@@ -24,7 +24,6 @@
     "db:up": "docker compose up -d mongo",
     "db:down": "docker compose down",
     "setup:indexes": "tsx src/main/setup-indexes.ts",
-    "seed:destinations": "tsx src/main/seed-destinations.ts",
     "seed:internal-admin": "tsx src/main/seed-internal-admin.ts",
     "lint-staged": "lint-staged",
     "prepare": "husky"

@@ -42,10 +42,11 @@ What else was considered and why it was rejected.
 
 ## Index
 
-| ADR                                         | Title                                               | Status   |
-| ------------------------------------------- | --------------------------------------------------- | -------- |
-| [0001](0001-clean-architecture-layering.md) | Clean Architecture layering                         | Accepted |
-| [0002](0002-read-only-reference-data.md)    | Read-only reference data with app-owned custom data | Accepted |
-| [0003](0003-nearby-cities-haversine.md)     | Nearby cities via bounding box + Haversine          | Accepted |
-| [0004](0004-internal-rbac.md)               | Internal RBAC with JWT and role/group permissions   | Accepted |
-| [0005](0005-google-sso-id-token.md)         | Google SSO via ID-token verification                | Accepted |
+| ADR                                         | Title                                               | Status                 |
+| ------------------------------------------- | --------------------------------------------------- | ---------------------- |
+| [0001](0001-clean-architecture-layering.md) | Clean Architecture layering                         | Accepted               |
+| [0002](0002-read-only-reference-data.md)    | Read-only reference data with app-owned custom data | Superseded by ADR-0006 |
+| [0003](0003-nearby-cities-haversine.md)     | Nearby cities via bounding box + Haversine          | Accepted               |
+| [0004](0004-internal-rbac.md)               | Internal RBAC with JWT and role/group permissions   | Accepted               |
+| [0005](0005-google-sso-id-token.md)         | Google SSO via ID-token verification                | Accepted               |
+| [0006](0006-cities-as-destinations.md)      | Cities as destinations; retire destinations         | Accepted               |

@@ -25,4 +25,6 @@ export interface CityRepository {
   findById(id: string): Promise<City | null>;
   findNearby(options: NearbyCitiesOptions): Promise<CityWithDistance[]>;
   create(city: City): Promise<void>;
+  update(id: string, city: City): Promise<void>;
+  delete(id: string): Promise<void>;
 }

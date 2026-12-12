@@ -137,7 +137,8 @@ internal tools where possible.
 - Only the configured admin email auto-provisions via Google; other staff must be
   created by an admin first. Admin auto-provisioning requires the default roles
   to be seeded.
-- Public website/reference/destination endpoints remain unauthenticated by
-  design; apply internal guards if they are exposed to internal tools.
+- Public website/reference endpoints remain unauthenticated by design,
+  including custom region/currency/city writes. Apply authentication and
+  authorization guards before exposing write endpoints publicly.
 - `helmet` and CORS are enabled, but production origins must be configured
   explicitly via `CORS_ORIGIN`.

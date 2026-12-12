@@ -1,6 +1,6 @@
 # ADR-0002: Read-only reference data with app-owned custom collections
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0006
 - **Date:** 2026-12-12
 - **Deciders:** Curiomiles engineering
 - **Related:** [API reference](../api.md), [Architecture](../architecture.md), [Business rules](../business-rules.md)

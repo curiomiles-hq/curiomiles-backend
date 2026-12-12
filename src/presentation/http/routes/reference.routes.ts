@@ -34,6 +34,8 @@ export function createCityRouter(controller: CityController): Router {
   router.get('/', controller.list);
   router.get('/near', controller.nearby);
   router.post('/', controller.create);
+  router.patch('/:id', controller.update);
+  router.delete('/:id', controller.delete);
   router.get('/:id', controller.getById);
 
   return router;

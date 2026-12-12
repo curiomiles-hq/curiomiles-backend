@@ -196,6 +196,64 @@ describe('Reference data API', () => {
     expect(search.body.data[0].id).toBe(created.body.data.id);
   });
 
+  it('updates and deletes a custom city', async () => {
+    const created = await request(context.app)
+      .post('/api/v1/cities')
+      .send({ name: 'Movable Town', country: 'FR', lat: 48.9, lng: 2.2 });
+    const id = created.body.data.id as string;
+
+    const updated = await request(context.app)
+      .patch(`/api/v1/cities/${id}`)
+      .send({ name: 'Moved Town', country: 'IN', admin1: 'Maharashtra' });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({
+      id,
+      name: 'Moved Town',
+      country: 'IN',
+      region: 'AS',
+      subregion: 'SUB-southern-asia',
+      admin1: 'Maharashtra',
+      source: 'custom',
+    });
+
+    const deleted = await request(context.app).delete(`/api/v1/cities/${id}`);
+    expect(deleted.status).toBe(204);
+
+    const missing = await request(context.app).get(`/api/v1/cities/${id}`);
+    expect(missing.status).toBe(404);
+    expect(missing.body.error.code).toBe('CITY_NOT_FOUND');
+  });
+
+  it('rejects edits and deletes for reference cities', async () => {
+    const update = await request(context.app)
+      .patch('/api/v1/cities/city_paris')
+      .send({ name: 'Changed Paris' });
+    expect(update.status).toBe(403);
+    expect(update.body.error.code).toBe('REFERENCE_CITY_READ_ONLY');
+
+    const remove = await request(context.app).delete('/api/v1/cities/city_paris');
+    expect(remove.status).toBe(403);
+    expect(remove.body.error.code).toBe('REFERENCE_CITY_READ_ONLY');
+  });
+
+  it('requires a complete coordinate pair and at least one change', async () => {
+    const empty = await request(context.app)
+      .post('/api/v1/cities')
+      .send({ name: 'Patchable', country: 'FR', lat: 48.9, lng: 2.2 });
+    const id = empty.body.data.id as string;
+
+    const noFields = await request(context.app).patch(`/api/v1/cities/${id}`).send({});
+    expect(noFields.status).toBe(400);
+    expect(noFields.body.error.code).toBe('VALIDATION_ERROR');
+
+    const partialCoordinates = await request(context.app)
+      .patch(`/api/v1/cities/${id}`)
+      .send({ lat: 49 });
+    expect(partialCoordinates.status).toBe(400);
+    expect(partialCoordinates.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
   it('rejects page limits above 100', async () => {
     const response = await request(context.app).get('/api/v1/cities?limit=101');
 

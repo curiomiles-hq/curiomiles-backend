@@ -10,8 +10,7 @@ All request and response bodies are JSON. Errors use the envelope in
 | Collection                                             | Owner             | Writable through the API                              |
 | ------------------------------------------------------ | ----------------- | ----------------------------------------------------- |
 | `regions`, `countries`, `currencies`, `cities`         | Reference dataset | **No** — read-only                                    |
-| `custom_regions`, `custom_currencies`, `custom_cities` | This application  | Yes (`POST` endpoints)                                |
-| `destinations`                                         | This application  | Yes (CRUD)                                            |
+| `custom_regions`, `custom_currencies`, `custom_cities` | This application  | Yes (`POST`; custom cities also `PATCH`/`DELETE`)     |
 | `app_users`                                            | This application  | Website users (existing user API; website auth later) |
 | `internal_users`                                       | This application  | Internal staff accounts (JWT-protected)               |
 | `departments`, `designations`                          | This application  | Internal organization directory                       |
@@ -21,6 +20,9 @@ Reference documents are merged with app-owned custom documents in list/detail
 responses. Every reference/custom record includes `"source": "reference"` or
 `"source": "custom"`. The pre-existing unrelated `users` collection in the Atlas
 database is never read or written; app accounts live in `app_users`.
+
+There is no separate `destinations` collection. A destination is a city record;
+the internal destination catalogue lists reference and custom cities together.
 
 ## Pagination
 
@@ -201,6 +203,25 @@ copied from the country.
 - The id is generated as `city_custom_<uuid>`.
 - Duplicate city names are allowed; identify cities by id (and country/admin1).
 
+### `PATCH /cities/:id`
+
+Updates a custom city. Any subset of `name`, `country`, `lat`, `lng`, `admin1`,
+and `admin2` may be sent; at least one field is required. If either coordinate is
+provided, both must be provided. Changing the country re-resolves the city's
+region and subregion from that country.
+
+```json
+{ "name": "New Town", "country": "IN", "admin1": "Maharashtra" }
+```
+
+Reference cities are immutable: patching one returns
+`403 REFERENCE_CITY_READ_ONLY`. Unknown ids return `404 CITY_NOT_FOUND`.
+
+### `DELETE /cities/:id`
+
+Permanently deletes a custom city and returns `204 No Content`. Reference cities
+return `403 REFERENCE_CITY_READ_ONLY`; unknown ids return `404 CITY_NOT_FOUND`.
+
 ## Currencies
 
 ### `GET /currencies`
@@ -235,73 +256,6 @@ Merges reference currencies and app-owned `custom_currencies`.
   reference or custom collections.
 - `name` is required; other fields have sensible defaults.
 - Records are written only to `custom_currencies`.
-
-## Destinations
-
-Destinations are the app-owned entities that products can reference later. They
-are stored in `destinations`.
-
-### `POST /destinations`
-
-```json
-{
-  "name": "Paris City Break",
-  "slug": "paris-city-break",
-  "description": "A long weekend in Paris.",
-  "countryId": "FR",
-  "cityId": "city_paris",
-  "tags": ["city", "europe"],
-  "status": "published"
-}
-```
-
-Validation:
-
-- `countryId` must exist.
-- `cityId` is optional; when present it must belong to `countryId`.
-- `regionId` defaults to the country's continent; `subregionId` defaults to the
-  country's subregion. Explicit overrides must exist and be consistent
-  (`subregion.parent === regionId`).
-- `lat`/`lng` default to the city, then the country; they must be provided
-  together.
-- `slug` is optional; it is generated from `name` when absent and must be unique.
-- `tags` are lowercased and de-duplicated; `status` defaults to `draft`.
-- A GeoJSON `location` point is derived in `[lng, lat]` order.
-
-### `GET /destinations`
-
-| Query       | Notes                                        |
-| ----------- | -------------------------------------------- |
-| `country`   | Country id                                   |
-| `region`    | Continent id                                 |
-| `subregion` | Subregion id                                 |
-| `city`      | City id                                      |
-| `tag`       | Single tag (case-insensitive)                |
-| `status`    | `draft`, `published`, or `archived`          |
-| `q`         | Case-insensitive contains match on name/slug |
-| `page`      | See [Pagination](#pagination)                |
-| `limit`     | See [Pagination](#pagination)                |
-
-Results are newest first.
-
-### `GET /destinations/:id`
-
-Returns one destination or `404 DESTINATION_NOT_FOUND`.
-
-### `PATCH /destinations/:id`
-
-Partial update. Any subset of create fields may be sent; at least one field is
-required. Changing `countryId` without a `cityId` that belongs to the new country
-is rejected. When the country or city changes and coordinates are omitted, the
-coordinates fall back to the new city/country.
-
-```json
-{ "name": "Paris Weekend", "status": "draft", "tags": ["weekend"] }
-```
-
-### `DELETE /destinations/:id`
-
-Permanently deletes the destination and returns `204 No Content`.
 
 ## Internal tools access
 
@@ -537,9 +491,6 @@ Statuses: `active`, `inactive`, `suspended`.
 | `VALIDATION_ERROR`                   | 400  | Zod payload/query/param validation failed        |
 | `INVALID_COORDINATES`                | 400  | Lat/lng invalid or not provided together         |
 | `INVALID_RADIUS`                     | 400  | Nearby radius outside 1–1000 km                  |
-| `CITY_COUNTRY_MISMATCH`              | 400  | City does not belong to the given country        |
-| `INVALID_REGION_TYPE`                | 400  | Region has the wrong continent/subregion type    |
-| `REGION_PARENT_MISMATCH`             | 400  | Subregion does not belong to the chosen region   |
 | `REGION_PARENT_REQUIRED`             | 400  | Custom subregion missing a parent                |
 | `PARENT_NOT_ALLOWED`                 | 400  | Custom continent supplied a parent               |
 | `INVALID_REGION_PARENT`              | 400  | Custom subregion parent is not a continent       |
@@ -547,8 +498,6 @@ Statuses: `active`, `inactive`, `suspended`.
 | `CITY_NOT_FOUND`                     | 404  | City id does not exist                           |
 | `REGION_NOT_FOUND`                   | 404  | Region/subregion id does not exist               |
 | `CURRENCY_NOT_FOUND`                 | 404  | Currency code does not exist                     |
-| `DESTINATION_NOT_FOUND`              | 404  | Destination id does not exist                    |
-| `DESTINATION_SLUG_ALREADY_EXISTS`    | 409  | Destination slug is already in use               |
 | `CURRENCY_ALREADY_EXISTS`            | 409  | Currency code exists in reference or custom data |
 | `REGION_ALREADY_EXISTS`              | 409  | Generated custom region id already exists        |
 | `CITY_ALREADY_EXISTS`                | 409  | Generated custom city id already exists          |
@@ -557,6 +506,7 @@ Statuses: `active`, `inactive`, `suspended`.
 | `INVALID_TOKEN`                      | 401  | Expired or malformed access token                |
 | `ACCOUNT_INACTIVE`                   | 401  | Authenticated account is no longer active        |
 | `ACCESS_DENIED`                      | 403  | Authenticated but missing the permission         |
+| `REFERENCE_CITY_READ_ONLY`           | 403  | Attempt to edit or delete a reference city       |
 | `CANNOT_DEACTIVATE_SELF`             | 400  | User tried to deactivate/suspend themselves      |
 | `WILDCARD_NOT_ALLOWED`               | 400  | Non-system role requested `*`                    |
 | `SYSTEM_ROLE_NOT_ASSIGNABLE`         | 403  | System role assigned through the API             |
@@ -580,10 +530,7 @@ Statuses: `active`, `inactive`, `suspended`.
 | `GOOGLE_ACCOUNT_MISMATCH`            | 403  | Google identity differs from the linked account  |
 | `SSO_BOOTSTRAP_ROLES_MISSING`        | 503  | Default internal roles are not seeded            |
 
-Domain validation also exposes `INVALID_SLUG`, `INVALID_DESTINATION_NAME`,
-`INVALID_DESTINATION_DESCRIPTION`, `INVALID_DESTINATION_IMAGES`,
-`INVALID_DESTINATION_TAGS`, `INVALID_DESTINATION_STATUS`,
-`INVALID_DESTINATION_REFS`, `INVALID_TIMESTAMPS`,
+Domain validation also exposes `INVALID_SLUG`, `INVALID_TIMESTAMPS`,
 `INVALID_CURRENCY_CODE`, `INVALID_CURRENCY_NAME`,
 `INVALID_CURRENCY_NUMERIC`, `INVALID_CURRENCY_DECIMALS`, and
 `INVALID_CITY_NAME`. See [Business rules](business-rules.md) for every rule and

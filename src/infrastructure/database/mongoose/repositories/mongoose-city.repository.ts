@@ -224,4 +224,26 @@ export class MongooseCityRepository implements CityRepository {
       throw error;
     }
   }
+
+  async update(id: string, city: City): Promise<void> {
+    await CustomCityModel.updateOne(
+      { _id: id },
+      {
+        $set: {
+          name: city.name,
+          lat: city.lat,
+          lng: city.lng,
+          country: city.country,
+          region: city.region,
+          subregion: city.subregion,
+          admin1: city.admin1,
+          admin2: city.admin2,
+        },
+      },
+    ).exec();
+  }
+
+  async delete(id: string): Promise<void> {
+    await CustomCityModel.deleteOne({ _id: id }).exec();
+  }
 }

@@ -64,24 +64,22 @@ fails `npm run lint`. See
 ```text
 src/
 ├── domain/
-│   ├── entities/{user,destination}.entity.ts
+│   ├── entities/user.entity.ts
 │   ├── value-objects/{email,slug}.value-object.ts
 │   ├── models/reference-data.ts            # Region/Country/Currency/City read models
-│   ├── repositories/                       # user, destination, region, country, city, currency ports
+│   ├── repositories/                       # user, region, country, city, currency ports
 │   └── errors/domain.error.ts
 ├── application/
 │   ├── use-cases/users/                    # register, get by id, list
-│   ├── use-cases/destinations/             # destination CRUD
-│   ├── use-cases/reference/                # region/country/city/currency queries + custom creates
-│   ├── services/destination-reference.resolver.ts
+│   ├── use-cases/reference/                # region/country/city/currency queries + custom CRUD
 │   ├── ports/                              # PasswordHasher, IdGenerator
-│   ├── dtos/ · mappers/                    # user, reference, destination
+│   ├── dtos/ · mappers/                    # user, reference
 │   ├── utils/pagination.ts                 # page/limit normalization + meta
-│   └── errors/application.error.ts         # Validation/Conflict/NotFound
+│   └── errors/application.error.ts         # Validation/Conflict/NotFound/Forbidden
 ├── infrastructure/
 │   ├── database/mongoose/
-│   │   ├── models/reference.models.ts · destination.model.ts
-│   │   ├── repositories/                   # reference + destination repositories
+│   │   ├── models/reference.models.ts
+│   │   ├── repositories/                   # reference + custom reference repositories
 │   │   ├── mappers/ · utils/
 │   │   └── connection.ts
 │   ├── crypto/scrypt-password-hasher.ts    # PasswordHasher adapter
@@ -89,16 +87,15 @@ src/
 │   ├── config/env.ts                       # Zod-validated environment
 │   └── logging/logger.ts                   # pino factory
 ├── presentation/http/
-│   ├── controllers/{user,reference,destination}.controller.ts
-│   ├── routes/{api,user,reference,destination}.routes.ts
-│   ├── schemas/{user,reference,destination}.schemas.ts
+│   ├── controllers/{user,reference}.controller.ts
+│   ├── routes/{api,user,reference}.routes.ts
+│   ├── schemas/{user,reference}.schemas.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 └── main/
     ├── container.ts                        # Ports → adapters → use cases
     ├── app.ts                              # Express app factory (testable)
     ├── server.ts                           # Bootstrap + graceful shutdown
-    ├── setup-indexes.ts                    # Sync app-owned indexes (not reference)
-    └── seed-destinations.ts                # Seed sample destinations
+    └── setup-indexes.ts                    # Sync app-owned indexes (not reference)
 ```
 
 ## Runtime request flow
@@ -141,7 +138,7 @@ central error middleware, which maps application/domain errors to HTTP statuses
 | --------------------------------- | ---- | ------------------------------------------------------------------------------------------------------ |
 | `ZodError` (body/query/params)    | 400  | `VALIDATION_ERROR`                                                                                     |
 | `DomainError` / `ValidationError` | 400  | Domain-specific code (e.g. `CITY_COUNTRY_MISMATCH`)                                                    |
-| `NotFoundError`                   | 404  | Resource-specific code (e.g. `DESTINATION_NOT_FOUND`)                                                  |
+| `NotFoundError`                   | 404  | Resource-specific code (e.g. `CITY_NOT_FOUND`)                                                         |
 | `AuthenticationError`             | 401  | `AUTHENTICATION_REQUIRED`, `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `ACCOUNT_INACTIVE`                  |
 | `ForbiddenError`                  | 403  | `ACCESS_DENIED`, `SYSTEM_ROLE_NOT_ASSIGNABLE`, `SYSTEM_ROLE_IMMUTABLE`, SSO domain/provisioning errors |
 | `ServiceUnavailableError`         | 503  | `SSO_NOT_CONFIGURED`, `SSO_BOOTSTRAP_ROLES_MISSING`                                                    |
@@ -164,17 +161,19 @@ central error middleware, which maps application/domain errors to HTTP statuses
 - App accounts are stored in `app_users`. The Atlas database's pre-existing
   `users` collection is unrelated and is never read, modified, or dropped.
 
-## Destination management context
+## Reference data and city destinations
 
-The destination module reads the geographic reference dataset and writes only to
-app-owned collections. See [ADR-0002](decisions/0002-read-only-reference-data.md).
+Cities are the destination records; there is no separate `destinations`
+collection. The app reads the geographic reference dataset and writes additions
+only to app-owned collections. See
+[ADR-0002](decisions/0002-read-only-reference-data.md) and
+[ADR-0006](decisions/0006-cities-as-destinations.md).
 
-| Collection                                             | Ownership   | Access                                |
-| ------------------------------------------------------ | ----------- | ------------------------------------- |
-| `regions`, `countries`, `currencies`, `cities`         | Reference   | Read-only                             |
-| `custom_regions`, `custom_currencies`, `custom_cities` | Application | Read + create via API                 |
-| `destinations`                                         | Application | Full CRUD                             |
-| `app_users`                                            | Application | Register / read via existing user API |
+| Collection                                             | Ownership   | Access                                   |
+| ------------------------------------------------------ | ----------- | ---------------------------------------- |
+| `regions`, `countries`, `currencies`, `cities`         | Reference   | Read-only                                |
+| `custom_regions`, `custom_currencies`, `custom_cities` | Application | Read + create; cities also update/delete |
+| `app_users`                                            | Application | Register / read via existing user API    |
 
 ```mermaid
 flowchart LR
@@ -206,12 +205,11 @@ flowchart LR
     CIT --> CIR
     CCIT --> CIR
 
-    RR --> APP[Reference use cases]
+    RR --> APP[Reference and city use cases]
     CR --> APP
     CURP --> APP
     CIR --> APP
-    APP --> RES[DestinationReferenceResolver]
-    RES --> DEST[(destinations)]
+    APP -->|create/update/delete| CCIT
 ```
 
 ### Read merging
@@ -224,29 +222,28 @@ flowchart LR
 - Country reads are reference-only.
 - Custom regions have `countryCount = 0`; countries cannot be reassigned to them.
   Custom cities derive `region`/`subregion` from their existing country.
+- Only `source: "custom"` cities can be updated or deleted; reference city
+  writes fail with `REFERENCE_CITY_READ_ONLY`.
 
-### Destination creation flow
+### Custom city creation flow
 
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant Ctl as DestinationController
-    participant UC as CreateDestinationUseCase
-    participant Res as DestinationReferenceResolver
-    participant Ref as Reference repositories
-    participant Repo as DestinationRepository
-    participant DB as destinations
+    participant Ctl as CityController
+    participant UC as CreateCityUseCase
+    participant CR as CountryRepository
+    participant Repo as MongooseCityRepository
+    participant DB as custom_cities
 
-    C->>Ctl: POST /api/v1/destinations
+    C->>Ctl: POST /api/v1/cities
     Ctl->>UC: execute(validated input)
-    UC->>Res: resolve(country, city, region, subregion)
-    Res->>Ref: country / city / region lookups
-    Ref-->>Res: reference or custom records
-    Res-->>UC: validated references + coordinates
-    UC->>UC: Slug + Destination.create (invariants)
-    UC->>Repo: save(destination)
+    UC->>CR: findById(country)
+    CR-->>UC: country (region/subregion)
+    UC->>UC: validate name + coordinates
+    UC->>Repo: create(custom city)
     Repo->>DB: insertOne
-    UC-->>Ctl: DestinationDTO
+    UC-->>Ctl: CityDTO (source: custom)
     Ctl-->>C: 201 { data }
 ```
 
@@ -263,8 +260,6 @@ distance. No field or index is added to the read-only `cities` collection. See
 App-owned indexes are created from the Mongoose schemas and synchronized with
 `npm run setup:indexes` (which never touches reference indexes):
 
-- `destinations`: unique `slug`; `countryId`, `regionId`, `subregionId`,
-  `cityId`, `status`, `tags`; 2dsphere `location`.
 - `custom_regions`: `type`, `parent`.
 - `custom_cities`: `country`, `region`, `subregion`, `name`, `admin1`.
 - `custom_currencies`: `_id` is the code.
@@ -430,14 +425,14 @@ Adding a module means extending this container and the API router.
 
 ## Quality strategy
 
-| Layer          | Test style                                                                                         |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Destination`, `Slug`)              |
-| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                 |
-| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                             |
-| presentation   | HTTP integration tests with Supertest for users, reference data, destinations, and internal access |
-| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                |
-| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                   |
+| Layer          | Test style                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Slug`)                                 |
+| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                     |
+| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                                 |
+| presentation   | HTTP integration tests with Supertest for users, reference data, custom-city CRUD, and internal access |
+| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                    |
+| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                       |
 
 ## Decisions
 

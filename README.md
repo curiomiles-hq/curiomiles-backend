@@ -136,15 +136,15 @@ contracts, examples, pagination, data ownership, and attribution are in
 | Users          | `POST /users`, `GET /users`, `GET /users/:id`                                                                                                                                                                                                                            |
 | Regions        | `GET /regions`, `GET /regions/:id`, `GET /regions/:id/countries`, `POST /regions`                                                                                                                                                                                        |
 | Countries      | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                                                                                                                                                                      |
-| Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`                                                                                                                                                                                                     |
+| Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`, `PATCH /cities/:id`, `DELETE /cities/:id`                                                                                                                                                          |
 | Currencies     | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                                                             |
-| Destinations   | `POST /destinations`, `GET /destinations`, `GET /destinations/:id`, `PATCH /destinations/:id`, `DELETE /destinations/:id`                                                                                                                                                |
 | Internal tools | `POST /internal/auth/login`, `POST /internal/auth/google`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
 
 List endpoints default to 20 items (max 100) and return `{ data, meta }`. City
 search is a case-insensitive name prefix; nearby results are sorted by distance.
 `POST /regions`, `POST /cities`, and `POST /currencies` add app-owned custom
-records; the reference collections are never modified.
+records; reference cities can be edited or deleted only through their custom
+counterparts. The reference collections are never modified.
 
 All `/internal/*` routes except login require an `Authorization: Bearer <token>`
 header. See [Internal tools access](#internal-tools-access-rbac).
@@ -170,13 +170,17 @@ Success responses are `{ "data": ... }` (lists also include `meta`). Errors are:
 
 Validation errors additionally include `details[]`.
 
-Create a destination using a real city id from the reference data:
+Create a custom city, which appears alongside the reference cities used as
+destinations in the internal tools:
 
 ```bash
-curl -X POST http://localhost:4000/api/v1/destinations \
+curl -X POST http://localhost:4000/api/v1/cities \
   -H 'Content-Type: application/json' \
-  -d '{"name":"Paris City Break","countryId":"FR","cityId":"city_a7b72d9f41418faa","tags":["city","europe"],"status":"published"}'
+  -d '{"name":"Testville","country":"FR","lat":48.9,"lng":2.2,"admin1":"Île-de-France"}'
 ```
+
+`PATCH /cities/:id` and `DELETE /cities/:id` accept custom city ids only.
+Attempts to modify a reference city return `403 REFERENCE_CITY_READ_ONLY`.
 
 ## Scripts
 
@@ -194,7 +198,6 @@ curl -X POST http://localhost:4000/api/v1/destinations \
 | `npm run test:coverage`       | Coverage report (V8)                   |
 | `npm run db:up` / `db:down`   | Start/stop local MongoDB via Docker    |
 | `npm run setup:indexes`       | Sync app-owned MongoDB indexes         |
-| `npm run seed:destinations`   | Upsert six sample destinations         |
 | `npm run seed:internal-admin` | Seed internal roles + bootstrap admin  |
 
 The first integration run downloads a MongoDB binary for
@@ -232,18 +235,19 @@ The geographic reference dataset is imported into MongoDB ahead of the app:
 | `regions`                                                | 31        | Read-only: 7 continents + 24 subregions                  |
 | `countries`                                              | 252       | Read-only                                                |
 | `currencies`                                             | 181       | Read-only                                                |
-| `cities`                                                 | 172,220   | Read-only                                                |
-| `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions via `POST`                           |
-| `destinations`                                           | grows     | App-owned CRUD; products can reference these ids         |
+| `cities`                                                 | 172,220   | Read-only; every city is a destination in the tools      |
+| `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions; custom cities support CRUD          |
 | `app_users`                                              | grows     | Website accounts (existing user API; website auth later) |
 | `internal_users`                                         | grows     | Internal staff accounts managed through IAM              |
 
+- There is **no `destinations` collection**. Cities are the destination records.
 - Reference collections are **never modified** by the API. Re-importing the
-  dataset does not touch `destinations`, `custom_*`, or `app_users`.
+  dataset does not touch `custom_*` or `app_users`.
 - The Atlas database also has a pre-existing unrelated `users` collection. The
   app does not read or write it; app accounts live in `app_users`.
 - Custom additions are merged into region/currency/city reads and marked
-  `source: "custom"`.
+  `source: "custom"`. Custom cities can be updated and deleted; reference cities
+  return `403 REFERENCE_CITY_READ_ONLY` for writes.
 - Custom cities derive their region/subregion from an existing country. Custom
   regions are display/tagging records with `countryCount: 0`.
 - Reference and custom city search is prefix-based. Nearby search uses a
@@ -253,11 +257,10 @@ Run once per environment (app-owned collections only):
 
 ```bash
 npm run setup:indexes
-npm run seed:destinations   # optional sample data; safe to rerun
 ```
 
-Both commands use `MONGODB_URL` and `MONGODB_DB_NAME`, so point `.env` at the
-local or Atlas database before running them.
+The command uses `MONGODB_URL` and `MONGODB_DB_NAME`, so point `.env` at the
+local or Atlas database before running it.
 
 ## Internal tools access (RBAC)
 
@@ -361,8 +364,9 @@ coding change.
 ## Notes
 
 - Internal tools authentication/authorization is implemented (JWT + RBAC). The
-  public website user API and destination/reference APIs remain unauthenticated
-  until website user management is built.
+  geographic read APIs remain public. The custom reference write endpoints
+  (`POST/PATCH/DELETE`) are also currently public and must be protected before
+  the website or its APIs are exposed publicly.
 - Passwords are stored as `scrypt` hashes (`scrypt$salt$key`) via
   `PasswordHasher`, never in plaintext, and never returned by the API.
 - Graceful shutdown closes the HTTP server and MongoDB connection on

@@ -10,7 +10,6 @@ import {
   InternalRoleModel,
   InternalUserModel,
 } from '../infrastructure/database/mongoose/models/access.models.js';
-import { DestinationModel } from '../infrastructure/database/mongoose/models/destination.model.js';
 import {
   CustomCityModel,
   CustomCurrencyModel,
@@ -32,7 +31,6 @@ async function main(): Promise<void> {
 
   try {
     await Promise.all([
-      DestinationModel.syncIndexes(),
       CustomRegionModel.syncIndexes(),
       CustomCurrencyModel.syncIndexes(),
       CustomCityModel.syncIndexes(),
@@ -44,7 +42,7 @@ async function main(): Promise<void> {
     ]);
 
     logger.info(
-      'Indexes synchronized for destinations, custom reference collections, and internal access collections.',
+      'Indexes synchronized for custom reference collections and internal access collections.',
     );
   } finally {
     await disconnectFromDatabase();

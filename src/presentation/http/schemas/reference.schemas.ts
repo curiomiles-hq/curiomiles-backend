@@ -86,3 +86,21 @@ export const createCitySchema = z.object({
   admin1: z.string().trim().min(1).max(150).nullable().optional(),
   admin2: z.string().trim().min(1).max(150).nullable().optional(),
 });
+
+export const updateCitySchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    country: identifier.optional(),
+    lat: latitude.optional(),
+    lng: longitude.optional(),
+    admin1: z.string().trim().min(1).max(150).nullable().optional(),
+    admin2: z.string().trim().min(1).max(150).nullable().optional(),
+  })
+  .refine((value) => Object.values(value).some((field) => field !== undefined), {
+    message: 'At least one field must be provided',
+    path: ['body'],
+  })
+  .refine((value) => (value.lat === undefined) === (value.lng === undefined), {
+    message: 'lat and lng must be provided together',
+    path: ['lat'],
+  });

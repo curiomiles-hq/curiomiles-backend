@@ -7,7 +7,6 @@ import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../../src/infrastructure/database/mongoose/connection.js';
-import { DestinationModel } from '../../src/infrastructure/database/mongoose/models/destination.model.js';
 import {
   CityReferenceModel,
   CountryReferenceModel,
@@ -51,7 +50,6 @@ export async function createIntegrationContext(
   });
 
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
-  await DestinationModel.init();
   await seedReferenceData();
   await resetAppData();
 
@@ -89,7 +87,6 @@ export async function seedReferenceData(): Promise<void> {
 
 export async function resetAppData(): Promise<void> {
   await Promise.all([
-    DestinationModel.deleteMany({}),
     CustomRegionModel.deleteMany({}),
     CustomCurrencyModel.deleteMany({}),
     CustomCityModel.deleteMany({}),

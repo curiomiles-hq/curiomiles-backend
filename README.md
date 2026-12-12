@@ -138,7 +138,7 @@ contracts, examples, pagination, data ownership, and attribution are in
 | Countries      | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                                                                                                                                                                      |
 | Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`, `PATCH /cities/:id`, `DELETE /cities/:id`                                                                                                                                                          |
 | Currencies     | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                                                             |
-| CRM            | `POST /crm/leads` (public intake); `/internal/crm/leads` (filtered list/detail/update, activities, notes, bookings), `/internal/crm/leads/utm-options`, `/internal/crm/assignees`, `/internal/crm/opportunities`                                                         |
+| CRM            | `POST /crm/leads` (public intake); `/internal/crm/leads` (filtered list/detail/update, activities, notes, bookings), `/internal/crm/leads/utm-options`, `/internal/crm/sales-performance`, `/internal/crm/assignees`, `/internal/crm/opportunities`                      |
 | Internal tools | `POST /internal/auth/login`, `POST /internal/auth/google`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
 
 List endpoints default to 20 items (max 100) and return `{ data, meta }`. City
@@ -230,22 +230,23 @@ with a `leadId` requires the lead to have an assigned salesperson first.
 
 ## Scripts
 
-| Script                        | Purpose                                 |
-| ----------------------------- | --------------------------------------- |
-| `npm run dev`                 | Watch mode with tsx                     |
-| `npm run build`               | Compile to `dist/`                      |
-| `npm start`                   | Run the compiled server                 |
-| `npm run typecheck`           | `tsc --noEmit` over source + tests      |
-| `npm run lint`                | ESLint (includes layer-boundary rules)  |
-| `npm run format`              | Prettier write                          |
-| `npm test`                    | All tests                               |
-| `npm run test:unit`           | Unit tests only (fast, no DB)           |
-| `npm run test:integration`    | HTTP tests with in-memory MongoDB       |
-| `npm run test:coverage`       | Coverage report (V8)                    |
-| `npm run db:up` / `db:down`   | Start/stop local MongoDB via Docker     |
-| `npm run setup:indexes`       | Sync app-owned MongoDB indexes          |
-| `npm run seed:crm-sample`     | Seed sample CRM leads and opportunities |
-| `npm run seed:internal-admin` | Seed internal roles + bootstrap admin   |
+| Script                        | Purpose                                            |
+| ----------------------------- | -------------------------------------------------- |
+| `npm run dev`                 | Watch mode with tsx                                |
+| `npm run build`               | Compile to `dist/`                                 |
+| `npm start`                   | Run the compiled server                            |
+| `npm run typecheck`           | `tsc --noEmit` over source + tests                 |
+| `npm run lint`                | ESLint (includes layer-boundary rules)             |
+| `npm run format`              | Prettier write                                     |
+| `npm test`                    | All tests                                          |
+| `npm run test:unit`           | Unit tests only (fast, no DB)                      |
+| `npm run test:integration`    | HTTP tests with in-memory MongoDB                  |
+| `npm run test:coverage`       | Coverage report (V8)                               |
+| `npm run db:up` / `db:down`   | Start/stop local MongoDB via Docker                |
+| `npm run setup:indexes`       | Sync app-owned MongoDB indexes                     |
+| `npm run seed:crm-sample`     | Seed sample CRM leads and opportunities            |
+| `npm run seed:spd-sample`     | Enrich CRM samples for Sales Performance Dashboard |
+| `npm run seed:internal-admin` | Seed internal roles + bootstrap admin              |
 
 The first integration run downloads a MongoDB binary for
 `mongodb-memory-server`; it is cached for subsequent runs.
@@ -310,7 +311,13 @@ Run once per environment (app-owned collections only):
 ```bash
 npm run setup:indexes
 npm run seed:crm-sample   # optional: 10 leads + 2 opportunities
+npm run seed:spd-sample   # optional: demo assignments, won leads, and 9 bookings
 ```
+
+`seed:spd-sample` is idempotent. It creates demo salespeople Priya Sharma and
+Arjun Rao (without a usable login password), assigns the seeded leads across the
+admin and demo salespeople, marks four leads won, and adds trip/service bookings
+with destination revenue so the SPD dashboard and lead buckets are populated.
 
 The commands use `MONGODB_URL` and `MONGODB_DB_NAME`, so point `.env` at the
 local or Atlas database before running them.

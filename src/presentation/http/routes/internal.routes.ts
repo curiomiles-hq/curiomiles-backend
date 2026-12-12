@@ -138,6 +138,11 @@ export function createInternalRouter(
 
   router.get('/crm/leads', requirePermission(PERMISSIONS.CRM_READ), controllers.crm.listLeads);
   router.get(
+    '/crm/sales-performance',
+    requirePermission(PERMISSIONS.CRM_READ),
+    controllers.crm.getSalesPerformance,
+  );
+  router.get(
     '/crm/leads/utm-options',
     requirePermission(PERMISSIONS.CRM_READ),
     controllers.crm.listLeadUtmOptions,

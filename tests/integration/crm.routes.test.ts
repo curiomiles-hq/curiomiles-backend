@@ -502,6 +502,85 @@ describe('CRM API', () => {
     expect(created.body.data.leadId).toBe(lead.id);
   });
 
+  it('aggregates sales performance, destination contribution, and salesperson revenue', async () => {
+    const maldivesLead = await createLead();
+    const baliLead = await createLead({
+      leadData: {
+        leadInfo: {
+          name: 'Meera Nair',
+          destination: 'Bali',
+          email: 'meera.nair@example.com',
+        },
+      },
+    });
+    const profile = await request(context.app)
+      .get('/api/v1/internal/auth/me')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const adminId = profile.body.data.user.id as string;
+
+    await request(context.app)
+      .patch(`/api/v1/internal/crm/leads/${maldivesLead.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'won', assignedToId: adminId })
+      .expect(200);
+    await request(context.app)
+      .patch(`/api/v1/internal/crm/leads/${baliLead.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ assignedToId: adminId })
+      .expect(200);
+
+    await request(context.app)
+      .post(`/api/v1/internal/crm/leads/${maldivesLead.id}/bookings`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        kind: 'trip',
+        title: 'Maldives Honeymoon',
+        destination: 'Maldives',
+        amount: 300000,
+      })
+      .expect(201);
+    await request(context.app)
+      .post(`/api/v1/internal/crm/leads/${baliLead.id}/bookings`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        kind: 'service',
+        title: 'Bali Airport Transfer',
+        destination: 'Bali',
+        serviceType: 'transfer',
+        amount: 150000,
+      })
+      .expect(201);
+
+    const performance = await request(context.app)
+      .get('/api/v1/internal/crm/sales-performance')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(performance.status).toBe(200);
+    expect(performance.body.data.totals).toEqual({
+      totalLeads: 2,
+      assignedLeads: 2,
+      wonLeads: 1,
+      conversionRate: 50,
+      totalBookings: 2,
+      totalRevenue: 450000,
+    });
+    expect(performance.body.data.destinations).toEqual([
+      { destination: 'Maldives', bookings: 1, revenue: 300000 },
+      { destination: 'Bali', bookings: 1, revenue: 150000 },
+    ]);
+    expect(performance.body.data.salespeople).toEqual([
+      {
+        userId: adminId,
+        name: 'CRM Admin',
+        assignedLeads: 2,
+        wonLeads: 1,
+        conversionRate: 50,
+        bookings: 2,
+        revenue: 450000,
+      },
+    ]);
+  });
+
   it('requires authentication for internal lead reads', async () => {
     const response = await request(context.app).get('/api/v1/internal/crm/leads');
 

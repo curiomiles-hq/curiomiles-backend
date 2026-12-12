@@ -27,6 +27,7 @@ const READ_PERMISSIONS = [
   PERMISSIONS.ROLES_READ,
   PERMISSIONS.GROUPS_READ,
   PERMISSIONS.CRM_READ,
+  PERMISSIONS.TRIPS_READ,
 ];
 
 const ROLE_SEEDS: RoleSeed[] = [
@@ -47,11 +48,12 @@ const ROLE_SEEDS: RoleSeed[] = [
   {
     code: 'MANAGER',
     name: 'Manager',
-    description: 'Manages internal users, CRM opportunities, and reads organization data.',
+    description: 'Manages internal users, CRM, trips, and reads organization data.',
     permissions: [
       PERMISSIONS.USERS_READ,
       PERMISSIONS.USERS_MANAGE,
       PERMISSIONS.CRM_MANAGE,
+      PERMISSIONS.TRIPS_MANAGE,
       ...READ_PERMISSIONS,
     ],
     isSystem: false,

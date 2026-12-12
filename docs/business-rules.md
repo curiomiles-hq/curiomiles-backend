@@ -67,6 +67,14 @@ is no `destinations` collection. See ADR-0002 and ADR-0006.
 | BR-051 | `GET /internal/crm/sales-performance` requires `internal.crm.read` and returns all-time totals. Won conversion is `wonLeads / totalLeads × 100`, rounded to one decimal, and is zero when there are no leads. Booking revenue sums all booking amounts, treating a missing amount as zero.                                                                                                                                                                                                                       | `GetSalesPerformanceUseCase`; `MongooseSalesPerformanceRepository`; `CrmInternalController.getSalesPerformance`                                                                          | `tests/integration/crm.routes.test.ts` (totals and won conversion)                              | Active |
 | BR-052 | Sales-performance attribution groups destination contribution by booking destination (blank becomes `Unspecified`). Salesperson rows merge assigned/won lead counts keyed by `assignedTo.userId` with booking counts/revenue keyed by `bookings.createdBy.userId`, then sort by revenue descending.                                                                                                                                                                                                              | `MongooseSalesPerformanceRepository.getSnapshot`; `GetSalesPerformanceUseCase`; `SalesPerformanceDTO`                                                                                    | `tests/integration/crm.routes.test.ts` (destination and salesperson breakdown)                  | Active |
 
+## Trip catalogue rules
+
+| ID     | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Enforced in                                                                                                                 | Tests                                                                             | Status |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------ |
+| BR-053 | Trip reads require `internal.trips.read`; create/update requires `internal.trips.manage`. Every trip receives a UUID exposed as `productId`. Title is 2–200 characters; slug is normalized lowercase kebab-case and unique; an optional trip code is unique when present. Lifecycle is `draft`, `in_review`, or `published`; visibility is `public` or `internal`; operated-by, trip type, and departure mode use fixed enums. Draft saves may omit later-step fields. | `Trip`; `CreateTripUseCase`; `UpdateTripUseCase`; `trip.schemas.ts`; `internal.routes.ts`; `MongooseTripRepository`         | `tests/integration/trip.routes.test.ts` (create, draft, uniqueness, permissions)  | Active |
+| BR-054 | Trip destinations must reference cities in the merged DMS catalogue. The server snapshots city, country, and region names; destinations are unique and limited to 20, at most one can be primary, and any supplied start/end destination must be among the selected destinations.                                                                                                                                                                                      | `CreateTripUseCase`/`UpdateTripUseCase` (`resolveDestinations`); `Trip` (`normalizeDestinations`); `MongooseTripRepository` | `tests/integration/trip.routes.test.ts` (DMS snapshots, invalid city)             | Active |
+| BR-055 | Itinerary modes are `starts_on_day_1`, `starts_with_overnight_journey`, and `ends_with_overnight_journey`. A trip has 1–30 regular days; itinerary entries use `start`, `day`, or `end` kinds, unique ids, and positive day numbers for regular days. Inclusions and exclusions are string lists capped at 50 items. Day component definitions for stay/transfer/activity/meal remain pending.                                                                         | `Trip` (`normalizeItinerary`, `normalizeList`); `trip.schemas.ts`; `TripEditorPage`; `ItineraryStep`                        | `tests/integration/trip.routes.test.ts` (itinerary labels, inclusions/exclusions) | Active |
+
 ## Internal access rules
 
 Internal-tools identities are separate from website users. See
@@ -97,50 +105,57 @@ Internal-tools identities are separate from website users. See
 
 ## Error codes
 
-| Code                          | Raised by                                                         | HTTP status | Meaning                                                     |
-| ----------------------------- | ----------------------------------------------------------------- | ----------- | ----------------------------------------------------------- |
-| `INVALID_EMAIL`               | `Email.create` (`DomainError`)                                    | 400         | Email is empty, malformed, or longer than 254 characters    |
-| `USER_ID_REQUIRED`            | `User.create` (`DomainError`)                                     | 400         | A user was constructed without an id                        |
-| `INVALID_USER_NAME`           | `User.create` (`DomainError`)                                     | 400         | Name is outside 2–100 characters after trimming             |
-| `USER_PASSWORD_HASH_REQUIRED` | `User.create` (`DomainError`)                                     | 400         | A user was constructed without a password hash              |
-| `INVALID_PASSWORD`            | `RegisterUserUseCase` (`ValidationError`)                         | 400         | Password is outside 8–128 characters                        |
-| `USER_EMAIL_ALREADY_EXISTS`   | `RegisterUserUseCase`, `MongooseUserRepository` (`ConflictError`) | 409         | The email is already registered                             |
-| `USER_NOT_FOUND`              | `GetUserByIdUseCase` (`NotFoundError`)                            | 404         | No user exists with the requested id                        |
-| `VALIDATION_ERROR`            | Error middleware (`ZodError`)                                     | 400         | The HTTP payload, query, or params failed schema validation |
-| `ROUTE_NOT_FOUND`             | Not-found middleware                                              | 404         | No route matches the request                                |
-| `INTERNAL_SERVER_ERROR`       | Error middleware (unknown error)                                  | 500         | Unexpected failure; details are logged, not returned        |
-| `COUNTRY_NOT_FOUND`           | Country/city use cases (`NotFoundError`)                          | 404         | Country id does not exist                                   |
-| `CITY_NOT_FOUND`              | City use cases (`NotFoundError`)                                  | 404         | City id does not exist                                      |
-| `REGION_NOT_FOUND`            | Region/city use cases (`NotFoundError`)                           | 404         | Region or subregion id does not exist                       |
-| `CURRENCY_NOT_FOUND`          | `GetCurrencyUseCase` (`NotFoundError`)                            | 404         | Currency code does not exist                                |
-| `INVALID_COORDINATES`         | City use cases (`ValidationError`)                                | 400         | Latitude/longitude invalid or not provided together         |
-| `REGION_PARENT_REQUIRED`      | `CreateRegionUseCase` (`ValidationError`)                         | 400         | Custom subregion has no parent                              |
-| `PARENT_NOT_ALLOWED`          | `CreateRegionUseCase` (`ValidationError`)                         | 400         | Custom continent supplied a parent                          |
-| `INVALID_REGION_PARENT`       | `CreateRegionUseCase` (`ValidationError`)                         | 400         | Custom subregion parent is not a continent                  |
-| `INVALID_RADIUS`              | `FindNearbyCitiesUseCase` (`ValidationError`)                     | 400         | Nearby radius is outside 1–1000 km                          |
-| `REFERENCE_CITY_READ_ONLY`    | `UpdateCityUseCase`; `DeleteCityUseCase` (`ForbiddenError`)       | 403         | Reference city edit/delete attempted                        |
-| `CURRENCY_ALREADY_EXISTS`     | `CreateCurrencyUseCase`, repository (`ConflictError`)             | 409         | Currency code exists in reference or custom data            |
-| `REGION_ALREADY_EXISTS`       | `CreateRegionUseCase`, repository (`ConflictError`)               | 409         | Generated custom region id already exists                   |
-| `CITY_ALREADY_EXISTS`         | `MongooseCityRepository.create` (`ConflictError`)                 | 409         | Generated custom city id already exists                     |
-| `INVALID_LEAD_NAME`           | `FreshLead.create` (`DomainError`)                                | 400         | Lead name is empty or too long                              |
-| `INVALID_LEAD_EMAIL`          | `FreshLead.create` (`DomainError`)                                | 400         | Lead email is malformed                                     |
-| `INVALID_LEAD_TIME`           | `FreshLead.create` (`DomainError`)                                | 400         | Lead creation time is not a valid ISO-8601 value            |
-| `INVALID_OPPORTUNITY_NAME`    | `Opportunity.create` (`DomainError`)                              | 400         | Opportunity name is outside 2–150 characters                |
-| `INVALID_OPPORTUNITY_EMAIL`   | `Opportunity.create` (`DomainError`)                              | 400         | Opportunity email is malformed                              |
-| `INVALID_OPPORTUNITY_VALUE`   | `Opportunity.create` (`DomainError`)                              | 400         | Estimated value is negative or invalid                      |
-| `INVALID_OPPORTUNITY_STAGE`   | `Opportunity.create` (`DomainError`)                              | 400         | Opportunity stage is not in the allowed set                 |
-| `LEAD_NOT_FOUND`              | CRM lead use cases (`NotFoundError`)                              | 404         | Lead id does not exist                                      |
-| `LEAD_NOT_ASSIGNED`           | `CreateOpportunityUseCase` (`ValidationError`)                    | 400         | Opportunity attempted for an unassigned lead                |
-| `INVALID_ASSIGNEE`            | `UpdateFreshLeadUseCase` (`ValidationError`)                      | 400         | Assignee is not an active internal user                     |
-| `INVALID_LEAD_STATUS`         | `FreshLead.updateDetails` (`DomainError`)                         | 400         | Lead status is not in the allowed set                       |
-| `INVALID_LEAD_DATE`           | `FreshLead.updateDetails/addBooking` (`DomainError`)              | 400         | A supplied lead/booking date is invalid                     |
-| `INVALID_ACTIVITY_SUMMARY`    | `FreshLead.addActivity` (`DomainError`)                           | 400         | Activity summary is empty or too long                       |
-| `INVALID_ACTIVITY_TIME`       | `FreshLead.addActivity` (`DomainError`)                           | 400         | Activity occurrence time is invalid                         |
-| `INVALID_ACTIVITY_CHANNEL`    | `FreshLead.addActivity` (`DomainError`)                           | 400         | Activity channel is not allowed                             |
-| `INVALID_NOTE`                | `FreshLead.addNote` (`DomainError`)                               | 400         | Note text is empty or too long                              |
-| `INVALID_BOOKING_TITLE`       | `FreshLead.addBooking` (`DomainError`)                            | 400         | Booking title is outside 2–150 characters                   |
-| `INVALID_BOOKING_KIND`        | `FreshLead.addBooking` (`DomainError`)                            | 400         | Booking kind is not `trip` or `service`                     |
-| Other `INVALID_*` codes       | Domain/use-case validation                                        | 400         | Name/slug/currency/coordinates input invalid                |
+| Code                                 | Raised by                                                         | HTTP status | Meaning                                                     |
+| ------------------------------------ | ----------------------------------------------------------------- | ----------- | ----------------------------------------------------------- |
+| `INVALID_EMAIL`                      | `Email.create` (`DomainError`)                                    | 400         | Email is empty, malformed, or longer than 254 characters    |
+| `USER_ID_REQUIRED`                   | `User.create` (`DomainError`)                                     | 400         | A user was constructed without an id                        |
+| `INVALID_USER_NAME`                  | `User.create` (`DomainError`)                                     | 400         | Name is outside 2–100 characters after trimming             |
+| `USER_PASSWORD_HASH_REQUIRED`        | `User.create` (`DomainError`)                                     | 400         | A user was constructed without a password hash              |
+| `INVALID_PASSWORD`                   | `RegisterUserUseCase` (`ValidationError`)                         | 400         | Password is outside 8–128 characters                        |
+| `USER_EMAIL_ALREADY_EXISTS`          | `RegisterUserUseCase`, `MongooseUserRepository` (`ConflictError`) | 409         | The email is already registered                             |
+| `USER_NOT_FOUND`                     | `GetUserByIdUseCase` (`NotFoundError`)                            | 404         | No user exists with the requested id                        |
+| `VALIDATION_ERROR`                   | Error middleware (`ZodError`)                                     | 400         | The HTTP payload, query, or params failed schema validation |
+| `ROUTE_NOT_FOUND`                    | Not-found middleware                                              | 404         | No route matches the request                                |
+| `INTERNAL_SERVER_ERROR`              | Error middleware (unknown error)                                  | 500         | Unexpected failure; details are logged, not returned        |
+| `COUNTRY_NOT_FOUND`                  | Country/city use cases (`NotFoundError`)                          | 404         | Country id does not exist                                   |
+| `CITY_NOT_FOUND`                     | City use cases (`NotFoundError`)                                  | 404         | City id does not exist                                      |
+| `REGION_NOT_FOUND`                   | Region/city use cases (`NotFoundError`)                           | 404         | Region or subregion id does not exist                       |
+| `CURRENCY_NOT_FOUND`                 | `GetCurrencyUseCase` (`NotFoundError`)                            | 404         | Currency code does not exist                                |
+| `INVALID_COORDINATES`                | City use cases (`ValidationError`)                                | 400         | Latitude/longitude invalid or not provided together         |
+| `REGION_PARENT_REQUIRED`             | `CreateRegionUseCase` (`ValidationError`)                         | 400         | Custom subregion has no parent                              |
+| `PARENT_NOT_ALLOWED`                 | `CreateRegionUseCase` (`ValidationError`)                         | 400         | Custom continent supplied a parent                          |
+| `INVALID_REGION_PARENT`              | `CreateRegionUseCase` (`ValidationError`)                         | 400         | Custom subregion parent is not a continent                  |
+| `INVALID_RADIUS`                     | `FindNearbyCitiesUseCase` (`ValidationError`)                     | 400         | Nearby radius is outside 1–1000 km                          |
+| `REFERENCE_CITY_READ_ONLY`           | `UpdateCityUseCase`; `DeleteCityUseCase` (`ForbiddenError`)       | 403         | Reference city edit/delete attempted                        |
+| `CURRENCY_ALREADY_EXISTS`            | `CreateCurrencyUseCase`, repository (`ConflictError`)             | 409         | Currency code exists in reference or custom data            |
+| `REGION_ALREADY_EXISTS`              | `CreateRegionUseCase`, repository (`ConflictError`)               | 409         | Generated custom region id already exists                   |
+| `CITY_ALREADY_EXISTS`                | `MongooseCityRepository.create` (`ConflictError`)                 | 409         | Generated custom city id already exists                     |
+| `INVALID_LEAD_NAME`                  | `FreshLead.create` (`DomainError`)                                | 400         | Lead name is empty or too long                              |
+| `INVALID_LEAD_EMAIL`                 | `FreshLead.create` (`DomainError`)                                | 400         | Lead email is malformed                                     |
+| `INVALID_LEAD_TIME`                  | `FreshLead.create` (`DomainError`)                                | 400         | Lead creation time is not a valid ISO-8601 value            |
+| `INVALID_OPPORTUNITY_NAME`           | `Opportunity.create` (`DomainError`)                              | 400         | Opportunity name is outside 2–150 characters                |
+| `INVALID_OPPORTUNITY_EMAIL`          | `Opportunity.create` (`DomainError`)                              | 400         | Opportunity email is malformed                              |
+| `INVALID_OPPORTUNITY_VALUE`          | `Opportunity.create` (`DomainError`)                              | 400         | Estimated value is negative or invalid                      |
+| `INVALID_OPPORTUNITY_STAGE`          | `Opportunity.create` (`DomainError`)                              | 400         | Opportunity stage is not in the allowed set                 |
+| `LEAD_NOT_FOUND`                     | CRM lead use cases (`NotFoundError`)                              | 404         | Lead id does not exist                                      |
+| `LEAD_NOT_ASSIGNED`                  | `CreateOpportunityUseCase` (`ValidationError`)                    | 400         | Opportunity attempted for an unassigned lead                |
+| `INVALID_ASSIGNEE`                   | `UpdateFreshLeadUseCase` (`ValidationError`)                      | 400         | Assignee is not an active internal user                     |
+| `INVALID_LEAD_STATUS`                | `FreshLead.updateDetails` (`DomainError`)                         | 400         | Lead status is not in the allowed set                       |
+| `INVALID_LEAD_DATE`                  | `FreshLead.updateDetails/addBooking` (`DomainError`)              | 400         | A supplied lead/booking date is invalid                     |
+| `INVALID_ACTIVITY_SUMMARY`           | `FreshLead.addActivity` (`DomainError`)                           | 400         | Activity summary is empty or too long                       |
+| `INVALID_ACTIVITY_TIME`              | `FreshLead.addActivity` (`DomainError`)                           | 400         | Activity occurrence time is invalid                         |
+| `INVALID_ACTIVITY_CHANNEL`           | `FreshLead.addActivity` (`DomainError`)                           | 400         | Activity channel is not allowed                             |
+| `INVALID_NOTE`                       | `FreshLead.addNote` (`DomainError`)                               | 400         | Note text is empty or too long                              |
+| `INVALID_BOOKING_TITLE`              | `FreshLead.addBooking` (`DomainError`)                            | 400         | Booking title is outside 2–150 characters                   |
+| `INVALID_BOOKING_KIND`               | `FreshLead.addBooking` (`DomainError`)                            | 400         | Booking kind is not `trip` or `service`                     |
+| `TRIP_NOT_FOUND`                     | Trip use cases (`NotFoundError`)                                  | 404         | Trip product id does not exist                              |
+| `TRIP_SLUG_ALREADY_EXISTS`           | Trip use cases (`ConflictError`)                                  | 409         | Trip slug already exists                                    |
+| `TRIP_CODE_ALREADY_EXISTS`           | Trip use cases (`ConflictError`)                                  | 409         | Trip code already exists                                    |
+| `TRIP_ALREADY_EXISTS`                | `MongooseTripRepository` (`ConflictError`)                        | 409         | Database unique index blocked the save                      |
+| `TRIP_DESTINATION_NOT_FOUND`         | Trip use cases (`ValidationError`)                                | 400         | Destination city is not in the DMS catalogue                |
+| Other `INVALID_TRIP_*` codes         | `Trip` domain validation                                          | 400         | Trip field or itinerary validation failed                   |
+| `MULTIPLE_PRIMARY_TRIP_DESTINATIONS` | `Trip` domain validation                                          | 400         | More than one primary destination supplied                  |
+| Other `INVALID_*` codes              | Domain/use-case validation                                        | 400         | Name/slug/currency/coordinates input invalid                |
 
 ### Internal access error codes
 

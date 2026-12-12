@@ -76,7 +76,9 @@ the wildcard permission `*`, which satisfies every check.
 | `internal.groups.read`         | Read groups                                      |
 | `internal.groups.manage`       | Create/update/deactivate groups                  |
 | `internal.crm.read`            | Read fresh leads and opportunities               |
-| `internal.crm.manage`          | Create opportunities                             |
+| `internal.crm.manage`          | Create opportunities and update CRM records      |
+| `internal.trips.read`          | Read trip catalogue products                     |
+| `internal.trips.manage`        | Create and update trip catalogue products        |
 
 ### Guarded routes
 

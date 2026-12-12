@@ -67,20 +67,21 @@ src/
 │   ├── entities/{user,fresh-lead,opportunity}.entity.ts
 │   ├── value-objects/{email,slug}.value-object.ts
 │   ├── models/reference-data.ts            # Region/Country/Currency/City read models
-│   ├── repositories/                       # user, reference, fresh-lead, opportunity ports
+│   ├── repositories/                       # user, reference, CRM, trip ports
 │   └── errors/domain.error.ts
 ├── application/
 │   ├── use-cases/users/                    # register, get by id, list
 │   ├── use-cases/reference/                # region/country/city/currency queries + custom CRUD
 │   ├── use-cases/crm/                      # lead intake/list + opportunity create/list
+│   ├── use-cases/trips/                    # trip create/get/list/update
 │   ├── ports/                              # PasswordHasher, IdGenerator
-│   ├── dtos/ · mappers/                    # user, reference, CRM
+│   ├── dtos/ · mappers/                    # user, reference, CRM, trips
 │   ├── utils/pagination.ts                 # page/limit normalization + meta
 │   └── errors/application.error.ts         # Validation/Conflict/NotFound/Forbidden
 ├── infrastructure/
 │   ├── database/mongoose/
-│   │   ├── models/reference.models.ts · crm.models.ts
-│   │   ├── repositories/                   # reference, custom reference, CRM repositories
+│   │   ├── models/reference.models.ts · crm.models.ts · trip.models.ts
+│   │   ├── repositories/                   # reference, custom reference, CRM, trip repositories
 │   │   ├── mappers/ · utils/
 │   │   └── connection.ts
 │   ├── crypto/scrypt-password-hasher.ts    # PasswordHasher adapter
@@ -88,9 +89,9 @@ src/
 │   ├── config/env.ts                       # Zod-validated environment
 │   └── logging/logger.ts                   # pino factory
 ├── presentation/http/
-│   ├── controllers/{user,reference,crm}.controller.ts
-│   ├── routes/{api,user,reference,crm}.routes.ts
-│   ├── schemas/{user,reference,crm}.schemas.ts
+│   ├── controllers/{user,reference,crm,trip}.controller.ts
+│   ├── routes/{api,user,reference,crm}.routes.ts · internal.routes.ts
+│   ├── schemas/{user,reference,crm,trip}.schemas.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 └── main/
     ├── container.ts                        # Ports → adapters → use cases
@@ -314,6 +315,37 @@ flowchart LR
 - Public lead intake is intentionally unauthenticated; rate limiting and
   anti-spam protection remain an operational hardening item.
 
+## Trip catalogue context
+
+The trip catalogue is an internal product-building slice backed by the
+app-owned `trips` collection.
+
+```mermaid
+flowchart LR
+    UI[Trip Catalogue UI] -->|Bearer + trips.read| TRIPS[TripController]
+    UI -->|Bearer + trips.manage| TRIPS
+    TRIPS --> UC[Create / Get / List / Update Trip Use Cases]
+    UC --> ENTITY[Trip]
+    ENTITY --> TRIPDB[(trips)]
+    UC -->|city/country/region lookups| DMS[(cities · custom_cities · countries · regions)]
+```
+
+- Reads require `internal.trips.read`; create and update require
+  `internal.trips.manage`.
+- A trip product uses the UUID stored as `_id` and returned as `productId`.
+  Slugs are unique and trip codes are unique when present.
+- Destination inputs reference DMS city ids. The use cases resolve each city and
+  snapshot its name, country, and region into the trip, so historical trip data
+  stays readable without extra joins.
+- The domain validates primary/start/end destination consistency, enum fields,
+  day structure, and inclusion/exclusion limits.
+- Stay, transfer, activity, and meal component definitions are intentionally not
+  persisted yet; the itinerary UI reserves a placeholder until their schemas are
+  specified.
+- The trip editor saves the full current form to the same API for draft and
+  continue actions. Step completeness is enforced in the UI; the API allows
+  drafts with later-step data omitted.
+
 ## Internal access management (RBAC)
 
 Internal staff identities are separate from website users. See
@@ -475,14 +507,14 @@ Adding a module means extending this container and the API router.
 
 ## Quality strategy
 
-| Layer          | Test style                                                                                                  |
-| -------------- | ----------------------------------------------------------------------------------------------------------- |
-| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Slug`)                                      |
-| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                          |
-| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                                      |
-| presentation   | HTTP integration tests with Supertest for users, reference data, custom-city CRUD, CRM, and internal access |
-| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                         |
-| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                            |
+| Layer          | Test style                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------------------------------------ |
+| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Slug`)                                             |
+| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                                 |
+| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                                             |
+| presentation   | HTTP integration tests with Supertest for users, reference data, custom-city CRUD, CRM, trips, and internal access |
+| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                                |
+| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                                   |
 
 ## Decisions
 

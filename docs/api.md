@@ -497,6 +497,94 @@ the lead must exist and have an assigned salesperson
 (`400 LEAD_NOT_ASSIGNED` otherwise). The server generates an opportunity UUID and
 stores records in `crm_opportunities`.
 
+### Trip catalogue endpoints
+
+| Method | Path                  | Permission              |
+| ------ | --------------------- | ----------------------- |
+| GET    | `/internal/trips`     | `internal.trips.read`   |
+| GET    | `/internal/trips/:id` | `internal.trips.read`   |
+| POST   | `/internal/trips`     | `internal.trips.manage` |
+| PATCH  | `/internal/trips/:id` | `internal.trips.manage` |
+
+`GET /internal/trips` supports `q` (title, slug, trip code, destination name,
+country), `lifecycle`, `visibility`, `page`, and `limit`. Results are ordered by
+most recently updated.
+
+Create the first-step product draft. `title` and `slug` are required; later-step
+data may be omitted while saving a draft:
+
+```json
+{
+  "title": "Paris & Lyon Signature Journey",
+  "slug": "paris-lyon-signature-journey",
+  "operatedBy": "in_house",
+  "summary": "A curated France journey.",
+  "description": "Seven days across Paris and Lyon.",
+  "visibility": "public",
+  "lifecycle": "draft",
+  "publishVersion": "1.0"
+}
+```
+
+The server generates the UUID returned as `productId`. `operatedBy` is
+`in_house` or `partner`; `visibility` is `public` or `internal`; `lifecycle` is
+`draft`, `in_review`, or `published`.
+
+Save trip setup with destinations chosen from the DMS city catalogue:
+
+```json
+{
+  "tripCode": "TRIP-FR-2027-01",
+  "tripType": "community",
+  "departureMode": "fixed_dates",
+  "destinations": [{ "cityId": "<city-id>", "isPrimary": true }, { "cityId": "<city-id>" }],
+  "startDestinationId": "<city-id>",
+  "endDestinationId": "<city-id>",
+  "startPoint": "Delhi Airport",
+  "endPoint": "Lyon city centre"
+}
+```
+
+- `tripType` is `community` or `customised`; `departureMode` is `fixed_dates` or
+  `on_request`.
+- At most one destination may be primary. Start/end destinations must be among
+  the selected destinations.
+- The server resolves each city and snapshots its name, country, and region.
+- Trip codes are unique when present; slugs are unique.
+
+Save the itinerary:
+
+```json
+{
+  "itineraryMode": "starts_with_overnight_journey",
+  "durationDays": 3,
+  "itinerary": [
+    { "kind": "start", "dayNumber": null, "title": "Overnight departure" },
+    { "kind": "day", "dayNumber": 1, "title": "Arrive in Paris", "overnightIn": "Paris" },
+    { "kind": "day", "dayNumber": 2, "title": "Versailles excursion", "overnightIn": "Paris" },
+    { "kind": "day", "dayNumber": 3, "title": "Lyon", "overnightIn": "Lyon" }
+  ]
+}
+```
+
+Itinerary modes are `starts_on_day_1`, `starts_with_overnight_journey`, and
+`ends_with_overnight_journey`. Day kinds are `start`, `day`, and `end`; regular
+days need a positive `dayNumber`. Day inputs may include server-generated ids on
+later saves. Each returned day includes a computed `label` such as `Day 1`,
+`Start Day`, or `End Day`.
+
+Inclusions and exclusions are string arrays:
+
+```json
+{
+  "inclusions": ["Accommodation", "Daily breakfast"],
+  "exclusions": ["Visa fees", "Travel insurance"]
+}
+```
+
+Attachments for stays, transfers, activities, and meals are reserved for the next
+trip-build iteration.
+
 ## Internal tools access
 
 Internal staff management lives under `/api/v1/internal`. The `app_users`
@@ -607,7 +695,7 @@ Password login remains available as a fallback for provisioned users.
 
 ### Permissions catalog
 
-`GET /internal/permissions` requires `internal.roles.read` and returns the 12
+`GET /internal/permissions` requires `internal.roles.read` and returns the 14
 assignable permission codes with descriptions.
 
 ### Roles

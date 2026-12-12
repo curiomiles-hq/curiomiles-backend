@@ -1,0 +1,268 @@
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { TripModel } from '../../src/infrastructure/database/mongoose/models/trip.models.js';
+import {
+  ensureInternalAdmin,
+  seedDefaultInternalRoles,
+  type SeededInternalRoles,
+} from '../../src/infrastructure/database/seed/internal-access.seeder.js';
+import {
+  closeIntegrationContext,
+  createIntegrationContext,
+  type IntegrationContext,
+} from '../support/integration-app.js';
+
+const ADMIN_EMAIL = 'trips.admin@curiomiles.com';
+const ADMIN_PASSWORD = 'trips-admin-password-123';
+
+describe('Trip catalogue API', () => {
+  let context: IntegrationContext;
+  let seeded: SeededInternalRoles;
+  let adminToken: string;
+
+  beforeAll(async () => {
+    context = await createIntegrationContext();
+    await TripModel.init();
+
+    seeded = await seedDefaultInternalRoles();
+    await ensureInternalAdmin({
+      name: 'Trips Admin',
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD,
+      superAdminRoleId: seeded.superAdminRoleId,
+    });
+
+    adminToken = await login(ADMIN_EMAIL, ADMIN_PASSWORD);
+  }, 180_000);
+
+  afterAll(async () => {
+    await closeIntegrationContext(context);
+  });
+
+  beforeEach(async () => {
+    await TripModel.deleteMany({});
+  });
+
+  async function login(email: string, password: string): Promise<string> {
+    const response = await request(context.app)
+      .post('/api/v1/internal/auth/login')
+      .send({ email, password });
+
+    expect(response.status).toBe(200);
+    return response.body.data.accessToken as string;
+  }
+
+  async function createTrip(overrides: Record<string, unknown> = {}) {
+    const response = await request(context.app)
+      .post('/api/v1/internal/trips')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Paris & Lyon Discovery',
+        slug: 'paris-lyon-discovery',
+        summary: 'A week across France.',
+        description: 'A curated itinerary through Paris and Lyon.',
+        operatedBy: 'in_house',
+        visibility: 'internal',
+        lifecycle: 'draft',
+        publishVersion: '1',
+        ...overrides,
+      });
+
+    expect(response.status).toBe(201);
+    return response.body.data;
+  }
+
+  it('creates a product draft and completes all stepper sections', async () => {
+    const created = await createTrip();
+    expect(created.productId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
+    expect(created).toMatchObject({
+      title: 'Paris & Lyon Discovery',
+      slug: 'paris-lyon-discovery',
+      operatedBy: 'in_house',
+      visibility: 'internal',
+      lifecycle: 'draft',
+      publishVersion: '1',
+      tripType: 'community',
+      departureMode: 'on_request',
+      destinations: [],
+      itinerary: [],
+      inclusions: [],
+      exclusions: [],
+    });
+
+    const setup = await request(context.app)
+      .patch(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        tripCode: 'TRIP-PARIS-001',
+        tripType: 'community',
+        departureMode: 'fixed_dates',
+        destinations: [{ cityId: 'city_paris', isPrimary: true }, { cityId: 'city_lyon' }],
+        startDestinationId: 'city_paris',
+        endDestinationId: 'city_lyon',
+        startPoint: 'Delhi',
+        endPoint: 'Paris CDG',
+      });
+
+    expect(setup.status).toBe(200);
+    expect(setup.body.data).toMatchObject({
+      tripCode: 'TRIP-PARIS-001',
+      tripType: 'community',
+      departureMode: 'fixed_dates',
+      startDestinationId: 'city_paris',
+      endDestinationId: 'city_lyon',
+      startPoint: 'Delhi',
+      endPoint: 'Paris CDG',
+      destinations: [
+        {
+          cityId: 'city_paris',
+          name: 'Paris',
+          countryName: 'France',
+          regionName: 'Europe',
+          isPrimary: true,
+        },
+        {
+          cityId: 'city_lyon',
+          name: 'Lyon',
+          countryName: 'France',
+          regionName: 'Europe',
+          isPrimary: false,
+        },
+      ],
+    });
+
+    const itinerary = await request(context.app)
+      .patch(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        itineraryMode: 'starts_with_overnight_journey',
+        durationDays: 3,
+        itinerary: [
+          { kind: 'start', title: 'Overnight departure', dayNumber: null },
+          { kind: 'day', dayNumber: 1, title: 'Arrive in Paris', overnightIn: 'Paris' },
+          {
+            kind: 'day',
+            dayNumber: 2,
+            title: 'Versailles day trip',
+            overnightIn: 'Paris',
+          },
+          { kind: 'day', dayNumber: 3, title: 'Lyon', overnightIn: 'Lyon' },
+        ],
+      });
+
+    expect(itinerary.status).toBe(200);
+    expect(itinerary.body.data.itineraryMode).toBe('starts_with_overnight_journey');
+    expect(itinerary.body.data.itinerary.map((day: { label: string }) => day.label)).toEqual([
+      'Start Day',
+      'Day 1',
+      'Day 2',
+      'Day 3',
+    ]);
+
+    const completed = await request(context.app)
+      .patch(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        lifecycle: 'published',
+        visibility: 'public',
+        inclusions: ['Accommodation', 'Daily breakfast'],
+        exclusions: ['Visa fees', 'Travel insurance'],
+      });
+
+    expect(completed.status).toBe(200);
+    expect(completed.body.data).toMatchObject({
+      lifecycle: 'published',
+      visibility: 'public',
+      inclusions: ['Accommodation', 'Daily breakfast'],
+      exclusions: ['Visa fees', 'Travel insurance'],
+    });
+
+    const list = await request(context.app)
+      .get('/api/v1/internal/trips')
+      .query({ q: 'Paris', lifecycle: 'published' })
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(list.status).toBe(200);
+    expect(list.body.meta.total).toBe(1);
+    expect(list.body.data[0].productId).toBe(created.productId);
+
+    const detail = await request(context.app)
+      .get(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.data.tripCode).toBe('TRIP-PARIS-001');
+  });
+
+  it('saves drafts without later-step data and validates slugs, codes, and DMS cities', async () => {
+    const first = await createTrip();
+    const second = await createTrip({
+      title: 'Bali Escape',
+      slug: 'bali-escape',
+    });
+
+    const duplicateSlug = await request(context.app)
+      .post('/api/v1/internal/trips')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ title: 'Another trip', slug: first.slug });
+    expect(duplicateSlug.status).toBe(409);
+    expect(duplicateSlug.body.error.code).toBe('TRIP_SLUG_ALREADY_EXISTS');
+
+    await request(context.app)
+      .patch(`/api/v1/internal/trips/${second.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ tripCode: 'TRIP-DUP-1' })
+      .expect(200);
+
+    const duplicateCode = await request(context.app)
+      .patch(`/api/v1/internal/trips/${first.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ tripCode: 'TRIP-DUP-1' });
+    expect(duplicateCode.status).toBe(409);
+    expect(duplicateCode.body.error.code).toBe('TRIP_CODE_ALREADY_EXISTS');
+
+    const badDestination = await request(context.app)
+      .patch(`/api/v1/internal/trips/${first.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ destinations: [{ cityId: 'city_missing', isPrimary: true }] });
+    expect(badDestination.status).toBe(400);
+    expect(badDestination.body.error.code).toBe('TRIP_DESTINATION_NOT_FOUND');
+  });
+
+  it('lets viewers read trips but not create or update them', async () => {
+    const viewerRole = seeded.roles.find((role) => role.code === 'VIEWER');
+    expect(viewerRole).toBeDefined();
+
+    const createdUser = await request(context.app)
+      .post('/api/v1/internal/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Trips Viewer',
+        email: 'trips.viewer@curiomiles.com',
+        password: 'trips-viewer-password-123',
+        roleIds: [viewerRole?._id],
+      });
+    expect(createdUser.status).toBe(201);
+
+    const viewerToken = await login('trips.viewer@curiomiles.com', 'trips-viewer-password-123');
+
+    const canRead = await request(context.app)
+      .get('/api/v1/internal/trips')
+      .set('Authorization', `Bearer ${viewerToken}`);
+    expect(canRead.status).toBe(200);
+
+    const cannotCreate = await request(context.app)
+      .post('/api/v1/internal/trips')
+      .set('Authorization', `Bearer ${viewerToken}`)
+      .send({ title: 'Viewer trip', slug: 'viewer-trip' });
+    expect(cannotCreate.status).toBe(403);
+    expect(cannotCreate.body.error.code).toBe('ACCESS_DENIED');
+  });
+
+  it('requires authentication for the trip catalogue', async () => {
+    const response = await request(context.app).get('/api/v1/internal/trips');
+    expect(response.status).toBe(401);
+  });
+});

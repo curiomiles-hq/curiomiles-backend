@@ -348,11 +348,63 @@ totalPages}`.
   `crm.manage` guards; `sales-performance`, `utm-options`, `assignees`, and
   detail routes are registered before the generic lead id routes.
 
+## Trip catalogue
+
+### Domain
+
+- `entities/trip.entity.ts` — `Trip` product aggregate:
+  - enums for operated-by, visibility, lifecycle, trip type, departure mode,
+    itinerary mode, and day kind;
+  - validates title, normalized slug, optional trip code, publish version,
+    description/summary limits, destination structure, start/end destination
+    consistency, itinerary days, and inclusion/exclusion lists;
+  - stores destination snapshots (`cityId`, name, country, region), the
+    day-by-day itinerary, and UUID product id;
+  - `tripDayLabel` derives `Start Day` / `Day N` / `End Day`;
+  - `updateDetails` merges partial updates and preserves omitted fields.
+- `repositories/trip.repository.ts` — save/update/find/list, slug/code uniqueness
+  checks, and paginated search.
+
+### Application
+
+- `use-cases/trips/trip.use-cases.ts`:
+  - `CreateTripUseCase` generates the UUID, checks slug/code uniqueness, resolves
+    destination city ids through `CityRepository`, `CountryRepository`, and
+    `RegionRepository`, generates missing itinerary day ids, and saves;
+  - `UpdateTripUseCase` loads the trip, checks uniqueness, resolves changed
+    destinations, applies `updateDetails`, and saves;
+  - `GetTripUseCase` and `ListTripsUseCase` expose read models with pagination;
+  - draft saves can omit later-step fields; UI step validation happens before
+    the shared save call.
+
+### Infrastructure
+
+- `models/trip.models.ts` — `trips` collection with nested destination and
+  itinerary-day schemas, unique slug index, partial unique trip-code index,
+  updated-at index, and lifecycle/visibility index.
+- `mappers/trip.mapper.ts` — explicit nested field mapping so Mongoose
+  subdocument internals never leak into API responses.
+- `repositories/mongoose-trip.repository.ts` — CRUD/read operations, escaped
+  regex search across title/slug/code/destination fields, duplicate-key
+  mapping, and uniqueness helpers.
+
+### Presentation
+
+- `schemas/trip.schemas.ts` — create/update/step payloads, destination ids,
+  itinerary day inputs, inclusion/exclusion arrays, and list query filters.
+- `controllers/trip.controller.ts` — list, detail, create, and update handlers.
+- `routes/internal.routes.ts` — `/internal/trips` routes guarded by
+  `internal.trips.read` / `internal.trips.manage`.
+- Frontend `TripEditorPage` and `DestinationStep`/`ItineraryStep` implement the
+  four-step product, setup/destination, itinerary, and inclusion/exclusion
+  workflow; stay/transfer/activity/meal component editors are placeholders until
+  their schemas are supplied.
+
 ## Internal access management
 
 ### Domain
 
-- `access-control/permissions.ts` — the 12 `internal.*` permission codes, their
+- `access-control/permissions.ts` — the 14 `internal.*` permission codes, their
   descriptions, `ALL_PERMISSIONS`, `isPermission`, and `hasPermission` (honours
   the `*` wildcard).
 - `value-objects/entity-code.ts` — trims, uppercases, converts whitespace to

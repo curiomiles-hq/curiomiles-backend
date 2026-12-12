@@ -18,6 +18,8 @@ const envSchema = z.object({
     .regex(/^[A-Za-z0-9_-]+$/, 'may contain only letters, numbers, underscores, and hyphens'),
   CORS_ORIGIN: z.string().default('*'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  JWT_EXPIRES_IN: z.string().min(1).max(20).default('8h'),
 });
 
 export type Env = z.infer<typeof envSchema>;

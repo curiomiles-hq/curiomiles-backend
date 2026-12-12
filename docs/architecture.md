@@ -137,13 +137,15 @@ central error middleware, which maps application/domain errors to HTTP statuses
 
 ## Error mapping
 
-| Source                            | HTTP | Code                                                    |
-| --------------------------------- | ---- | ------------------------------------------------------- |
-| `ZodError` (body/query/params)    | 400  | `VALIDATION_ERROR`                                      |
-| `DomainError` / `ValidationError` | 400  | Domain-specific code (e.g. `CITY_COUNTRY_MISMATCH`)     |
-| `NotFoundError`                   | 404  | Resource-specific code (e.g. `DESTINATION_NOT_FOUND`)   |
-| `ConflictError`                   | 409  | Resource-specific code (e.g. `CURRENCY_ALREADY_EXISTS`) |
-| Unknown error                     | 500  | `INTERNAL_SERVER_ERROR`                                 |
+| Source                            | HTTP | Code                                                                                  |
+| --------------------------------- | ---- | ------------------------------------------------------------------------------------- |
+| `ZodError` (body/query/params)    | 400  | `VALIDATION_ERROR`                                                                    |
+| `DomainError` / `ValidationError` | 400  | Domain-specific code (e.g. `CITY_COUNTRY_MISMATCH`)                                   |
+| `NotFoundError`                   | 404  | Resource-specific code (e.g. `DESTINATION_NOT_FOUND`)                                 |
+| `AuthenticationError`             | 401  | `AUTHENTICATION_REQUIRED`, `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `ACCOUNT_INACTIVE` |
+| `ForbiddenError`                  | 403  | `ACCESS_DENIED`, `SYSTEM_ROLE_NOT_ASSIGNABLE`, `SYSTEM_ROLE_IMMUTABLE`                |
+| `ConflictError`                   | 409  | Resource-specific code (e.g. `CURRENCY_ALREADY_EXISTS`)                               |
+| Unknown error                     | 500  | `INTERNAL_SERVER_ERROR`                                                               |
 
 ## Persistence
 
@@ -266,6 +268,107 @@ App-owned indexes are created from the Mongoose schemas and synchronized with
 - `custom_cities`: `country`, `region`, `subregion`, `name`, `admin1`.
 - `custom_currencies`: `_id` is the code.
 
+## Internal access management (RBAC)
+
+Internal staff identities are separate from website users. See
+[Security](security.md) and [ADR-0004](decisions/0004-internal-rbac.md).
+
+| Collection        | Purpose                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `internal_users`  | Staff accounts: name, email, password hash, department/designation, direct roles, groups, status, last login |
+| `departments`     | Department directory with unique codes                                                                       |
+| `designations`    | Designation directory with unique codes                                                                      |
+| `internal_roles`  | Permission sets; `SUPER_ADMIN` is the only system role                                                       |
+| `internal_groups` | Role bundles assignable to users                                                                             |
+| `app_users`       | Website accounts (existing user API; website auth comes later)                                               |
+
+The pre-existing Atlas `users` collection is never read or written.
+
+### Login and guarded requests
+
+```mermaid
+sequenceDiagram
+    participant U as Staff client
+    participant C as InternalAuthController
+    participant UC as LoginInternalUserUseCase
+    participant URepo as InternalUserRepository
+    participant H as ScryptPasswordHasher
+    participant R as InternalAccessResolver
+    participant T as JoseTokenService
+    participant M as Auth middleware
+    participant G as requirePermission
+
+    U->>C: POST /internal/auth/login
+    C->>UC: execute(email, password)
+    UC->>URepo: findByEmail
+    UC->>H: verify(password, hash)
+    UC->>URepo: update(lastLoginAt)
+    UC->>R: resolve(roles, groups)
+    UC->>T: sign(user.id)
+    UC-->>C: token + profile + permissions
+    C-->>U: 200
+
+    U->>M: GET /internal/... (Bearer token)
+    M->>T: verify(token)
+    M->>URepo: findById + status check
+    M->>R: resolve effective permissions
+    M->>G: check required permission
+    G-->>U: continue or 403 ACCESS_DENIED
+```
+
+### Authorization model
+
+- A **role** owns permission codes from the `internal.*` catalog.
+- A **group** owns roles.
+- A **user** has direct roles and groups; effective permissions are the union of
+  direct active roles and roles from active groups.
+- Inactive roles/groups grant nothing; inactive users cannot log in or use
+  tokens.
+- `SUPER_ADMIN` has `*`, is seeded only, and cannot be created, updated,
+  deactivated, assigned to users, or assigned to groups through the API.
+- Every internal route except login declares exactly one required permission
+  (`requirePermission`); missing/invalid tokens fail 401, missing permissions 403.
+
+### Module map
+
+```text
+src/
+├── domain/
+│   ├── access-control/permissions.ts       # Permission catalog + wildcard
+│   ├── entities/{department,designation,internal-role,internal-group,internal-user}.entity.ts
+│   ├── entities/access-validation.ts       # Shared status/name/ID validation
+│   ├── repositories/{department,designation,internal-role,internal-group,internal-user}.repository.ts
+│   └── value-objects/entity-code.ts        # Uppercase unique codes
+├── application/
+│   ├── services/internal-access.resolver.ts           # Effective permissions
+│   ├── services/internal-access-reference.resolver.ts # Cross-entity assignment checks
+│   ├── ports/token-service.port.ts
+│   ├── use-cases/internal-access/          # auth, users, departments, designations, roles, groups
+│   ├── utils/password-policy.ts
+│   └── dtos/ · mappers/internal-access.*
+├── infrastructure/
+│   ├── auth/jose-token-service.ts          # HS256 JWT adapter
+│   ├── database/mongoose/models/access.models.ts
+│   ├── database/mongoose/mappers/access.mapper.ts
+│   ├── database/mongoose/repositories/mongoose-{department,designation,internal-*}.repository.ts
+│   └── database/seed/internal-access.seeder.ts
+├── presentation/http/
+│   ├── middlewares/internal-auth.middleware.ts  # authenticate + requirePermission
+│   ├── controllers/internal-{auth,user,org,policy}.controller.ts
+│   ├── schemas/internal-access.schemas.ts
+│   └── routes/internal.routes.ts
+└── main/
+    └── seed-internal-admin.ts              # Bootstrap roles + super admin
+```
+
+### Bootstrap
+
+`npm run seed:internal-admin` upserts the default roles and creates/reactivates
+the bootstrap super admin from `INTERNAL_ADMIN_NAME`, `INTERNAL_ADMIN_EMAIL`, and
+`INTERNAL_ADMIN_PASSWORD`. It does not reset an existing password and is the
+lockout-recovery path. JWT settings come from `JWT_SECRET` and
+`JWT_EXPIRES_IN`.
+
 ## Composition root
 
 `src/main/container.ts` constructs adapters and injects them into use cases,
@@ -275,8 +378,8 @@ Adding a module means extending this container and the API router.
 ## Configuration and observability
 
 - `src/infrastructure/config/env.ts` validates `NODE_ENV`, `PORT`,
-  `MONGODB_URL`, `MONGODB_DB_NAME`, `CORS_ORIGIN`, and `LOG_LEVEL` with Zod at
-  startup.
+  `MONGODB_URL`, `MONGODB_DB_NAME`, `CORS_ORIGIN`, `LOG_LEVEL`, `JWT_SECRET`
+  (minimum 32 characters), and `JWT_EXPIRES_IN` with Zod at startup.
 - `.env` is optional; process environment is supported.
 - `src/infrastructure/logging/logger.ts` creates a pino logger; development uses
   `pino-pretty`, other environments emit JSON.
@@ -286,13 +389,14 @@ Adding a module means extending this container and the API router.
 
 ## Quality strategy
 
-| Layer          | Test style                                                                            |
-| -------------- | ------------------------------------------------------------------------------------- |
-| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Destination`, `Slug`) |
-| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                    |
-| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                |
-| presentation   | HTTP integration tests with Supertest for users, reference data, and destinations     |
-| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                      |
+| Layer          | Test style                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------- |
+| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Destination`, `Slug`)              |
+| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                 |
+| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                             |
+| presentation   | HTTP integration tests with Supertest for users, reference data, destinations, and internal access |
+| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                |
+| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                   |
 
 ## Decisions
 

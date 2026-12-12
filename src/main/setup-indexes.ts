@@ -3,6 +3,13 @@ import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
+import {
+  DepartmentModel,
+  DesignationModel,
+  InternalGroupModel,
+  InternalRoleModel,
+  InternalUserModel,
+} from '../infrastructure/database/mongoose/models/access.models.js';
 import { DestinationModel } from '../infrastructure/database/mongoose/models/destination.model.js';
 import {
   CustomCityModel,
@@ -29,10 +36,15 @@ async function main(): Promise<void> {
       CustomRegionModel.syncIndexes(),
       CustomCurrencyModel.syncIndexes(),
       CustomCityModel.syncIndexes(),
+      DepartmentModel.syncIndexes(),
+      DesignationModel.syncIndexes(),
+      InternalRoleModel.syncIndexes(),
+      InternalGroupModel.syncIndexes(),
+      InternalUserModel.syncIndexes(),
     ]);
 
     logger.info(
-      'Indexes synchronized for destinations, custom_regions, custom_currencies, and custom_cities.',
+      'Indexes synchronized for destinations, custom reference collections, and internal access collections.',
     );
   } finally {
     await disconnectFromDatabase();

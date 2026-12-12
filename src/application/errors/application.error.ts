@@ -21,3 +21,9 @@ export class ConflictError extends ApplicationError {}
 
 /** Input passed transport-level checks but violates an application rule. Maps to HTTP 400. */
 export class ValidationError extends ApplicationError {}
+
+/** Missing, invalid, or expired credentials. Maps to HTTP 401. */
+export class AuthenticationError extends ApplicationError {}
+
+/** Authenticated but not allowed to perform the action. Maps to HTTP 403. */
+export class ForbiddenError extends ApplicationError {}

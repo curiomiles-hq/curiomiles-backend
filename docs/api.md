@@ -7,12 +7,15 @@ All request and response bodies are JSON. Errors use the envelope in
 
 ## Data ownership
 
-| Collection                                             | Owner             | Writable through the API |
-| ------------------------------------------------------ | ----------------- | ------------------------ |
-| `regions`, `countries`, `currencies`, `cities`         | Reference dataset | **No** — read-only       |
-| `custom_regions`, `custom_currencies`, `custom_cities` | This application  | Yes (`POST` endpoints)   |
-| `destinations`                                         | This application  | Yes (CRUD)               |
-| `app_users`                                            | This application  | Yes (existing auth API)  |
+| Collection                                             | Owner             | Writable through the API                              |
+| ------------------------------------------------------ | ----------------- | ----------------------------------------------------- |
+| `regions`, `countries`, `currencies`, `cities`         | Reference dataset | **No** — read-only                                    |
+| `custom_regions`, `custom_currencies`, `custom_cities` | This application  | Yes (`POST` endpoints)                                |
+| `destinations`                                         | This application  | Yes (CRUD)                                            |
+| `app_users`                                            | This application  | Website users (existing user API; website auth later) |
+| `internal_users`                                       | This application  | Internal staff accounts (JWT-protected)               |
+| `departments`, `designations`                          | This application  | Internal organization directory                       |
+| `internal_roles`, `internal_groups`                    | This application  | RBAC policy                                           |
 
 Reference documents are merged with app-owned custom documents in list/detail
 responses. Every reference/custom record includes `"source": "reference"` or
@@ -300,28 +303,230 @@ coordinates fall back to the new city/country.
 
 Permanently deletes the destination and returns `204 No Content`.
 
+## Internal tools access
+
+Internal staff management lives under `/api/v1/internal`. The `app_users`
+collection remains the website user system; internal staff use
+`internal_users`. See [Security](security.md) and
+[ADR-0004](decisions/0004-internal-rbac.md).
+
+Except for `auth/login`, every internal endpoint requires:
+
+```http
+Authorization: Bearer <accessToken>
+```
+
+### Bootstrap
+
+Seed the default roles (`SUPER_ADMIN`, `INTERNAL_ADMIN`, `MANAGER`, `VIEWER`) and
+the first super admin:
+
+```bash
+INTERNAL_ADMIN_NAME="Super Admin" \
+INTERNAL_ADMIN_EMAIL="admin@curiomiles.com" \
+INTERNAL_ADMIN_PASSWORD="a-long-password" \
+npm run seed:internal-admin
+```
+
+The command is idempotent and is also the lockout-recovery path. Existing
+accounts are reactivated and granted `SUPER_ADMIN`; their password is not reset.
+
+### Authentication
+
+#### `POST /internal/auth/login` (public)
+
+```json
+{ "email": "admin@curiomiles.com", "password": "a-long-password" }
+```
+
+```json
+{
+  "data": {
+    "accessToken": "<jwt>",
+    "tokenType": "Bearer",
+    "expiresIn": "8h",
+    "user": { "id": "...", "email": "admin@curiomiles.com" },
+    "roles": [],
+    "groups": [],
+    "permissions": ["*"]
+  }
+}
+```
+
+Invalid credentials and inactive accounts return
+`401 INVALID_CREDENTIALS`.
+
+#### `GET /internal/auth/me`
+
+Returns the authenticated user plus effective roles, groups, and permissions.
+
+#### `POST /internal/auth/change-password`
+
+```json
+{ "currentPassword": "old-password", "newPassword": "new-password-123" }
+```
+
+Returns `204`; wrong current passwords return `400 INVALID_CURRENT_PASSWORD`.
+
+### Permissions catalog
+
+`GET /internal/permissions` requires `internal.roles.read` and returns the 10
+assignable permission codes with descriptions.
+
+### Roles
+
+| Method | Path                  | Permission                                |
+| ------ | --------------------- | ----------------------------------------- |
+| GET    | `/internal/roles`     | `internal.roles.read`                     |
+| POST   | `/internal/roles`     | `internal.roles.manage`                   |
+| GET    | `/internal/roles/:id` | `internal.roles.read`                     |
+| PATCH  | `/internal/roles/:id` | `internal.roles.manage`                   |
+| DELETE | `/internal/roles/:id` | `internal.roles.manage` (soft deactivate) |
+
+```json
+{
+  "name": "User Reader",
+  "code": "USER-READER",
+  "description": "Can read internal users",
+  "permissions": ["internal.users.read"]
+}
+```
+
+- `permissions` must be catalog codes; the wildcard `*` is rejected for
+  API-created roles (`400 WILDCARD_NOT_ALLOWED`).
+- `SUPER_ADMIN` is a system role: PATCH/DELETE return `403 SYSTEM_ROLE_IMMUTABLE`.
+- Repeated codes are rejected with `409 ROLE_CODE_ALREADY_EXISTS`.
+
+### Groups
+
+| Method | Path                   | Permission                                 |
+| ------ | ---------------------- | ------------------------------------------ |
+| GET    | `/internal/groups`     | `internal.groups.read`                     |
+| POST   | `/internal/groups`     | `internal.groups.manage`                   |
+| GET    | `/internal/groups/:id` | `internal.groups.read`                     |
+| PATCH  | `/internal/groups/:id` | `internal.groups.manage`                   |
+| DELETE | `/internal/groups/:id` | `internal.groups.manage` (soft deactivate) |
+
+```json
+{
+  "name": "User Readers",
+  "code": "USER-READERS",
+  "roleIds": ["<role-id>"]
+}
+```
+
+Groups bundle roles; effective access is the union of direct roles and roles
+from active groups. Groups cannot contain system roles
+(`403 SYSTEM_ROLE_NOT_ASSIGNABLE`).
+
+### Departments
+
+| Method | Path                        | Permission                                      |
+| ------ | --------------------------- | ----------------------------------------------- |
+| GET    | `/internal/departments`     | `internal.departments.read`                     |
+| POST   | `/internal/departments`     | `internal.departments.manage`                   |
+| GET    | `/internal/departments/:id` | `internal.departments.read`                     |
+| PATCH  | `/internal/departments/:id` | `internal.departments.manage`                   |
+| DELETE | `/internal/departments/:id` | `internal.departments.manage` (soft deactivate) |
+
+```json
+{ "name": "Engineering", "code": "ENG", "description": "Product engineering" }
+```
+
+Codes are normalized to uppercase and are unique.
+
+### Designations
+
+Same shape, paths, and permissions as departments, using
+`/internal/designations` and `internal.designations.*`. Example:
+
+```json
+{ "name": "Senior Engineer", "code": "SNR-ENG" }
+```
+
+### Internal users
+
+| Method | Path                                 | Permission                                |
+| ------ | ------------------------------------ | ----------------------------------------- |
+| GET    | `/internal/users`                    | `internal.users.read`                     |
+| POST   | `/internal/users`                    | `internal.users.manage`                   |
+| GET    | `/internal/users/:id`                | `internal.users.read`                     |
+| PATCH  | `/internal/users/:id`                | `internal.users.manage`                   |
+| POST   | `/internal/users/:id/reset-password` | `internal.users.manage`                   |
+| DELETE | `/internal/users/:id`                | `internal.users.manage` (soft deactivate) |
+
+Create payload:
+
+```json
+{
+  "name": "Staff User",
+  "email": "staff@curiomiles.com",
+  "password": "staff-password-123",
+  "departmentId": "<department-id>",
+  "designationId": "<designation-id>",
+  "roleIds": ["<role-id>"],
+  "groupIds": ["<group-id>"],
+  "status": "active"
+}
+```
+
+- `departmentId`, `designationId`, `roleIds`, and `groupIds` are optional.
+- Assignments must reference active records; unknown ids return `404`.
+- Emails are normalized and unique (`409 INTERNAL_USER_EMAIL_ALREADY_EXISTS`).
+- `SUPER_ADMIN` cannot be assigned through the API
+  (`403 SYSTEM_ROLE_NOT_ASSIGNABLE`).
+- `PATCH` accepts partial updates; at least one field is required.
+- `DELETE` soft-deactivates. Deactivation prevents login and token use.
+- A user cannot deactivate or suspend their own account
+  (`400 CANNOT_DEACTIVATE_SELF`).
+
+List query: `q`, `department`, `designation`, `role`, `group`, `status`, `page`,
+`limit`.
+
+Statuses: `active`, `inactive`, `suspended`.
+
 ## Error codes
 
-| Code                              | HTTP | Meaning                                          |
-| --------------------------------- | ---- | ------------------------------------------------ |
-| `VALIDATION_ERROR`                | 400  | Zod payload/query/param validation failed        |
-| `INVALID_COORDINATES`             | 400  | Lat/lng invalid or not provided together         |
-| `INVALID_RADIUS`                  | 400  | Nearby radius outside 1–1000 km                  |
-| `CITY_COUNTRY_MISMATCH`           | 400  | City does not belong to the given country        |
-| `INVALID_REGION_TYPE`             | 400  | Region has the wrong continent/subregion type    |
-| `REGION_PARENT_MISMATCH`          | 400  | Subregion does not belong to the chosen region   |
-| `REGION_PARENT_REQUIRED`          | 400  | Custom subregion missing a parent                |
-| `PARENT_NOT_ALLOWED`              | 400  | Custom continent supplied a parent               |
-| `INVALID_REGION_PARENT`           | 400  | Custom subregion parent is not a continent       |
-| `COUNTRY_NOT_FOUND`               | 404  | Country id does not exist                        |
-| `CITY_NOT_FOUND`                  | 404  | City id does not exist                           |
-| `REGION_NOT_FOUND`                | 404  | Region/subregion id does not exist               |
-| `CURRENCY_NOT_FOUND`              | 404  | Currency code does not exist                     |
-| `DESTINATION_NOT_FOUND`           | 404  | Destination id does not exist                    |
-| `DESTINATION_SLUG_ALREADY_EXISTS` | 409  | Destination slug is already in use               |
-| `CURRENCY_ALREADY_EXISTS`         | 409  | Currency code exists in reference or custom data |
-| `REGION_ALREADY_EXISTS`           | 409  | Generated custom region id already exists        |
-| `CITY_ALREADY_EXISTS`             | 409  | Generated custom city id already exists          |
+| Code                                 | HTTP | Meaning                                          |
+| ------------------------------------ | ---- | ------------------------------------------------ |
+| `VALIDATION_ERROR`                   | 400  | Zod payload/query/param validation failed        |
+| `INVALID_COORDINATES`                | 400  | Lat/lng invalid or not provided together         |
+| `INVALID_RADIUS`                     | 400  | Nearby radius outside 1–1000 km                  |
+| `CITY_COUNTRY_MISMATCH`              | 400  | City does not belong to the given country        |
+| `INVALID_REGION_TYPE`                | 400  | Region has the wrong continent/subregion type    |
+| `REGION_PARENT_MISMATCH`             | 400  | Subregion does not belong to the chosen region   |
+| `REGION_PARENT_REQUIRED`             | 400  | Custom subregion missing a parent                |
+| `PARENT_NOT_ALLOWED`                 | 400  | Custom continent supplied a parent               |
+| `INVALID_REGION_PARENT`              | 400  | Custom subregion parent is not a continent       |
+| `COUNTRY_NOT_FOUND`                  | 404  | Country id does not exist                        |
+| `CITY_NOT_FOUND`                     | 404  | City id does not exist                           |
+| `REGION_NOT_FOUND`                   | 404  | Region/subregion id does not exist               |
+| `CURRENCY_NOT_FOUND`                 | 404  | Currency code does not exist                     |
+| `DESTINATION_NOT_FOUND`              | 404  | Destination id does not exist                    |
+| `DESTINATION_SLUG_ALREADY_EXISTS`    | 409  | Destination slug is already in use               |
+| `CURRENCY_ALREADY_EXISTS`            | 409  | Currency code exists in reference or custom data |
+| `REGION_ALREADY_EXISTS`              | 409  | Generated custom region id already exists        |
+| `CITY_ALREADY_EXISTS`                | 409  | Generated custom city id already exists          |
+| `AUTHENTICATION_REQUIRED`            | 401  | Missing or malformed Bearer token                |
+| `INVALID_CREDENTIALS`                | 401  | Wrong email/password or inactive account         |
+| `INVALID_TOKEN`                      | 401  | Expired or malformed access token                |
+| `ACCOUNT_INACTIVE`                   | 401  | Authenticated account is no longer active        |
+| `ACCESS_DENIED`                      | 403  | Authenticated but missing the permission         |
+| `CANNOT_DEACTIVATE_SELF`             | 400  | User tried to deactivate/suspend themselves      |
+| `WILDCARD_NOT_ALLOWED`               | 400  | Non-system role requested `*`                    |
+| `SYSTEM_ROLE_NOT_ASSIGNABLE`         | 403  | System role assigned through the API             |
+| `SYSTEM_ROLE_IMMUTABLE`              | 403  | System role update/deactivation attempted        |
+| `INVALID_PERMISSION`                 | 400  | Permission code is not in the catalog            |
+| `INTERNAL_USER_EMAIL_ALREADY_EXISTS` | 409  | Internal user email already registered           |
+| `DEPARTMENT_CODE_ALREADY_EXISTS`     | 409  | Department code already exists                   |
+| `DESIGNATION_CODE_ALREADY_EXISTS`    | 409  | Designation code already exists                  |
+| `ROLE_CODE_ALREADY_EXISTS`           | 409  | Role code already exists                         |
+| `GROUP_CODE_ALREADY_EXISTS`          | 409  | Group code already exists                        |
+| `INTERNAL_USER_NOT_FOUND`            | 404  | Internal user id does not exist                  |
+| `DEPARTMENT_NOT_FOUND`               | 404  | Department id does not exist                     |
+| `DESIGNATION_NOT_FOUND`              | 404  | Designation id does not exist                    |
+| `ROLE_NOT_FOUND`                     | 404  | Role id does not exist                           |
+| `GROUP_NOT_FOUND`                    | 404  | Group id does not exist                          |
 
 Domain validation also exposes `INVALID_SLUG`, `INVALID_DESTINATION_NAME`,
 `INVALID_DESTINATION_DESCRIPTION`, `INVALID_DESTINATION_IMAGES`,

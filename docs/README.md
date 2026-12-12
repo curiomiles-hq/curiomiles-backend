@@ -16,6 +16,7 @@ and summarized in [`CLAUDE.md`](../CLAUDE.md).
 | Changing behavior           | [Business rules](business-rules.md) → relevant [code logic](code-logic.md) section → tests       |
 | Changing structure or stack | [Architecture](architecture.md) → [Decisions](decisions/README.md)                               |
 | Calling the API             | [API reference](api.md)                                                                          |
+| Managing internal access    | [Security](security.md) → [API internal endpoints](api.md#internal-tools-access)                 |
 | Debugging a request         | [Code logic](code-logic.md) request flow → [Architecture](architecture.md) error mapping         |
 
 ## Canonical documents
@@ -26,6 +27,7 @@ and summarized in [`CLAUDE.md`](../CLAUDE.md).
 | [`api.md`](api.md)                       | Endpoint contracts, examples, pagination, data ownership, attribution            |
 | [`architecture.md`](architecture.md)     | Layers, dependency rule, module map, flows, ports/adapters, quality strategy     |
 | [`code-logic.md`](code-logic.md)         | Module-by-module implementation behavior, inputs/outputs, errors, tests          |
+| [`security.md`](security.md)             | Authentication, JWT, RBAC, bootstrap, hardening gaps                             |
 | [`decisions/`](decisions/README.md)      | Architecture Decision Records (ADRs)                                             |
 | Root [`README.md`](../README.md)         | Public overview, setup, scripts, API surface                                     |
 
@@ -42,7 +44,7 @@ placeholder.
 | Decisions          | `decisions/`        | Existing | —                                                |
 | API reference      | `api.md`            | Existing | —                                                |
 | Operations runbook | `operations.md`     | Planned  | Deployment, environments, or on-call work begins |
-| Security           | `security.md`       | Planned  | Auth, roles, or secrets management is introduced |
+| Security           | `security.md`       | Existing | —                                                |
 | Testing strategy   | `testing.md`        | Planned  | Test layers or fixtures need explanation         |
 | Domain glossary    | `glossary.md`       | Planned  | Domain vocabulary becomes ambiguous              |
 | Release changelog  | `../CHANGELOG.md`   | Planned  | First release is tagged                          |

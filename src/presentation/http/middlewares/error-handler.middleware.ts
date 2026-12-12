@@ -2,7 +2,9 @@ import type { ErrorRequestHandler } from 'express';
 import type { Logger } from 'pino';
 import { ZodError } from 'zod';
 import {
+  AuthenticationError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from '../../../application/errors/application.error.js';
@@ -55,6 +57,24 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
       };
 
       response.status(404).json(body);
+      return;
+    }
+
+    if (error instanceof AuthenticationError) {
+      const body: ErrorBody = {
+        error: { code: error.code, message: error.message },
+      };
+
+      response.status(401).json(body);
+      return;
+    }
+
+    if (error instanceof ForbiddenError) {
+      const body: ErrorBody = {
+        error: { code: error.code, message: error.message },
+      };
+
+      response.status(403).json(body);
       return;
     }
 

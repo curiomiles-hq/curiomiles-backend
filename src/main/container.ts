@@ -1,8 +1,53 @@
+import type { RequestHandler } from 'express';
+
 import { CreateDestinationUseCase } from '../application/use-cases/destinations/create-destination.use-case.js';
 import { DeleteDestinationUseCase } from '../application/use-cases/destinations/delete-destination.use-case.js';
 import { GetDestinationUseCase } from '../application/use-cases/destinations/get-destination.use-case.js';
 import { ListDestinationsUseCase } from '../application/use-cases/destinations/list-destinations.use-case.js';
 import { UpdateDestinationUseCase } from '../application/use-cases/destinations/update-destination.use-case.js';
+import {
+  ChangeInternalPasswordUseCase,
+  GetCurrentInternalUserUseCase,
+  LoginInternalUserUseCase,
+  VerifyInternalAccessTokenUseCase,
+} from '../application/use-cases/internal-access/auth.use-cases.js';
+import {
+  CreateDepartmentUseCase,
+  DeactivateDepartmentUseCase,
+  GetDepartmentUseCase,
+  ListDepartmentsUseCase,
+  UpdateDepartmentUseCase,
+} from '../application/use-cases/internal-access/department.use-cases.js';
+import {
+  CreateDesignationUseCase,
+  DeactivateDesignationUseCase,
+  GetDesignationUseCase,
+  ListDesignationsUseCase,
+  UpdateDesignationUseCase,
+} from '../application/use-cases/internal-access/designation.use-cases.js';
+import {
+  CreateInternalGroupUseCase,
+  DeactivateInternalGroupUseCase,
+  GetInternalGroupUseCase,
+  ListInternalGroupsUseCase,
+  UpdateInternalGroupUseCase,
+} from '../application/use-cases/internal-access/group.use-cases.js';
+import {
+  CreateInternalUserUseCase,
+  DeactivateInternalUserUseCase,
+  GetInternalUserUseCase,
+  ListInternalUsersUseCase,
+  ResetInternalUserPasswordUseCase,
+  UpdateInternalUserUseCase,
+} from '../application/use-cases/internal-access/internal-user.use-cases.js';
+import {
+  CreateInternalRoleUseCase,
+  DeactivateInternalRoleUseCase,
+  GetInternalRoleUseCase,
+  ListInternalRolesUseCase,
+  ListPermissionCatalogUseCase,
+  UpdateInternalRoleUseCase,
+} from '../application/use-cases/internal-access/role.use-cases.js';
 import {
   CreateCityUseCase,
   FindNearbyCitiesUseCase,
@@ -25,19 +70,38 @@ import {
   ListRegionCountriesUseCase,
   ListRegionsUseCase,
 } from '../application/use-cases/reference/region.use-cases.js';
-import { DestinationReferenceResolver } from '../application/services/destination-reference.resolver.js';
 import { GetUserByIdUseCase } from '../application/use-cases/users/get-user-by-id.use-case.js';
 import { ListUsersUseCase } from '../application/use-cases/users/list-users.use-case.js';
 import { RegisterUserUseCase } from '../application/use-cases/users/register-user.use-case.js';
+import { DestinationReferenceResolver } from '../application/services/destination-reference.resolver.js';
+import { InternalAccessReferenceResolver } from '../application/services/internal-access-reference.resolver.js';
+import { InternalAccessResolver } from '../application/services/internal-access.resolver.js';
+import { JoseTokenService } from '../infrastructure/auth/jose-token-service.js';
+import type { Env } from '../infrastructure/config/env.js';
 import { ScryptPasswordHasher } from '../infrastructure/crypto/scrypt-password-hasher.js';
 import { MongooseCityRepository } from '../infrastructure/database/mongoose/repositories/mongoose-city.repository.js';
 import { MongooseCountryRepository } from '../infrastructure/database/mongoose/repositories/mongoose-country.repository.js';
 import { MongooseCurrencyRepository } from '../infrastructure/database/mongoose/repositories/mongoose-currency.repository.js';
+import { MongooseDepartmentRepository } from '../infrastructure/database/mongoose/repositories/mongoose-department.repository.js';
+import { MongooseDesignationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
 import { MongooseDestinationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-destination.repository.js';
+import { MongooseInternalGroupRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-group.repository.js';
+import { MongooseInternalRoleRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-role.repository.js';
+import { MongooseInternalUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-user.repository.js';
 import { MongooseRegionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-region.repository.js';
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
 import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { DestinationController } from '../presentation/http/controllers/destination.controller.js';
+import { InternalAuthController } from '../presentation/http/controllers/internal-auth.controller.js';
+import {
+  DepartmentController,
+  DesignationController,
+} from '../presentation/http/controllers/internal-org.controller.js';
+import {
+  InternalGroupController,
+  InternalRoleController,
+} from '../presentation/http/controllers/internal-policy.controller.js';
+import { InternalUserController } from '../presentation/http/controllers/internal-user.controller.js';
 import {
   CityController,
   CountryController,
@@ -45,6 +109,8 @@ import {
   RegionController,
 } from '../presentation/http/controllers/reference.controller.js';
 import { UserController } from '../presentation/http/controllers/user.controller.js';
+import { createInternalAuthMiddleware } from '../presentation/http/middlewares/internal-auth.middleware.js';
+import type { InternalAccessControllers } from '../presentation/http/routes/internal.routes.js';
 
 export interface Container {
   userController: UserController;
@@ -53,6 +119,8 @@ export interface Container {
   cityController: CityController;
   currencyController: CurrencyController;
   destinationController: DestinationController;
+  internalControllers: InternalAccessControllers;
+  internalAuthMiddleware: RequestHandler;
 }
 
 /**
@@ -60,7 +128,7 @@ export interface Container {
  * adapters. Swapping Mongoose for another store means changing this file
  * plus a new repository implementation — nothing in domain/application.
  */
-export function buildContainer(): Container {
+export function buildContainer(env: Env): Container {
   const idGenerator = new CryptoIdGenerator();
 
   const userRepository = new MongooseUserRepository();
@@ -116,6 +184,103 @@ export function buildContainer(): Container {
     new DeleteDestinationUseCase(destinationRepository),
   );
 
+  const internalUserRepository = new MongooseInternalUserRepository();
+  const departmentRepository = new MongooseDepartmentRepository();
+  const designationRepository = new MongooseDesignationRepository();
+  const internalRoleRepository = new MongooseInternalRoleRepository();
+  const internalGroupRepository = new MongooseInternalGroupRepository();
+
+  const accessResolver = new InternalAccessResolver(
+    internalRoleRepository,
+    internalGroupRepository,
+  );
+  const accessReferences = new InternalAccessReferenceResolver(
+    departmentRepository,
+    designationRepository,
+    internalRoleRepository,
+    internalGroupRepository,
+  );
+  const tokenService = new JoseTokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN);
+
+  const verifyAccessTokenUseCase = new VerifyInternalAccessTokenUseCase(
+    internalUserRepository,
+    tokenService,
+    accessResolver,
+  );
+  const internalAuthMiddleware = createInternalAuthMiddleware(verifyAccessTokenUseCase);
+
+  const internalAuthController = new InternalAuthController(
+    new LoginInternalUserUseCase(
+      internalUserRepository,
+      passwordHasher,
+      tokenService,
+      accessResolver,
+    ),
+    new GetCurrentInternalUserUseCase(internalUserRepository, accessResolver),
+    new ChangeInternalPasswordUseCase(internalUserRepository, passwordHasher),
+  );
+
+  const internalUserController = new InternalUserController(
+    new ListInternalUsersUseCase(internalUserRepository),
+    new GetInternalUserUseCase(
+      internalUserRepository,
+      departmentRepository,
+      designationRepository,
+      accessResolver,
+    ),
+    new CreateInternalUserUseCase(
+      internalUserRepository,
+      departmentRepository,
+      designationRepository,
+      accessReferences,
+      accessResolver,
+      passwordHasher,
+      idGenerator,
+    ),
+    new UpdateInternalUserUseCase(
+      internalUserRepository,
+      departmentRepository,
+      designationRepository,
+      accessReferences,
+      accessResolver,
+    ),
+    new ResetInternalUserPasswordUseCase(internalUserRepository, passwordHasher),
+    new DeactivateInternalUserUseCase(internalUserRepository),
+  );
+
+  const departmentController = new DepartmentController(
+    new ListDepartmentsUseCase(departmentRepository),
+    new GetDepartmentUseCase(departmentRepository),
+    new CreateDepartmentUseCase(departmentRepository, idGenerator),
+    new UpdateDepartmentUseCase(departmentRepository),
+    new DeactivateDepartmentUseCase(departmentRepository),
+  );
+
+  const designationController = new DesignationController(
+    new ListDesignationsUseCase(designationRepository),
+    new GetDesignationUseCase(designationRepository),
+    new CreateDesignationUseCase(designationRepository, idGenerator),
+    new UpdateDesignationUseCase(designationRepository),
+    new DeactivateDesignationUseCase(designationRepository),
+  );
+
+  const internalRoleController = new InternalRoleController(
+    new ListInternalRolesUseCase(internalRoleRepository),
+    new GetInternalRoleUseCase(internalRoleRepository),
+    new CreateInternalRoleUseCase(internalRoleRepository, idGenerator),
+    new UpdateInternalRoleUseCase(internalRoleRepository),
+    new DeactivateInternalRoleUseCase(internalRoleRepository),
+    new ListPermissionCatalogUseCase(),
+  );
+
+  const internalGroupController = new InternalGroupController(
+    new ListInternalGroupsUseCase(internalGroupRepository),
+    new GetInternalGroupUseCase(internalGroupRepository),
+    new CreateInternalGroupUseCase(internalGroupRepository, accessReferences, idGenerator),
+    new UpdateInternalGroupUseCase(internalGroupRepository, accessReferences),
+    new DeactivateInternalGroupUseCase(internalGroupRepository),
+  );
+
   return {
     userController: new UserController(registerUserUseCase, getUserByIdUseCase, listUsersUseCase),
     regionController,
@@ -123,5 +288,14 @@ export function buildContainer(): Container {
     cityController,
     currencyController,
     destinationController,
+    internalControllers: {
+      auth: internalAuthController,
+      users: internalUserController,
+      departments: departmentController,
+      designations: designationController,
+      roles: internalRoleController,
+      groups: internalGroupController,
+    },
+    internalAuthMiddleware,
   };
 }

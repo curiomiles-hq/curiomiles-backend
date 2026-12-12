@@ -47,6 +47,25 @@ additions are app-owned. See ADR-0002.
 | BR-022 | A custom city requires an existing country and copies that country's region and subregion. City ids are `city_custom_<uuid>`.                                                                           | `CreateCityUseCase`; `MongooseCityRepository.create`                                                                                                           | `tests/integration/reference.routes.test.ts` (create + merged search)                                                    | Active |
 | BR-023 | Destinations are permanently deleted by `DELETE /destinations/:id`; there is no soft-delete.                                                                                                            | `DeleteDestinationUseCase`; `MongooseDestinationRepository.delete`                                                                                             | `tests/integration/destinations.routes.test.ts` (delete then 404)                                                        | Active |
 
+## Internal access rules
+
+Internal-tools identities are separate from website users. See
+[ADR-0004](decisions/0004-internal-rbac.md) and [Security](security.md).
+
+| ID     | Rule                                                                                                                                                                        | Enforced in                                                                                                                                          | Tests                                                                                                                | Status |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------ |
+| BR-024 | Internal staff accounts live in `internal_users`; website accounts remain in `app_users`; the pre-existing Atlas `users` collection is never touched.                       | `src/infrastructure/database/mongoose/models/access.models.ts`; existing user model uses `app_users`                                                 | `tests/integration/internal-access.routes.test.ts` (current user is an internal user)                                | Active |
+| BR-025 | Internal passwords are 8–128 characters and stored only as scrypt hashes; no endpoint returns a password hash.                                                              | `src/application/utils/password-policy.ts`; `src/application/use-cases/internal-access/*`; `ScryptPasswordHasher`                                    | `tests/integration/internal-access.routes.test.ts` (login, change/reset password)                                    | Active |
+| BR-026 | Internal APIs use JWT Bearer authentication. Tokens carry only the user id, expire per `JWT_EXPIRES_IN`, and are rejected for missing, invalid, expired, or inactive users. | `src/infrastructure/auth/jose-token-service.ts`; `src/presentation/http/middlewares/internal-auth.middleware.ts`; `VerifyInternalAccessTokenUseCase` | `tests/integration/internal-access.routes.test.ts` (login/me/401 cases)                                              | Active |
+| BR-027 | Roles contain only permission codes from the fixed catalog. The wildcard `*` is valid only for system roles.                                                                | `src/domain/access-control/permissions.ts`; `src/domain/entities/internal-role.entity.ts`; `CreateInternalRoleUseCase`                               | `tests/unit/domain/internal-access.test.ts`; `tests/integration/internal-access.routes.test.ts` (wildcard 400)       | Active |
+| BR-028 | Effective permissions are the union of permissions from active direct roles and active groups' roles. Inactive roles/groups grant nothing.                                  | `src/application/services/internal-access.resolver.ts`                                                                                               | `tests/integration/internal-access.routes.test.ts` (group inheritance + viewer denial)                               | Active |
+| BR-029 | `SUPER_ADMIN` is a system role: it cannot be created, updated, deactivated, assigned to users, or assigned to groups through the API.                                       | `CreateInternalRoleUseCase`; `Update/DeactivateInternalRoleUseCase`; `InternalAccessReferenceResolver`; `CreateInternalGroupUseCase`                 | `tests/integration/internal-access.routes.test.ts` (system role 403s)                                                | Active |
+| BR-030 | Department, designation, role, and group codes are whitespace-normalized to uppercase and unique per resource.                                                              | `src/domain/value-objects/entity-code.ts`; domain entities; Mongoose unique indexes; repositories                                                    | `tests/unit/domain/internal-access.test.ts`; `tests/integration/internal-access.routes.test.ts` (duplicate code 409) | Active |
+| BR-031 | Internal user emails are unique case-insensitively. Department, designation, role, and group assignments must reference existing active records.                            | `Create/UpdateInternalUserUseCase`; `InternalAccessReferenceResolver`; `MongooseInternalUserRepository`                                              | `tests/integration/internal-access.routes.test.ts` (duplicate email, missing department, group inheritance)          | Active |
+| BR-032 | Internal records are soft-deactivated. Inactive users cannot log in or use tokens; users cannot deactivate or suspend their own account.                                    | `InternalUser` status; `LoginInternalUserUseCase`; `VerifyInternalAccessTokenUseCase`; `Update/DeactivateInternalUserUseCase`                        | `tests/integration/internal-access.routes.test.ts` (self-deactivation 400, deactivated login 401)                    | Active |
+| BR-033 | Every internal route except login requires a Bearer token and an explicit permission; failures map to 401 or 403.                                                           | `src/presentation/http/routes/internal.routes.ts`; `requirePermission`; error handler                                                                | `tests/integration/internal-access.routes.test.ts` (401/403 matrix)                                                  | Active |
+| BR-034 | Internal list endpoints are paginated with the same contract as other lists: page ≥ 1, limit 1–100, default 20.                                                             | `src/application/utils/pagination.ts`; internal controllers/use cases                                                                                | `tests/integration/internal-access.routes.test.ts` (limit 101 → 400)                                                 | Active |
+
 ## Error codes
 
 | Code                              | Raised by                                                         | HTTP status | Meaning                                                            |
@@ -78,6 +97,33 @@ additions are app-owned. See ADR-0002.
 | `REGION_ALREADY_EXISTS`           | `CreateRegionUseCase`, repository (`ConflictError`)               | 409         | Generated custom region id already exists                          |
 | `CITY_ALREADY_EXISTS`             | `MongooseCityRepository.create` (`ConflictError`)                 | 409         | Generated custom city id already exists                            |
 | Other `INVALID_*` codes           | Domain entity/use-case validation                                 | 400         | Name/slug/description/images/tags/status/coordinates input invalid |
+
+### Internal access error codes
+
+| Code                                 | Raised by                                            | HTTP | Meaning                                          |
+| ------------------------------------ | ---------------------------------------------------- | ---- | ------------------------------------------------ |
+| `AUTHENTICATION_REQUIRED`            | Internal auth middleware (`AuthenticationError`)     | 401  | Missing or malformed Bearer token                |
+| `INVALID_CREDENTIALS`                | `LoginInternalUserUseCase` (`AuthenticationError`)   | 401  | Wrong email/password or inactive account         |
+| `INVALID_TOKEN`                      | `VerifyInternalAccessTokenUseCase`                   | 401  | Expired or malformed token                       |
+| `ACCOUNT_INACTIVE`                   | `GetCurrent...`/`Verify...` use cases                | 401  | Account is no longer active                      |
+| `ACCESS_DENIED`                      | `requirePermission` (`ForbiddenError`)               | 403  | Missing the required permission                  |
+| `SYSTEM_ROLE_NOT_ASSIGNABLE`         | `InternalAccessReferenceResolver` (`ForbiddenError`) | 403  | System role assigned via API or group            |
+| `SYSTEM_ROLE_IMMUTABLE`              | Role use cases (`ForbiddenError`)                    | 403  | System role modified/deactivated                 |
+| `CANNOT_DEACTIVATE_SELF`             | User use cases (`ValidationError`)                   | 400  | Self-deactivation/suspension attempted           |
+| `WILDCARD_NOT_ALLOWED`               | `InternalRole` entity (`DomainError`)                | 400  | Non-system role requested `*`                    |
+| `INVALID_PERMISSION`                 | `InternalRole` entity (`DomainError`)                | 400  | Unknown permission code                          |
+| `INVALID_CODE`                       | `EntityCode` (`DomainError`)                         | 400  | Malformed department/designation/role/group code |
+| `INVALID_CURRENT_PASSWORD`           | `ChangeInternalPasswordUseCase`                      | 400  | Current password did not match                   |
+| `INTERNAL_USER_EMAIL_ALREADY_EXISTS` | User use cases/repository (`ConflictError`)          | 409  | Internal email already exists                    |
+| `DEPARTMENT_CODE_ALREADY_EXISTS`     | Department use cases/repository (`ConflictError`)    | 409  | Department code already exists                   |
+| `DESIGNATION_CODE_ALREADY_EXISTS`    | Designation use cases/repository (`ConflictError`)   | 409  | Designation code already exists                  |
+| `ROLE_CODE_ALREADY_EXISTS`           | Role use cases/repository (`ConflictError`)          | 409  | Role code already exists                         |
+| `GROUP_CODE_ALREADY_EXISTS`          | Group use cases/repository (`ConflictError`)         | 409  | Group code already exists                        |
+| `INTERNAL_USER_NOT_FOUND`            | User use cases/repository (`NotFoundError`)          | 404  | Internal user id does not exist                  |
+| `DEPARTMENT_NOT_FOUND`               | Department use cases (`NotFoundError`)               | 404  | Department id does not exist                     |
+| `DESIGNATION_NOT_FOUND`              | Designation use cases (`NotFoundError`)              | 404  | Designation id does not exist                    |
+| `ROLE_NOT_FOUND`                     | Role/reference resolver (`NotFoundError`)            | 404  | Role id does not exist                           |
+| `GROUP_NOT_FOUND`                    | Group/reference resolver (`NotFoundError`)           | 404  | Group id does not exist                          |
 
 ## Rule lifecycle
 

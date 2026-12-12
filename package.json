@@ -25,6 +25,7 @@
     "db:down": "docker compose down",
     "setup:indexes": "tsx src/main/setup-indexes.ts",
     "seed:destinations": "tsx src/main/seed-destinations.ts",
+    "seed:internal-admin": "tsx src/main/seed-internal-admin.ts",
     "lint-staged": "lint-staged",
     "prepare": "husky"
   },
@@ -41,6 +42,7 @@
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "helmet": "^9.0.0",
+    "jose": "^6.3.1",
     "mongoose": "^9.13.4",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",

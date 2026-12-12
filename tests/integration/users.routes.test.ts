@@ -32,12 +32,14 @@ describe('Users HTTP API', () => {
       MONGODB_URL: uri,
       MONGODB_DB_NAME: 'curiomiles_test',
       LOG_LEVEL: 'silent',
+      JWT_SECRET: 'integration-test-secret-at-least-32-characters',
+      JWT_EXPIRES_IN: '1h',
     });
 
     await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
     await UserModel.init();
 
-    app = createApp({ env, logger: createLogger(env), container: buildContainer() });
+    app = createApp({ env, logger: createLogger(env), container: buildContainer(env) });
   }, 180_000);
 
   afterAll(async () => {

@@ -1,0 +1,137 @@
+import { Router, type RequestHandler } from 'express';
+
+import { PERMISSIONS } from '../../../domain/access-control/permissions.js';
+import type { InternalAuthController } from '../controllers/internal-auth.controller.js';
+import type {
+  DepartmentController,
+  DesignationController,
+} from '../controllers/internal-org.controller.js';
+import type {
+  InternalGroupController,
+  InternalRoleController,
+} from '../controllers/internal-policy.controller.js';
+import type { InternalUserController } from '../controllers/internal-user.controller.js';
+import { requirePermission } from '../middlewares/internal-auth.middleware.js';
+
+export interface InternalAccessControllers {
+  auth: InternalAuthController;
+  users: InternalUserController;
+  departments: DepartmentController;
+  designations: DesignationController;
+  roles: InternalRoleController;
+  groups: InternalGroupController;
+}
+
+export function createInternalRouter(
+  controllers: InternalAccessControllers,
+  authenticate: RequestHandler,
+): Router {
+  const router = Router();
+
+  // Public login; everything below requires a valid access token.
+  router.post('/auth/login', controllers.auth.login);
+
+  router.use(authenticate);
+
+  router.get('/auth/me', controllers.auth.me);
+  router.post('/auth/change-password', controllers.auth.changePassword);
+
+  router.get(
+    '/permissions',
+    requirePermission(PERMISSIONS.ROLES_READ),
+    controllers.roles.permissions,
+  );
+
+  router.get('/users', requirePermission(PERMISSIONS.USERS_READ), controllers.users.list);
+  router.post('/users', requirePermission(PERMISSIONS.USERS_MANAGE), controllers.users.create);
+  router.get('/users/:id', requirePermission(PERMISSIONS.USERS_READ), controllers.users.getById);
+  router.patch('/users/:id', requirePermission(PERMISSIONS.USERS_MANAGE), controllers.users.update);
+  router.post(
+    '/users/:id/reset-password',
+    requirePermission(PERMISSIONS.USERS_MANAGE),
+    controllers.users.resetPassword,
+  );
+  router.delete(
+    '/users/:id',
+    requirePermission(PERMISSIONS.USERS_MANAGE),
+    controllers.users.deactivate,
+  );
+
+  router.get(
+    '/departments',
+    requirePermission(PERMISSIONS.DEPARTMENTS_READ),
+    controllers.departments.list,
+  );
+  router.post(
+    '/departments',
+    requirePermission(PERMISSIONS.DEPARTMENTS_MANAGE),
+    controllers.departments.create,
+  );
+  router.get(
+    '/departments/:id',
+    requirePermission(PERMISSIONS.DEPARTMENTS_READ),
+    controllers.departments.getById,
+  );
+  router.patch(
+    '/departments/:id',
+    requirePermission(PERMISSIONS.DEPARTMENTS_MANAGE),
+    controllers.departments.update,
+  );
+  router.delete(
+    '/departments/:id',
+    requirePermission(PERMISSIONS.DEPARTMENTS_MANAGE),
+    controllers.departments.deactivate,
+  );
+
+  router.get(
+    '/designations',
+    requirePermission(PERMISSIONS.DESIGNATIONS_READ),
+    controllers.designations.list,
+  );
+  router.post(
+    '/designations',
+    requirePermission(PERMISSIONS.DESIGNATIONS_MANAGE),
+    controllers.designations.create,
+  );
+  router.get(
+    '/designations/:id',
+    requirePermission(PERMISSIONS.DESIGNATIONS_READ),
+    controllers.designations.getById,
+  );
+  router.patch(
+    '/designations/:id',
+    requirePermission(PERMISSIONS.DESIGNATIONS_MANAGE),
+    controllers.designations.update,
+  );
+  router.delete(
+    '/designations/:id',
+    requirePermission(PERMISSIONS.DESIGNATIONS_MANAGE),
+    controllers.designations.deactivate,
+  );
+
+  router.get('/roles', requirePermission(PERMISSIONS.ROLES_READ), controllers.roles.list);
+  router.post('/roles', requirePermission(PERMISSIONS.ROLES_MANAGE), controllers.roles.create);
+  router.get('/roles/:id', requirePermission(PERMISSIONS.ROLES_READ), controllers.roles.getById);
+  router.patch('/roles/:id', requirePermission(PERMISSIONS.ROLES_MANAGE), controllers.roles.update);
+  router.delete(
+    '/roles/:id',
+    requirePermission(PERMISSIONS.ROLES_MANAGE),
+    controllers.roles.deactivate,
+  );
+
+  router.get('/groups', requirePermission(PERMISSIONS.GROUPS_READ), controllers.groups.list);
+  router.post('/groups', requirePermission(PERMISSIONS.GROUPS_MANAGE), controllers.groups.create);
+  router.get('/groups/:id', requirePermission(PERMISSIONS.GROUPS_READ), controllers.groups.getById);
+  router.patch(
+    '/groups/:id',
+    requirePermission(PERMISSIONS.GROUPS_MANAGE),
+    controllers.groups.update,
+  );
+  router.delete(
+    '/groups/:id',
+    requirePermission(PERMISSIONS.GROUPS_MANAGE),
+    controllers.groups.deactivate,
+  );
+
+  return router;
+}

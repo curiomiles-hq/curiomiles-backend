@@ -131,19 +131,23 @@ Health is at `/health`; all business endpoints are under `/api/v1`. Full
 contracts, examples, pagination, data ownership, and attribution are in
 [`docs/api.md`](docs/api.md).
 
-| Area         | Endpoints                                                                                                                 |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Users        | `POST /users`, `GET /users`, `GET /users/:id`                                                                             |
-| Regions      | `GET /regions`, `GET /regions/:id`, `GET /regions/:id/countries`, `POST /regions`                                         |
-| Countries    | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                       |
-| Cities       | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`                                                      |
-| Currencies   | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                              |
-| Destinations | `POST /destinations`, `GET /destinations`, `GET /destinations/:id`, `PATCH /destinations/:id`, `DELETE /destinations/:id` |
+| Area           | Endpoints                                                                                                                                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Users          | `POST /users`, `GET /users`, `GET /users/:id`                                                                                                                                                                                              |
+| Regions        | `GET /regions`, `GET /regions/:id`, `GET /regions/:id/countries`, `POST /regions`                                                                                                                                                          |
+| Countries      | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                                                                                                                                        |
+| Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`                                                                                                                                                                       |
+| Currencies     | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                               |
+| Destinations   | `POST /destinations`, `GET /destinations`, `GET /destinations/:id`, `PATCH /destinations/:id`, `DELETE /destinations/:id`                                                                                                                  |
+| Internal tools | `POST /internal/auth/login`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
 
 List endpoints default to 20 items (max 100) and return `{ data, meta }`. City
 search is a case-insensitive name prefix; nearby results are sorted by distance.
 `POST /regions`, `POST /cities`, and `POST /currencies` add app-owned custom
 records; the reference collections are never modified.
+
+All `/internal/*` routes except login require an `Authorization: Bearer <token>`
+header. See [Internal tools access](#internal-tools-access-rbac).
 
 Create a user:
 
@@ -176,21 +180,22 @@ curl -X POST http://localhost:4000/api/v1/destinations \
 
 ## Scripts
 
-| Script                      | Purpose                                |
-| --------------------------- | -------------------------------------- |
-| `npm run dev`               | Watch mode with tsx                    |
-| `npm run build`             | Compile to `dist/`                     |
-| `npm start`                 | Run the compiled server                |
-| `npm run typecheck`         | `tsc --noEmit` over source + tests     |
-| `npm run lint`              | ESLint (includes layer-boundary rules) |
-| `npm run format`            | Prettier write                         |
-| `npm test`                  | All tests                              |
-| `npm run test:unit`         | Unit tests only (fast, no DB)          |
-| `npm run test:integration`  | HTTP tests with in-memory MongoDB      |
-| `npm run test:coverage`     | Coverage report (V8)                   |
-| `npm run db:up` / `db:down` | Start/stop local MongoDB via Docker    |
-| `npm run setup:indexes`     | Sync app-owned MongoDB indexes         |
-| `npm run seed:destinations` | Upsert six sample destinations         |
+| Script                        | Purpose                                |
+| ----------------------------- | -------------------------------------- |
+| `npm run dev`                 | Watch mode with tsx                    |
+| `npm run build`               | Compile to `dist/`                     |
+| `npm start`                   | Run the compiled server                |
+| `npm run typecheck`           | `tsc --noEmit` over source + tests     |
+| `npm run lint`                | ESLint (includes layer-boundary rules) |
+| `npm run format`              | Prettier write                         |
+| `npm test`                    | All tests                              |
+| `npm run test:unit`           | Unit tests only (fast, no DB)          |
+| `npm run test:integration`    | HTTP tests with in-memory MongoDB      |
+| `npm run test:coverage`       | Coverage report (V8)                   |
+| `npm run db:up` / `db:down`   | Start/stop local MongoDB via Docker    |
+| `npm run setup:indexes`       | Sync app-owned MongoDB indexes         |
+| `npm run seed:destinations`   | Upsert six sample destinations         |
+| `npm run seed:internal-admin` | Seed internal roles + bootstrap admin  |
 
 The first integration run downloads a MongoDB binary for
 `mongodb-memory-server`; it is cached for subsequent runs.
@@ -199,14 +204,19 @@ The first integration run downloads a MongoDB binary for
 
 See `.env.example`.
 
-| Variable          | Required | Default       | Notes                                    |
-| ----------------- | -------- | ------------- | ---------------------------------------- |
-| `NODE_ENV`        | no       | `development` | `development` enables pretty logs        |
-| `PORT`            | no       | `4000`        |                                          |
-| `MONGODB_URL`     | yes      | —             | Connection URL without the database name |
-| `MONGODB_DB_NAME` | yes      | —             | Database name                            |
-| `CORS_ORIGIN`     | no       | `*`           | Comma-separated origin list              |
-| `LOG_LEVEL`       | no       | `info`        | pino level                               |
+| Variable          | Required | Default       | Notes                                        |
+| ----------------- | -------- | ------------- | -------------------------------------------- |
+| `NODE_ENV`        | no       | `development` | `development` enables pretty logs            |
+| `PORT`            | no       | `4000`        |                                              |
+| `MONGODB_URL`     | yes      | —             | Connection URL without the database name     |
+| `MONGODB_DB_NAME` | yes      | —             | Database name                                |
+| `CORS_ORIGIN`     | no       | `*`           | Comma-separated origin list                  |
+| `LOG_LEVEL`       | no       | `info`        | pino level                                   |
+| `JWT_SECRET`      | yes      | —             | ≥32 characters; signs internal access tokens |
+| `JWT_EXPIRES_IN`  | no       | `8h`          | Internal access-token lifetime               |
+
+`INTERNAL_ADMIN_NAME`, `INTERNAL_ADMIN_EMAIL`, and `INTERNAL_ADMIN_PASSWORD` are
+read only by `npm run seed:internal-admin`.
 
 Environment variables are validated with Zod at startup (`src/infrastructure/config/env.ts`).
 
@@ -214,15 +224,16 @@ Environment variables are validated with Zod at startup (`src/infrastructure/con
 
 The geographic reference dataset is imported into MongoDB ahead of the app:
 
-| Collection                                               | Documents | Access                                           |
-| -------------------------------------------------------- | --------- | ------------------------------------------------ |
-| `regions`                                                | 31        | Read-only: 7 continents + 24 subregions          |
-| `countries`                                              | 252       | Read-only                                        |
-| `currencies`                                             | 181       | Read-only                                        |
-| `cities`                                                 | 172,220   | Read-only                                        |
-| `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions via `POST`                   |
-| `destinations`                                           | grows     | App-owned CRUD; products can reference these ids |
-| `app_users`                                              | grows     | App accounts (existing user module)              |
+| Collection                                               | Documents | Access                                                   |
+| -------------------------------------------------------- | --------- | -------------------------------------------------------- |
+| `regions`                                                | 31        | Read-only: 7 continents + 24 subregions                  |
+| `countries`                                              | 252       | Read-only                                                |
+| `currencies`                                             | 181       | Read-only                                                |
+| `cities`                                                 | 172,220   | Read-only                                                |
+| `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions via `POST`                           |
+| `destinations`                                           | grows     | App-owned CRUD; products can reference these ids         |
+| `app_users`                                              | grows     | Website accounts (existing user API; website auth later) |
+| `internal_users`                                         | grows     | Internal staff accounts managed through IAM              |
 
 - Reference collections are **never modified** by the API. Re-importing the
   dataset does not touch `destinations`, `custom_*`, or `app_users`.
@@ -244,6 +255,36 @@ npm run seed:destinations   # optional sample data; safe to rerun
 
 Both commands use `MONGODB_URL` and `MONGODB_DB_NAME`, so point `.env` at the
 local or Atlas database before running them.
+
+## Internal tools access (RBAC)
+
+Internal staff identities are separate from website users:
+
+- `internal_users` — staff accounts, JWT login, department/designation, direct roles, groups, status
+- `departments` / `designations` — organization directory with unique codes
+- `internal_roles` — permission sets from the `internal.*` catalog
+- `internal_groups` — role bundles for easier assignment
+- `app_users` — website accounts, untouched by internal IAM
+
+Seed the default roles and the first super admin:
+
+```bash
+INTERNAL_ADMIN_NAME="Super Admin" \
+INTERNAL_ADMIN_EMAIL="admin@curiomiles.com" \
+INTERNAL_ADMIN_PASSWORD="a-long-password" \
+npm run seed:internal-admin
+```
+
+This is idempotent and is also the lockout-recovery path. It seeds `SUPER_ADMIN`,
+`INTERNAL_ADMIN`, `MANAGER`, and `VIEWER`; the super admin has wildcard access and
+cannot be assigned through the API. Every `/internal/*` route except login
+requires a Bearer token and an explicit permission; missing/invalid tokens return
+401 and missing permissions return 403.
+
+The full model, permission catalog, and hardening gaps are in
+[`docs/security.md`](docs/security.md) and
+[ADR-0004](docs/decisions/0004-internal-rbac.md). Website authentication and user
+management will be built later and should not reuse `internal_users`.
 
 ## Data attribution
 
@@ -284,6 +325,7 @@ Living documentation lives in [`docs/`](docs/README.md):
 - [Business rules](docs/business-rules.md) — numbered rules, error codes, enforcement, tests
 - [Architecture](docs/architecture.md) — layers, dependency rule, flows, decisions
 - [Code logic](docs/code-logic.md) — module-by-module behavior
+- [Security](docs/security.md) — JWT/RBAC model, bootstrap, hardening gaps
 - [Decisions (ADRs)](docs/decisions/README.md) — significant technical decisions
 
 The project skill
@@ -293,8 +335,9 @@ coding change.
 
 ## Notes
 
-- Authentication/authorization is not wired yet; the user module is the
-  reference slice for adding it.
+- Internal tools authentication/authorization is implemented (JWT + RBAC). The
+  public website user API and destination/reference APIs remain unauthenticated
+  until website user management is built.
 - Passwords are stored as `scrypt` hashes (`scrypt$salt$key`) via
   `PasswordHasher`, never in plaintext, and never returned by the API.
 - Graceful shutdown closes the HTTP server and MongoDB connection on

@@ -1,0 +1,109 @@
+# Security
+
+Security model for internal-tools access. The website user system is separate and
+will be designed later; internal staff accounts live in `internal_users`, while
+the existing user API uses `app_users`.
+
+## Authentication
+
+- **Endpoint:** `POST /api/v1/internal/auth/login` with `{ email, password }`.
+- **Token:** JWT, HS256, signed by `JoseTokenService` with `JWT_SECRET`.
+- **Subject:** internal user id (`sub`); no roles or permissions are embedded, so
+  access changes take effect immediately on the next request.
+- **Expiry:** `JWT_EXPIRES_IN` (default `8h`). There is no refresh-token flow yet;
+  clients re-authenticate when the token expires.
+- **Header:** `Authorization: Bearer <token>` on every protected request.
+- **Revocation:** tokens are stateless. Deactivating a user blocks further access
+  because the auth middleware reloads the user and requires `status = active`.
+  Rotating `JWT_SECRET` invalidates every issued token.
+
+Passwords are hashed with Node's scrypt adapter (`scrypt$<salt>$<key>`), are
+8–128 characters, and are never returned by any endpoint. Admins can reset a
+password; users can change their own with the current password.
+
+## Authorization model
+
+A role owns a set of permission codes. A group owns roles. An internal user can
+have direct roles and groups.
+
+```
+effective permissions =
+  permissions of direct active roles
+  ∪ permissions of roles in active groups
+```
+
+Inactive roles and groups never grant access. The `SUPER_ADMIN` system role owns
+the wildcard permission `*`, which satisfies every check.
+
+### Permission catalog
+
+| Permission                     | Grants                                           |
+| ------------------------------ | ------------------------------------------------ |
+| `internal.users.read`          | List and read internal users                     |
+| `internal.users.manage`        | Create/update users, reset passwords, deactivate |
+| `internal.departments.read`    | Read departments                                 |
+| `internal.departments.manage`  | Create/update/deactivate departments             |
+| `internal.designations.read`   | Read designations                                |
+| `internal.designations.manage` | Create/update/deactivate designations            |
+| `internal.roles.read`          | Read roles and the permission catalog            |
+| `internal.roles.manage`        | Create/update/deactivate roles                   |
+| `internal.groups.read`         | Read groups                                      |
+| `internal.groups.manage`       | Create/update/deactivate groups                  |
+
+### Guarded routes
+
+Every `/api/v1/internal/*` route except `auth/login` requires a valid token.
+Each route additionally checks one permission; a failed check returns
+`403 ACCESS_DENIED`. See [API reference](api.md#internal-tools-access).
+
+### Safety rules
+
+- The `SUPER_ADMIN` role is a system role: it cannot be created, updated,
+  deactivated, or assigned through the API. Only `seed:internal-admin` grants it.
+- Groups cannot contain system roles.
+- A user cannot deactivate or suspend their own account.
+- Internal user emails and all department/designation/role/group codes are
+  unique.
+- Inactive users cannot log in or use an existing token.
+
+## Bootstrap and lockout recovery
+
+Seed roles and the first super admin:
+
+```bash
+INTERNAL_ADMIN_NAME="Super Admin" \
+INTERNAL_ADMIN_EMAIL="admin@curiomiles.com" \
+INTERNAL_ADMIN_PASSWORD="a-long-password" \
+npm run seed:internal-admin
+```
+
+The command is idempotent: it upserts `SUPER_ADMIN`, `INTERNAL_ADMIN`, `MANAGER`,
+and `VIEWER`, and creates the admin if missing. Existing accounts are reactivated
+and granted `SUPER_ADMIN` without resetting the password. This is also the
+lockout-recovery path: rerun it with the bootstrap email.
+
+## Configuration and secrets
+
+| Variable         | Required | Notes                                      |
+| ---------------- | -------- | ------------------------------------------ |
+| `JWT_SECRET`     | yes      | ≥ 32 characters; never commit              |
+| `JWT_EXPIRES_IN` | no       | Default `8h`; any jose-compatible duration |
+
+Secrets live only in `.env`/the deployment secret store. `.env` is gitignored;
+`.env.example` contains placeholders only. Use HTTPS and a private network for
+internal tools where possible.
+
+## Known gaps / next hardening steps
+
+- No refresh tokens or server-side session list; expiry is the only token bound.
+- No login rate limiting or account lockout after repeated failures.
+- No audit log for permission or role changes.
+- No last-super-admin guard; bootstrap seeding is the recovery mechanism.
+- No privilege-escalation guard on role assignment: `internal.users.manage` and
+  `internal.roles.manage` are trusted admin permissions and should be granted
+  carefully.
+- No MFA.
+- Public website/reference/destination endpoints remain unauthenticated by
+  design; apply internal guards if they are exposed to internal tools.
+- `helmet` and CORS are enabled, but production origins must be configured
+  explicitly via `CORS_ORIGIN`.

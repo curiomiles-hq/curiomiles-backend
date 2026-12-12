@@ -274,6 +274,99 @@ totalPages}`.
 - `routes/destination.routes.ts` — POST/GET/GET:id/PATCH:id/DELETE:id.
 - `routes/api.routes.ts` — mounts all routers under `/api/v1`.
 
+## Internal access management
+
+### Domain
+
+- `access-control/permissions.ts` — the 10 `internal.*` permission codes, their
+  descriptions, `ALL_PERMISSIONS`, `isPermission`, and `hasPermission` (honours
+  the `*` wildcard).
+- `value-objects/entity-code.ts` — trims, uppercases, converts whitespace to
+  hyphens, validates 2–30 characters starting with a letter.
+- `entities/access-validation.ts` — shared name/description/status/ID-list
+  validation and timestamp checks.
+- `Department` / `Designation` — code-based organization entities with
+  `active/inactive` status and update methods.
+- `InternalRole` — permissions validated against the catalog; `*` is allowed only
+  when `isSystem`; permissions are de-duplicated and sorted.
+- `InternalGroup` — bundles `roleIds`; no direct permissions.
+- `InternalUser` — name, Email value object, scrypt hash, optional
+  department/designation, direct roles, groups, `active/inactive/suspended`,
+  last-login timestamp; `changePasswordHash`, `withLastLogin`, `update`.
+- Repository ports for all five aggregates.
+
+### Application
+
+- `InternalAccessResolver` — loads active groups, merges their role ids with
+  direct roles, filters active roles, returns roles/groups and the sorted union
+  of permissions.
+- `InternalAccessReferenceResolver` — validates department/designation/role/group
+  assignments:
+  - refs must exist and be active;
+  - system roles cannot be newly assigned, removed from an existing user, or put
+    in groups;
+  - groups cannot contain system roles.
+- Auth use cases:
+  - `LoginInternalUserUseCase` — generic invalid-credentials error, updates
+    lastLoginAt, resolves access, signs a token.
+  - `GetCurrentInternalUserUseCase` — active-user profile + permissions.
+  - `ChangeInternalPasswordUseCase` — verifies current password, enforces policy.
+  - `VerifyInternalAccessTokenUseCase` — verifies the JWT, reloads the active user,
+    resolves permissions; used by middleware.
+- CRUD use cases:
+  - `department.use-cases.ts` / `designation.use-cases.ts` — list/get/create/
+    update/soft-deactivate; unique normalized codes.
+  - `role.use-cases.ts` — list/get/create/update/soft-deactivate; system roles
+    immutable; wildcard rejected for non-system roles; permission catalog query.
+  - `group.use-cases.ts` — list/get/create/update/soft-deactivate; role ids
+    validated through the reference resolver.
+  - `internal-user.use-cases.ts` — list/filter, detail with department,
+    designation, effective roles/groups; create (hash, unique email, validate
+    refs); update (partial, self-deactivation guard, system-role protection);
+    reset password; soft deactivation (self guard).
+- `utils/password-policy.ts` — shared 8–128 password rule.
+
+### Infrastructure
+
+- `models/access.models.ts` — collections `departments`, `designations`,
+  `internal_roles`, `internal_groups`, `internal_users`; unique indexes on codes
+  and email; indexes on status, name, department, designation, roleIds, groupIds.
+- `mappers/access.mapper.ts` — document ↔ domain translation; internal user
+  email is reconstructed through `Email.create`.
+- Repositories:
+  - `mongoose-department.repository.ts` / `mongoose-designation.repository.ts` —
+    CRUD-by-update, unique code mapping, search by name/code, paginated list.
+  - `mongoose-internal-role.repository.ts` — unique role code, `findByIds` for
+    permission resolution, paginated list.
+  - `mongoose-internal-group.repository.ts` — unique group code, `findByIds`.
+  - `mongoose-internal-user.repository.ts` — unique email mapping, search by
+    name/email, filters for department/designation/role/group/status, paginated
+    list, update excluding `_id`/`createdAt`.
+- `auth/jose-token-service.ts` — HS256 sign/verify, subject-only payload, expiry
+  from `JWT_EXPIRES_IN`.
+- `database/seed/internal-access.seeder.ts` — upserts `SUPER_ADMIN`,
+  `INTERNAL_ADMIN`, `MANAGER`, `VIEWER`; `ensureInternalAdmin` creates/reactivates
+  the bootstrap admin without resetting its password.
+
+### Presentation
+
+- `middlewares/internal-auth.middleware.ts` — Bearer parsing, token verification,
+  request principal, `requirePermission` (wildcard-aware), 401/403 errors; augments
+  `express-serve-static-core` Request with `internalPrincipal`.
+- `routes/internal.routes.ts` — login public; `router.use(authenticate)`; every
+  other route declares one permission from the catalog.
+- Controllers/schemas — login, me, change-password; user CRUD/reset/deactivate;
+  department/designation/role/group CRUD; permission catalog; pagination and
+  status validation.
+- Error handler maps `AuthenticationError` → 401 and `ForbiddenError` → 403 before
+  conflict handling.
+
+### Bootstrap
+
+`src/main/seed-internal-admin.ts` loads env, seeds roles, requires
+`INTERNAL_ADMIN_NAME/EMAIL/PASSWORD`, and ensures the super admin. It is
+idempotent and is the lockout-recovery path.
+
 ## Test map
 
 | Concern                           | Test file                                               |
@@ -284,6 +377,8 @@ totalPages}`.
 | Get/list use cases                | `tests/unit/application/user-queries.use-case.test.ts`  |
 | Reference APIs + custom creates   | `tests/integration/reference.routes.test.ts`            |
 | Destination CRUD + validation     | `tests/integration/destinations.routes.test.ts`         |
+| Internal access entities/codes    | `tests/unit/domain/internal-access.test.ts`             |
+| IAM auth/RBAC/CRUD + denial paths | `tests/integration/internal-access.routes.test.ts`      |
 | Users HTTP contract + persistence | `tests/integration/users.routes.test.ts`                |
 | Shared fixtures/harness           | `tests/support/`                                        |
 

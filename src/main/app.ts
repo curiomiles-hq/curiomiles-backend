@@ -49,14 +49,18 @@ export function createApp({ env, logger, container }: AppDependencies): Express 
 
   app.use(
     '/api/v1',
-    createApiRouter({
-      userController: container.userController,
-      regionController: container.regionController,
-      countryController: container.countryController,
-      cityController: container.cityController,
-      currencyController: container.currencyController,
-      destinationController: container.destinationController,
-    }),
+    createApiRouter(
+      {
+        userController: container.userController,
+        regionController: container.regionController,
+        countryController: container.countryController,
+        cityController: container.cityController,
+        currencyController: container.currencyController,
+        destinationController: container.destinationController,
+        internal: container.internalControllers,
+      },
+      container.internalAuthMiddleware,
+    ),
   );
 
   // Order matters: 404 first, then the centralized error handler.

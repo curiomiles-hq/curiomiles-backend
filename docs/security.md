@@ -21,6 +21,32 @@ Passwords are hashed with Node's scrypt adapter (`scrypt$<salt>$<key>`), are
 8–128 characters, and are never returned by any endpoint. Admins can reset a
 password; users can change their own with the current password.
 
+### Google SSO
+
+- **Endpoint:** `POST /api/v1/internal/auth/google` with `{ idToken }` (public).
+- **Flow:** the internal frontend obtains a Google ID token from Google Identity
+  Services and sends it to the backend. The backend verifies signature, issuer,
+  audience (`GOOGLE_CLIENT_ID`), and expiry with `google-auth-library`.
+- **Domain restriction:** `email_verified` must be true and both the email domain
+  and (when present) the Google `hd` hosted-domain claim must equal
+  `GOOGLE_ALLOWED_DOMAIN` (default `curiomiles.com`).
+- **Provisioning:** existing active internal users sign in and have their Google
+  `sub` linked on first use. The configured `GOOGLE_ADMIN_EMAIL` (default
+  `pratiyush@curiomiles.com`) is auto-provisioned as `SUPER_ADMIN` if it does not
+  exist and the default roles are seeded. Every other unprovisioned email is
+  refused (`403 SSO_ACCOUNT_NOT_PROVISIONED`) until an admin creates the internal
+  user.
+- **Account linking:** a Google subject is stored as `googleId` (unique partial
+  index, never exposed in DTOs); a different Google identity for the same email
+  is rejected (`403 GOOGLE_ACCOUNT_MISMATCH`).
+- **Not configured:** if `GOOGLE_CLIENT_ID` is empty, the endpoint returns
+  `503 SSO_NOT_CONFIGURED`.
+- **Fallback:** password login remains available for provisioned users.
+
+Google Cloud setup: create a **Web application** OAuth client, add the internal
+frontend origin(s) to authorized JavaScript origins, and set
+`GOOGLE_CLIENT_ID`. No client secret is needed for the ID-token flow.
+
 ## Authorization model
 
 A role owns a set of permission codes. A group owns roles. An internal user can
@@ -72,7 +98,7 @@ Seed roles and the first super admin:
 
 ```bash
 INTERNAL_ADMIN_NAME="Super Admin" \
-INTERNAL_ADMIN_EMAIL="admin@curiomiles.com" \
+INTERNAL_ADMIN_EMAIL="pratiyush@curiomiles.com" \
 INTERNAL_ADMIN_PASSWORD="a-long-password" \
 npm run seed:internal-admin
 ```
@@ -84,10 +110,13 @@ lockout-recovery path: rerun it with the bootstrap email.
 
 ## Configuration and secrets
 
-| Variable         | Required | Notes                                      |
-| ---------------- | -------- | ------------------------------------------ |
-| `JWT_SECRET`     | yes      | ≥ 32 characters; never commit              |
-| `JWT_EXPIRES_IN` | no       | Default `8h`; any jose-compatible duration |
+| Variable                | Required | Notes                                      |
+| ----------------------- | -------- | ------------------------------------------ |
+| `JWT_SECRET`            | yes      | ≥ 32 characters; never commit              |
+| `JWT_EXPIRES_IN`        | no       | Default `8h`; any jose-compatible duration |
+| `GOOGLE_CLIENT_ID`      | no       | Empty disables Google SSO (503)            |
+| `GOOGLE_ALLOWED_DOMAIN` | no       | Default `curiomiles.com`                   |
+| `GOOGLE_ADMIN_EMAIL`    | no       | Default `pratiyush@curiomiles.com`         |
 
 Secrets live only in `.env`/the deployment secret store. `.env` is gitignored;
 `.env.example` contains placeholders only. Use HTTPS and a private network for
@@ -103,6 +132,11 @@ internal tools where possible.
   `internal.roles.manage` are trusted admin permissions and should be granted
   carefully.
 - No MFA.
+- Google SSO uses the ID-token flow only; there is no server-side OAuth redirect
+  or Google refresh-token storage.
+- Only the configured admin email auto-provisions via Google; other staff must be
+  created by an admin first. Admin auto-provisioning requires the default roles
+  to be seeded.
 - Public website/reference/destination endpoints remain unauthenticated by
   design; apply internal guards if they are exposed to internal tools.
 - `helmet` and CORS are enabled, but production origins must be configured

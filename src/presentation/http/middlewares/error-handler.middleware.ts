@@ -6,6 +6,7 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  ServiceUnavailableError,
   ValidationError,
 } from '../../../application/errors/application.error.js';
 import { DomainError } from '../../../domain/errors/domain.error.js';
@@ -75,6 +76,15 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
       };
 
       response.status(403).json(body);
+      return;
+    }
+
+    if (error instanceof ServiceUnavailableError) {
+      const body: ErrorBody = {
+        error: { code: error.code, message: error.message },
+      };
+
+      response.status(503).json(body);
       return;
     }
 

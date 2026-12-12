@@ -9,6 +9,7 @@ import {
   ChangeInternalPasswordUseCase,
   GetCurrentInternalUserUseCase,
   LoginInternalUserUseCase,
+  LoginWithGoogleUseCase,
   VerifyInternalAccessTokenUseCase,
 } from '../application/use-cases/internal-access/auth.use-cases.js';
 import {
@@ -76,6 +77,8 @@ import { RegisterUserUseCase } from '../application/use-cases/users/register-use
 import { DestinationReferenceResolver } from '../application/services/destination-reference.resolver.js';
 import { InternalAccessReferenceResolver } from '../application/services/internal-access-reference.resolver.js';
 import { InternalAccessResolver } from '../application/services/internal-access.resolver.js';
+import type { GoogleIdentityVerifier } from '../application/ports/google-identity-verifier.port.js';
+import { GoogleAuthLibraryIdentityVerifier } from '../infrastructure/auth/google-auth-library-identity-verifier.js';
 import { JoseTokenService } from '../infrastructure/auth/jose-token-service.js';
 import type { Env } from '../infrastructure/config/env.js';
 import { ScryptPasswordHasher } from '../infrastructure/crypto/scrypt-password-hasher.js';
@@ -112,6 +115,10 @@ import { UserController } from '../presentation/http/controllers/user.controller
 import { createInternalAuthMiddleware } from '../presentation/http/middlewares/internal-auth.middleware.js';
 import type { InternalAccessControllers } from '../presentation/http/routes/internal.routes.js';
 
+export interface ContainerOverrides {
+  googleIdentityVerifier?: GoogleIdentityVerifier;
+}
+
 export interface Container {
   userController: UserController;
   regionController: RegionController;
@@ -128,7 +135,7 @@ export interface Container {
  * adapters. Swapping Mongoose for another store means changing this file
  * plus a new repository implementation — nothing in domain/application.
  */
-export function buildContainer(env: Env): Container {
+export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Container {
   const idGenerator = new CryptoIdGenerator();
 
   const userRepository = new MongooseUserRepository();
@@ -201,6 +208,8 @@ export function buildContainer(env: Env): Container {
     internalGroupRepository,
   );
   const tokenService = new JoseTokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN);
+  const googleIdentities =
+    overrides.googleIdentityVerifier ?? new GoogleAuthLibraryIdentityVerifier(env.GOOGLE_CLIENT_ID);
 
   const verifyAccessTokenUseCase = new VerifyInternalAccessTokenUseCase(
     internalUserRepository,
@@ -218,6 +227,17 @@ export function buildContainer(env: Env): Container {
     ),
     new GetCurrentInternalUserUseCase(internalUserRepository, accessResolver),
     new ChangeInternalPasswordUseCase(internalUserRepository, passwordHasher),
+    new LoginWithGoogleUseCase(
+      googleIdentities,
+      internalUserRepository,
+      internalRoleRepository,
+      passwordHasher,
+      idGenerator,
+      tokenService,
+      accessResolver,
+      env.GOOGLE_ALLOWED_DOMAIN,
+      env.GOOGLE_ADMIN_EMAIL,
+    ),
   );
 
   const internalUserController = new InternalUserController(

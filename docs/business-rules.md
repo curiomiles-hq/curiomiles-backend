@@ -66,6 +66,15 @@ Internal-tools identities are separate from website users. See
 | BR-033 | Every internal route except login requires a Bearer token and an explicit permission; failures map to 401 or 403.                                                           | `src/presentation/http/routes/internal.routes.ts`; `requirePermission`; error handler                                                                | `tests/integration/internal-access.routes.test.ts` (401/403 matrix)                                                  | Active |
 | BR-034 | Internal list endpoints are paginated with the same contract as other lists: page ≥ 1, limit 1–100, default 20.                                                             | `src/application/utils/pagination.ts`; internal controllers/use cases                                                                                | `tests/integration/internal-access.routes.test.ts` (limit 101 → 400)                                                 | Active |
 
+## Google SSO rules
+
+| ID     | Rule                                                                                                                                                                                                                  | Enforced in                                                                                    | Tests                                                                                                             | Status |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------ |
+| BR-035 | Google SSO accepts only Google accounts with a verified email and an email/hosted-domain matching `GOOGLE_ALLOWED_DOMAIN` (default `curiomiles.com`).                                                                 | `LoginWithGoogleUseCase`; `GoogleAuthLibraryIdentityVerifier`                                  | `tests/integration/internal-access.routes.test.ts` (wrong domain, unverified email)                               | Active |
+| BR-036 | Existing internal users are linked to their Google subject on first SSO login. A different Google identity for the same account is rejected.                                                                          | `InternalUser.linkGoogleAccount`; `LoginWithGoogleUseCase`; unique partial index on `googleId` | `tests/unit/domain/internal-access.test.ts`; `tests/integration/internal-access.routes.test.ts` (link + mismatch) | Active |
+| BR-037 | If no internal user exists, only `GOOGLE_ADMIN_EMAIL` (default `pratiyush@curiomiles.com`) is auto-provisioned, as `SUPER_ADMIN`, and only when default roles are seeded. All other unprovisioned emails are refused. | `LoginWithGoogleUseCase`; `internal-access.seeder.ts`                                          | `tests/integration/internal-access.routes.test.ts` (auto-provision, unprovisioned 403, roles)                     | Active |
+| BR-038 | The Google login endpoint returns 503 until `GOOGLE_CLIENT_ID` is configured; invalid Google credentials return 401.                                                                                                  | `LoginWithGoogleUseCase`; presentation schema; error handler                                   | `tests/integration/internal-access.routes.test.ts` (invalid token)                                                | Active |
+
 ## Error codes
 
 | Code                              | Raised by                                                         | HTTP status | Meaning                                                            |
@@ -124,6 +133,13 @@ Internal-tools identities are separate from website users. See
 | `DESIGNATION_NOT_FOUND`              | Designation use cases (`NotFoundError`)              | 404  | Designation id does not exist                    |
 | `ROLE_NOT_FOUND`                     | Role/reference resolver (`NotFoundError`)            | 404  | Role id does not exist                           |
 | `GROUP_NOT_FOUND`                    | Group/reference resolver (`NotFoundError`)           | 404  | Group id does not exist                          |
+| `SSO_NOT_CONFIGURED`                 | `LoginWithGoogleUseCase` (`ServiceUnavailableError`) | 503  | `GOOGLE_CLIENT_ID` is not set                    |
+| `SSO_BOOTSTRAP_ROLES_MISSING`        | `LoginWithGoogleUseCase` (`ServiceUnavailableError`) | 503  | Default roles are not seeded                     |
+| `INVALID_GOOGLE_TOKEN`               | `LoginWithGoogleUseCase` (`AuthenticationError`)     | 401  | Google credential failed verification            |
+| `SSO_EMAIL_NOT_VERIFIED`             | `LoginWithGoogleUseCase` (`ForbiddenError`)          | 403  | Google email is not verified                     |
+| `SSO_DOMAIN_NOT_ALLOWED`             | `LoginWithGoogleUseCase` (`ForbiddenError`)          | 403  | Email/hosted domain not allowed                  |
+| `SSO_ACCOUNT_NOT_PROVISIONED`        | `LoginWithGoogleUseCase` (`ForbiddenError`)          | 403  | No internal user for this email                  |
+| `GOOGLE_ACCOUNT_MISMATCH`            | `LoginWithGoogleUseCase` (`ForbiddenError`)          | 403  | Different Google identity already linked         |
 
 ## Rule lifecycle
 

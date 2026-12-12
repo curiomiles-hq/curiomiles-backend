@@ -19,7 +19,7 @@ async function main(): Promise<void> {
   const env = loadEnv();
   const logger = createLogger(env);
 
-  const email = process.env.INTERNAL_ADMIN_EMAIL?.trim();
+  const email = process.env.INTERNAL_ADMIN_EMAIL?.trim() || 'pratiyush@curiomiles.com';
   const password = process.env.INTERNAL_ADMIN_PASSWORD;
   const name = process.env.INTERNAL_ADMIN_NAME?.trim() || 'Super Admin';
 

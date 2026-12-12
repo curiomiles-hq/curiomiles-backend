@@ -323,7 +323,7 @@ the first super admin:
 
 ```bash
 INTERNAL_ADMIN_NAME="Super Admin" \
-INTERNAL_ADMIN_EMAIL="admin@curiomiles.com" \
+INTERNAL_ADMIN_EMAIL="pratiyush@curiomiles.com" \
 INTERNAL_ADMIN_PASSWORD="a-long-password" \
 npm run seed:internal-admin
 ```
@@ -336,7 +336,7 @@ accounts are reactivated and granted `SUPER_ADMIN`; their password is not reset.
 #### `POST /internal/auth/login` (public)
 
 ```json
-{ "email": "admin@curiomiles.com", "password": "a-long-password" }
+{ "email": "pratiyush@curiomiles.com", "password": "a-long-password" }
 ```
 
 ```json
@@ -367,6 +367,49 @@ Returns the authenticated user plus effective roles, groups, and permissions.
 ```
 
 Returns `204`; wrong current passwords return `400 INVALID_CURRENT_PASSWORD`.
+
+### Google SSO
+
+Internal tools support Google sign-in using an ID token from Google Identity
+Services. Only verified Google accounts on `GOOGLE_ALLOWED_DOMAIN` (default
+`curiomiles.com`) are accepted.
+
+Setup:
+
+1. Create a **Web application** OAuth client in Google Cloud Console.
+2. Add the internal frontend origin(s) to **Authorized JavaScript origins**.
+3. Put the client ID in `GOOGLE_CLIENT_ID`. If it is empty, the endpoint returns
+   `503 SSO_NOT_CONFIGURED`.
+4. The frontend uses Google Identity Services to obtain the `credential` (ID
+   token) and posts it to the backend.
+
+#### `POST /internal/auth/google` (public)
+
+```json
+{ "idToken": "<google-credential>" }
+```
+
+Returns the same session shape as password login (access token, user, roles,
+groups, permissions). The user object includes `googleLinked`.
+
+Rules:
+
+- `email_verified` must be true.
+- The email domain and, when present, the Google hosted-domain claim must match
+  `GOOGLE_ALLOWED_DOMAIN`.
+- An existing active internal user with that email is logged in; on first Google
+  login, the Google subject is linked to the account.
+- If no user exists and the email equals `GOOGLE_ADMIN_EMAIL` (default
+  `pratiyush@curiomiles.com`), the account is auto-provisioned with the
+  `SUPER_ADMIN` role. Default roles must be seeded first.
+- Any other unprovisioned email returns
+  `403 SSO_ACCOUNT_NOT_PROVISIONED`; create the internal user first.
+- A linked account signing in with a different Google identity returns
+  `403 GOOGLE_ACCOUNT_MISMATCH`.
+- Invalid credentials return `401 INVALID_GOOGLE_TOKEN`; inactive accounts return
+  `401 ACCOUNT_INACTIVE`.
+
+Password login remains available as a fallback for provisioned users.
 
 ### Permissions catalog
 
@@ -473,6 +516,8 @@ Create payload:
 - `departmentId`, `designationId`, `roleIds`, and `groupIds` are optional.
 - Assignments must reference active records; unknown ids return `404`.
 - Emails are normalized and unique (`409 INTERNAL_USER_EMAIL_ALREADY_EXISTS`).
+- `googleLinked` in responses indicates whether a Google identity is linked; the
+  raw Google subject is never returned.
 - `SUPER_ADMIN` cannot be assigned through the API
   (`403 SYSTEM_ROLE_NOT_ASSIGNABLE`).
 - `PATCH` accepts partial updates; at least one field is required.
@@ -527,6 +572,13 @@ Statuses: `active`, `inactive`, `suspended`.
 | `DESIGNATION_NOT_FOUND`              | 404  | Designation id does not exist                    |
 | `ROLE_NOT_FOUND`                     | 404  | Role id does not exist                           |
 | `GROUP_NOT_FOUND`                    | 404  | Group id does not exist                          |
+| `SSO_NOT_CONFIGURED`                 | 503  | `GOOGLE_CLIENT_ID` is not set                    |
+| `INVALID_GOOGLE_TOKEN`               | 401  | Google credential failed verification            |
+| `SSO_EMAIL_NOT_VERIFIED`             | 403  | Google email is not verified                     |
+| `SSO_DOMAIN_NOT_ALLOWED`             | 403  | Google account is outside the allowed domain     |
+| `SSO_ACCOUNT_NOT_PROVISIONED`        | 403  | Domain account has no internal user              |
+| `GOOGLE_ACCOUNT_MISMATCH`            | 403  | Google identity differs from the linked account  |
+| `SSO_BOOTSTRAP_ROLES_MISSING`        | 503  | Default internal roles are not seeded            |
 
 Domain validation also exposes `INVALID_SLUG`, `INVALID_DESTINATION_NAME`,
 `INVALID_DESTINATION_DESCRIPTION`, `INVALID_DESTINATION_IMAGES`,

@@ -14,6 +14,7 @@ export interface InternalUserProps {
   name: string;
   email: Email;
   passwordHash: string;
+  googleId: string | null;
   departmentId: string | null;
   designationId: string | null;
   roleIds: string[];
@@ -29,6 +30,7 @@ export interface CreateInternalUserProps {
   name: string;
   email: string;
   passwordHash: string;
+  googleId?: string | null;
   departmentId?: string | null;
   designationId?: string | null;
   roleIds?: string[];
@@ -66,6 +68,22 @@ function normalizeNullableId(
   return normalizeReferenceId(value, label, code);
 }
 
+function normalizeGoogleId(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const googleId = value.trim();
+  if (googleId.length === 0 || googleId.length > 255) {
+    throw new DomainError(
+      'Google account id must be between 1 and 255 characters.',
+      'INVALID_GOOGLE_ID',
+    );
+  }
+
+  return googleId;
+}
+
 export class InternalUser {
   private constructor(private readonly props: InternalUserProps) {}
 
@@ -77,6 +95,7 @@ export class InternalUser {
       name: input.name,
       email: Email.create(input.email),
       passwordHash: input.passwordHash,
+      googleId: input.googleId ?? null,
       departmentId: input.departmentId ?? null,
       designationId: input.designationId ?? null,
       roleIds: input.roleIds ?? [],
@@ -112,6 +131,7 @@ export class InternalUser {
       name: normalizeAccessName(input.name, 'User'),
       email: input.email,
       passwordHash: validatePasswordHash(input.passwordHash),
+      googleId: normalizeGoogleId(input.googleId),
       departmentId: normalizeNullableId(input.departmentId, 'department', 'INVALID_DEPARTMENT_ID'),
       designationId: normalizeNullableId(
         input.designationId,
@@ -151,6 +171,27 @@ export class InternalUser {
     });
   }
 
+  linkGoogleAccount(googleId: string, now = new Date()): InternalUser {
+    const normalized = normalizeGoogleId(googleId);
+
+    if (this.props.googleId !== null && this.props.googleId !== normalized) {
+      throw new DomainError(
+        'This account is already linked to a different Google identity.',
+        'GOOGLE_ACCOUNT_ALREADY_LINKED',
+      );
+    }
+
+    if (this.props.googleId === normalized) {
+      return this;
+    }
+
+    return InternalUser.build({
+      ...this.props,
+      googleId: normalized,
+      updatedAt: now,
+    });
+  }
+
   withLastLogin(now = new Date()): InternalUser {
     return InternalUser.build({
       ...this.props,
@@ -172,6 +213,10 @@ export class InternalUser {
 
   get passwordHash(): string {
     return this.props.passwordHash;
+  }
+
+  get googleId(): string | null {
+    return this.props.googleId;
   }
 
   get departmentId(): string | null {

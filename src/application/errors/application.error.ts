@@ -27,3 +27,6 @@ export class AuthenticationError extends ApplicationError {}
 
 /** Authenticated but not allowed to perform the action. Maps to HTTP 403. */
 export class ForbiddenError extends ApplicationError {}
+
+/** A required configuration or dependency is missing. Maps to HTTP 503. */
+export class ServiceUnavailableError extends ApplicationError {}

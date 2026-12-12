@@ -28,8 +28,9 @@ export function createInternalRouter(
 ): Router {
   const router = Router();
 
-  // Public login; everything below requires a valid access token.
+  // Public login methods; everything below requires a valid access token.
   router.post('/auth/login', controllers.auth.login);
+  router.post('/auth/google', controllers.auth.loginWithGoogle);
 
   router.use(authenticate);
 

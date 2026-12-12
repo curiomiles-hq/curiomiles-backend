@@ -53,6 +53,7 @@ export interface InternalUserDocument {
   name: string;
   email: string;
   passwordHash: string;
+  googleId: string | null;
   departmentId: string | null;
   designationId: string | null;
   roleIds: string[];
@@ -146,6 +147,7 @@ const internalUserSchema = new Schema<InternalUserDocument>(
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true },
+    googleId: { type: String, default: null },
     departmentId: { type: String, default: null },
     designationId: { type: String, default: null },
     roleIds: { type: [String], default: [] },
@@ -180,6 +182,10 @@ internalGroupSchema.index({ status: 1 });
 internalGroupSchema.index({ name: 1 });
 
 internalUserSchema.index({ email: 1 }, { unique: true });
+internalUserSchema.index(
+  { googleId: 1 },
+  { unique: true, partialFilterExpression: { googleId: { $type: 'string' } } },
+);
 internalUserSchema.index({ departmentId: 1 });
 internalUserSchema.index({ designationId: 1 });
 internalUserSchema.index({ roleIds: 1 });

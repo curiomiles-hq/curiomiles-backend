@@ -25,6 +25,10 @@ export const changeInternalPasswordSchema = z.object({
   newPassword: z.string().min(8).max(128),
 });
 
+export const loginWithGoogleSchema = z.object({
+  idToken: z.string().trim().min(1).max(10_000),
+});
+
 export const listDepartmentsQuerySchema = z.object({
   ...paginationShape,
   ...statusFilterShape,

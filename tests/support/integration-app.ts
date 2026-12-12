@@ -1,6 +1,7 @@
 import type { Express } from 'express';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 
+import type { GoogleIdentityVerifier } from '../../src/application/ports/google-identity-verifier.port.js';
 import { loadEnv } from '../../src/infrastructure/config/env.js';
 import {
   connectToDatabase,
@@ -31,7 +32,13 @@ export interface IntegrationContext {
   app: Express;
 }
 
-export async function createIntegrationContext(): Promise<IntegrationContext> {
+export interface IntegrationOptions {
+  googleIdentityVerifier?: GoogleIdentityVerifier;
+}
+
+export async function createIntegrationContext(
+  options: IntegrationOptions = {},
+): Promise<IntegrationContext> {
   const mongo = await MongoMemoryServer.create();
   const env = loadEnv({
     ...process.env,
@@ -51,7 +58,9 @@ export async function createIntegrationContext(): Promise<IntegrationContext> {
   const app = createApp({
     env,
     logger: createLogger(env),
-    container: buildContainer(env),
+    container: buildContainer(env, {
+      googleIdentityVerifier: options.googleIdentityVerifier,
+    }),
   });
 
   return { mongo, app };

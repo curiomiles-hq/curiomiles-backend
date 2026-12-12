@@ -131,15 +131,15 @@ Health is at `/health`; all business endpoints are under `/api/v1`. Full
 contracts, examples, pagination, data ownership, and attribution are in
 [`docs/api.md`](docs/api.md).
 
-| Area           | Endpoints                                                                                                                                                                                                                                  |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Users          | `POST /users`, `GET /users`, `GET /users/:id`                                                                                                                                                                                              |
-| Regions        | `GET /regions`, `GET /regions/:id`, `GET /regions/:id/countries`, `POST /regions`                                                                                                                                                          |
-| Countries      | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                                                                                                                                        |
-| Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`                                                                                                                                                                       |
-| Currencies     | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                               |
-| Destinations   | `POST /destinations`, `GET /destinations`, `GET /destinations/:id`, `PATCH /destinations/:id`, `DELETE /destinations/:id`                                                                                                                  |
-| Internal tools | `POST /internal/auth/login`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
+| Area           | Endpoints                                                                                                                                                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Users          | `POST /users`, `GET /users`, `GET /users/:id`                                                                                                                                                                                                                            |
+| Regions        | `GET /regions`, `GET /regions/:id`, `GET /regions/:id/countries`, `POST /regions`                                                                                                                                                                                        |
+| Countries      | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                                                                                                                                                                      |
+| Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`                                                                                                                                                                                                     |
+| Currencies     | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                                                             |
+| Destinations   | `POST /destinations`, `GET /destinations`, `GET /destinations/:id`, `PATCH /destinations/:id`, `DELETE /destinations/:id`                                                                                                                                                |
+| Internal tools | `POST /internal/auth/login`, `POST /internal/auth/google`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
 
 List endpoints default to 20 items (max 100) and return `{ data, meta }`. City
 search is a case-insensitive name prefix; nearby results are sorted by distance.
@@ -204,16 +204,19 @@ The first integration run downloads a MongoDB binary for
 
 See `.env.example`.
 
-| Variable          | Required | Default       | Notes                                        |
-| ----------------- | -------- | ------------- | -------------------------------------------- |
-| `NODE_ENV`        | no       | `development` | `development` enables pretty logs            |
-| `PORT`            | no       | `4000`        |                                              |
-| `MONGODB_URL`     | yes      | —             | Connection URL without the database name     |
-| `MONGODB_DB_NAME` | yes      | —             | Database name                                |
-| `CORS_ORIGIN`     | no       | `*`           | Comma-separated origin list                  |
-| `LOG_LEVEL`       | no       | `info`        | pino level                                   |
-| `JWT_SECRET`      | yes      | —             | ≥32 characters; signs internal access tokens |
-| `JWT_EXPIRES_IN`  | no       | `8h`          | Internal access-token lifetime               |
+| Variable                | Required | Default                    | Notes                                        |
+| ----------------------- | -------- | -------------------------- | -------------------------------------------- |
+| `NODE_ENV`              | no       | `development`              | `development` enables pretty logs            |
+| `PORT`                  | no       | `4000`                     |                                              |
+| `MONGODB_URL`           | yes      | —                          | Connection URL without the database name     |
+| `MONGODB_DB_NAME`       | yes      | —                          | Database name                                |
+| `CORS_ORIGIN`           | no       | `*`                        | Comma-separated origin list                  |
+| `LOG_LEVEL`             | no       | `info`                     | pino level                                   |
+| `JWT_SECRET`            | yes      | —                          | ≥32 characters; signs internal access tokens |
+| `JWT_EXPIRES_IN`        | no       | `8h`                       | Internal access-token lifetime               |
+| `GOOGLE_CLIENT_ID`      | no       | —                          | Empty disables Google SSO (503)              |
+| `GOOGLE_ALLOWED_DOMAIN` | no       | `curiomiles.com`           | Google Workspace domain allowed to sign in   |
+| `GOOGLE_ADMIN_EMAIL`    | no       | `pratiyush@curiomiles.com` | Auto-provisioned Google super admin          |
 
 `INTERNAL_ADMIN_NAME`, `INTERNAL_ADMIN_EMAIL`, and `INTERNAL_ADMIN_PASSWORD` are
 read only by `npm run seed:internal-admin`.
@@ -260,7 +263,7 @@ local or Atlas database before running them.
 
 Internal staff identities are separate from website users:
 
-- `internal_users` — staff accounts, JWT login, department/designation, direct roles, groups, status
+- `internal_users` — staff accounts, password/Google login, department/designation, direct roles, groups, status
 - `departments` / `designations` — organization directory with unique codes
 - `internal_roles` — permission sets from the `internal.*` catalog
 - `internal_groups` — role bundles for easier assignment
@@ -270,7 +273,7 @@ Seed the default roles and the first super admin:
 
 ```bash
 INTERNAL_ADMIN_NAME="Super Admin" \
-INTERNAL_ADMIN_EMAIL="admin@curiomiles.com" \
+INTERNAL_ADMIN_EMAIL="pratiyush@curiomiles.com" \
 INTERNAL_ADMIN_PASSWORD="a-long-password" \
 npm run seed:internal-admin
 ```
@@ -281,10 +284,32 @@ cannot be assigned through the API. Every `/internal/*` route except login
 requires a Bearer token and an explicit permission; missing/invalid tokens return
 401 and missing permissions return 403.
 
-The full model, permission catalog, and hardening gaps are in
-[`docs/security.md`](docs/security.md) and
-[ADR-0004](docs/decisions/0004-internal-rbac.md). Website authentication and user
-management will be built later and should not reuse `internal_users`.
+### Google SSO
+
+Internal staff can sign in with Google:
+
+1. Create a **Web application** OAuth client in Google Cloud Console.
+2. Add the internal frontend origin(s) to Authorized JavaScript origins.
+3. Set `GOOGLE_CLIENT_ID` in `.env` (leave empty to disable SSO with 503).
+4. The frontend gets a Google ID token via Google Identity Services and sends it:
+
+```bash
+curl -X POST http://localhost:4000/api/v1/internal/auth/google \
+  -H 'Content-Type: application/json' \
+  -d '{"idToken":"<google-credential>"}'
+```
+
+Only verified `@curiomiles.com` Google accounts are accepted. Existing internal
+users are linked on first login. `pratiyush@curiomiles.com`
+(`GOOGLE_ADMIN_EMAIL`) is auto-provisioned as `SUPER_ADMIN` if roles are seeded;
+all other staff must be created by an admin first. The response is the same JWT
+session as password login.
+
+The full model, permission catalog, SSO details, and hardening gaps are in
+[`docs/security.md`](docs/security.md),
+[ADR-0004](docs/decisions/0004-internal-rbac.md), and
+[ADR-0005](docs/decisions/0005-google-sso-id-token.md). Website authentication and
+user management will be built later and should not reuse `internal_users`.
 
 ## Data attribution
 

@@ -1,6 +1,10 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import type {
+  GoogleIdentity,
+  GoogleIdentityVerifier,
+} from '../../src/application/ports/google-identity-verifier.port.js';
 import { PERMISSIONS } from '../../src/domain/access-control/permissions.js';
 import {
   DepartmentModel,
@@ -20,8 +24,64 @@ import {
   type IntegrationContext,
 } from '../support/integration-app.js';
 
-const ADMIN_EMAIL = 'bootstrap.admin@curiomiles.test';
+const ADMIN_EMAIL = 'pratiyush@curiomiles.com';
 const ADMIN_PASSWORD = 'bootstrap-password-123';
+
+const GOOGLE_IDENTITIES: Record<string, GoogleIdentity> = {
+  'google-admin': {
+    subject: 'google-admin-sub',
+    email: ADMIN_EMAIL,
+    emailVerified: true,
+    hostedDomain: 'curiomiles.com',
+    name: 'Pratiyush',
+  },
+  'google-staff': {
+    subject: 'google-staff-sub',
+    email: 'staff.sso@curiomiles.com',
+    emailVerified: true,
+    hostedDomain: 'curiomiles.com',
+    name: 'SSO Staff',
+  },
+  'google-staff-other': {
+    subject: 'google-staff-other-sub',
+    email: 'staff.sso@curiomiles.com',
+    emailVerified: true,
+    hostedDomain: 'curiomiles.com',
+    name: 'Other Google',
+  },
+  'google-unprovisioned': {
+    subject: 'google-unprovisioned-sub',
+    email: 'new.person@curiomiles.com',
+    emailVerified: true,
+    hostedDomain: 'curiomiles.com',
+    name: 'New Person',
+  },
+  'google-wrong-domain': {
+    subject: 'google-wrong-domain-sub',
+    email: 'someone@gmail.com',
+    emailVerified: true,
+    hostedDomain: null,
+    name: 'Outsider',
+  },
+  'google-unverified': {
+    subject: 'google-unverified-sub',
+    email: 'unverified@curiomiles.com',
+    emailVerified: false,
+    hostedDomain: 'curiomiles.com',
+    name: 'Unverified',
+  },
+};
+
+const googleIdentityVerifier: GoogleIdentityVerifier = {
+  isConfigured: () => true,
+  verifyIdToken: async (idToken) => {
+    const identity = GOOGLE_IDENTITIES[idToken];
+    if (!identity) {
+      throw new Error('Unknown Google credential.');
+    }
+    return identity;
+  },
+};
 
 describe('Internal access API', () => {
   let context: IntegrationContext;
@@ -29,7 +89,7 @@ describe('Internal access API', () => {
   let adminId: string;
 
   beforeAll(async () => {
-    context = await createIntegrationContext();
+    context = await createIntegrationContext({ googleIdentityVerifier });
 
     await Promise.all([
       DepartmentModel.init(),
@@ -536,5 +596,99 @@ describe('Internal access API', () => {
         permissions: [PERMISSIONS.USERS_READ],
       });
     expect(managerCreateRole.status).toBe(403);
+  });
+
+  it('logs in the configured admin via Google and links the account', async () => {
+    const response = await request(context.app)
+      .post('/api/v1/internal/auth/google')
+      .send({ idToken: 'google-admin' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.permissions).toContain('*');
+    expect(response.body.data.user).toMatchObject({
+      email: ADMIN_EMAIL,
+      googleLinked: true,
+    });
+
+    const me = await request(context.app)
+      .get('/api/v1/internal/auth/me')
+      .set('Authorization', `Bearer ${response.body.data.accessToken}`);
+
+    expect(me.status).toBe(200);
+    expect(me.body.data.user.googleLinked).toBe(true);
+  });
+
+  it('restricts Google login by verification, domain, provisioning, and token validity', async () => {
+    const wrongDomain = await request(context.app)
+      .post('/api/v1/internal/auth/google')
+      .send({ idToken: 'google-wrong-domain' });
+    expect(wrongDomain.status).toBe(403);
+    expect(wrongDomain.body.error.code).toBe('SSO_DOMAIN_NOT_ALLOWED');
+
+    const unverified = await request(context.app)
+      .post('/api/v1/internal/auth/google')
+      .send({ idToken: 'google-unverified' });
+    expect(unverified.status).toBe(403);
+    expect(unverified.body.error.code).toBe('SSO_EMAIL_NOT_VERIFIED');
+
+    const unprovisioned = await request(context.app)
+      .post('/api/v1/internal/auth/google')
+      .send({ idToken: 'google-unprovisioned' });
+    expect(unprovisioned.status).toBe(403);
+    expect(unprovisioned.body.error.code).toBe('SSO_ACCOUNT_NOT_PROVISIONED');
+
+    const invalid = await request(context.app)
+      .post('/api/v1/internal/auth/google')
+      .send({ idToken: 'not-a-real-google-credential' });
+    expect(invalid.status).toBe(401);
+    expect(invalid.body.error.code).toBe('INVALID_GOOGLE_TOKEN');
+  });
+
+  it('links an existing internal user and rejects a different Google identity', async () => {
+    const token = await login();
+
+    const created = await createInternalUser(token, {
+      name: 'SSO Staff',
+      email: 'staff.sso@curiomiles.com',
+      password: 'staff-password-123',
+    });
+    expect(created.googleLinked).toBe(false);
+
+    const linked = await request(context.app)
+      .post('/api/v1/internal/auth/google')
+      .send({ idToken: 'google-staff' });
+
+    expect(linked.status).toBe(200);
+    expect(linked.body.data.user).toMatchObject({
+      email: 'staff.sso@curiomiles.com',
+      googleLinked: true,
+    });
+    expect(linked.body.data.permissions).toEqual([]);
+
+    const mismatch = await request(context.app)
+      .post('/api/v1/internal/auth/google')
+      .send({ idToken: 'google-staff-other' });
+
+    expect(mismatch.status).toBe(403);
+    expect(mismatch.body.error.code).toBe('GOOGLE_ACCOUNT_MISMATCH');
+  });
+
+  it('auto-provisions the configured admin email as SUPER_ADMIN', async () => {
+    await InternalUserModel.deleteOne({ email: ADMIN_EMAIL }).exec();
+
+    const response = await request(context.app)
+      .post('/api/v1/internal/auth/google')
+      .send({ idToken: 'google-admin' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.permissions).toContain('*');
+    expect(response.body.data.user).toMatchObject({
+      email: ADMIN_EMAIL,
+      googleLinked: true,
+    });
+
+    const stored = await InternalUserModel.findOne({ email: ADMIN_EMAIL }).exec();
+    expect(stored).not.toBeNull();
+    expect(stored?.roleIds).toEqual([seeded.superAdminRoleId]);
   });
 });

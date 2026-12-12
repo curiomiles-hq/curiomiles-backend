@@ -137,15 +137,16 @@ central error middleware, which maps application/domain errors to HTTP statuses
 
 ## Error mapping
 
-| Source                            | HTTP | Code                                                                                  |
-| --------------------------------- | ---- | ------------------------------------------------------------------------------------- |
-| `ZodError` (body/query/params)    | 400  | `VALIDATION_ERROR`                                                                    |
-| `DomainError` / `ValidationError` | 400  | Domain-specific code (e.g. `CITY_COUNTRY_MISMATCH`)                                   |
-| `NotFoundError`                   | 404  | Resource-specific code (e.g. `DESTINATION_NOT_FOUND`)                                 |
-| `AuthenticationError`             | 401  | `AUTHENTICATION_REQUIRED`, `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `ACCOUNT_INACTIVE` |
-| `ForbiddenError`                  | 403  | `ACCESS_DENIED`, `SYSTEM_ROLE_NOT_ASSIGNABLE`, `SYSTEM_ROLE_IMMUTABLE`                |
-| `ConflictError`                   | 409  | Resource-specific code (e.g. `CURRENCY_ALREADY_EXISTS`)                               |
-| Unknown error                     | 500  | `INTERNAL_SERVER_ERROR`                                                               |
+| Source                            | HTTP | Code                                                                                                   |
+| --------------------------------- | ---- | ------------------------------------------------------------------------------------------------------ |
+| `ZodError` (body/query/params)    | 400  | `VALIDATION_ERROR`                                                                                     |
+| `DomainError` / `ValidationError` | 400  | Domain-specific code (e.g. `CITY_COUNTRY_MISMATCH`)                                                    |
+| `NotFoundError`                   | 404  | Resource-specific code (e.g. `DESTINATION_NOT_FOUND`)                                                  |
+| `AuthenticationError`             | 401  | `AUTHENTICATION_REQUIRED`, `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `ACCOUNT_INACTIVE`                  |
+| `ForbiddenError`                  | 403  | `ACCESS_DENIED`, `SYSTEM_ROLE_NOT_ASSIGNABLE`, `SYSTEM_ROLE_IMMUTABLE`, SSO domain/provisioning errors |
+| `ServiceUnavailableError`         | 503  | `SSO_NOT_CONFIGURED`, `SSO_BOOTSTRAP_ROLES_MISSING`                                                    |
+| `ConflictError`                   | 409  | Resource-specific code (e.g. `CURRENCY_ALREADY_EXISTS`)                                                |
+| Unknown error                     | 500  | `INTERNAL_SERVER_ERROR`                                                                                |
 
 ## Persistence
 
@@ -273,14 +274,14 @@ App-owned indexes are created from the Mongoose schemas and synchronized with
 Internal staff identities are separate from website users. See
 [Security](security.md) and [ADR-0004](decisions/0004-internal-rbac.md).
 
-| Collection        | Purpose                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------ |
-| `internal_users`  | Staff accounts: name, email, password hash, department/designation, direct roles, groups, status, last login |
-| `departments`     | Department directory with unique codes                                                                       |
-| `designations`    | Designation directory with unique codes                                                                      |
-| `internal_roles`  | Permission sets; `SUPER_ADMIN` is the only system role                                                       |
-| `internal_groups` | Role bundles assignable to users                                                                             |
-| `app_users`       | Website accounts (existing user API; website auth comes later)                                               |
+| Collection        | Purpose                                                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `internal_users`  | Staff accounts: name, email, password hash, linked Google subject, department/designation, direct roles, groups, status, last login |
+| `departments`     | Department directory with unique codes                                                                                              |
+| `designations`    | Designation directory with unique codes                                                                                             |
+| `internal_roles`  | Permission sets; `SUPER_ADMIN` is the only system role                                                                              |
+| `internal_groups` | Role bundles assignable to users                                                                                                    |
+| `app_users`       | Website accounts (existing user API; website auth comes later)                                                                      |
 
 The pre-existing Atlas `users` collection is never read or written.
 
@@ -316,6 +317,43 @@ sequenceDiagram
     G-->>U: continue or 403 ACCESS_DENIED
 ```
 
+### Google SSO flow
+
+```mermaid
+sequenceDiagram
+    participant U as Staff client
+    participant GIS as Google Identity Services
+    participant C as InternalAuthController
+    participant UC as LoginWithGoogleUseCase
+    participant V as GoogleIdentityVerifier
+    participant URepo as InternalUserRepository
+    participant R as InternalAccessResolver
+    participant T as JoseTokenService
+
+    U->>GIS: sign in with Google
+    GIS-->>U: ID token (credential)
+    U->>C: POST /internal/auth/google { idToken }
+    C->>UC: execute(idToken)
+    UC->>V: verify signature/issuer/audience/expiry
+    V-->>UC: verified identity
+    UC->>UC: require verified email + allowed domain/hd
+    UC->>URepo: findByEmail
+    alt existing active user
+        UC->>URepo: link googleId if new, update lastLoginAt
+    else configured admin email, roles seeded
+        UC->>URepo: create SUPER_ADMIN user with googleId
+    else unprovisioned
+        UC-->>C: 403 SSO_ACCOUNT_NOT_PROVISIONED
+    end
+    UC->>R: resolve permissions
+    UC->>T: sign(user.id)
+    UC-->>C: token + profile
+    C-->>U: 200
+```
+
+`GOOGLE_CLIENT_ID` is public configuration; no client secret is used. The
+`googleId` column is uniquely indexed (partial index) and never exposed.
+
 ### Authorization model
 
 - A **role** owns permission codes from the `internal.*` catalog.
@@ -342,12 +380,13 @@ src/
 ├── application/
 │   ├── services/internal-access.resolver.ts           # Effective permissions
 │   ├── services/internal-access-reference.resolver.ts # Cross-entity assignment checks
-│   ├── ports/token-service.port.ts
-│   ├── use-cases/internal-access/          # auth, users, departments, designations, roles, groups
+│   ├── ports/{token-service,google-identity-verifier}.port.ts
+│   ├── use-cases/internal-access/          # password + Google auth, users, departments, designations, roles, groups
 │   ├── utils/password-policy.ts
 │   └── dtos/ · mappers/internal-access.*
 ├── infrastructure/
 │   ├── auth/jose-token-service.ts          # HS256 JWT adapter
+│   ├── auth/google-auth-library-identity-verifier.ts # Google ID-token verification
 │   ├── database/mongoose/models/access.models.ts
 │   ├── database/mongoose/mappers/access.mapper.ts
 │   ├── database/mongoose/repositories/mongoose-{department,designation,internal-*}.repository.ts
@@ -367,7 +406,8 @@ src/
 the bootstrap super admin from `INTERNAL_ADMIN_NAME`, `INTERNAL_ADMIN_EMAIL`, and
 `INTERNAL_ADMIN_PASSWORD`. It does not reset an existing password and is the
 lockout-recovery path. JWT settings come from `JWT_SECRET` and
-`JWT_EXPIRES_IN`.
+`JWT_EXPIRES_IN`. Google SSO comes from `GOOGLE_CLIENT_ID`,
+`GOOGLE_ALLOWED_DOMAIN`, and `GOOGLE_ADMIN_EMAIL`.
 
 ## Composition root
 
@@ -379,7 +419,8 @@ Adding a module means extending this container and the API router.
 
 - `src/infrastructure/config/env.ts` validates `NODE_ENV`, `PORT`,
   `MONGODB_URL`, `MONGODB_DB_NAME`, `CORS_ORIGIN`, `LOG_LEVEL`, `JWT_SECRET`
-  (minimum 32 characters), and `JWT_EXPIRES_IN` with Zod at startup.
+  (minimum 32 characters), `JWT_EXPIRES_IN`, `GOOGLE_CLIENT_ID`,
+  `GOOGLE_ALLOWED_DOMAIN`, and `GOOGLE_ADMIN_EMAIL` with Zod at startup.
 - `.env` is optional; process environment is supported.
 - `src/infrastructure/logging/logger.ts` creates a pino logger; development uses
   `pino-pretty`, other environments emit JSON.

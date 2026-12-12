@@ -70,6 +70,7 @@ export function toInternalUserDTO(user: InternalUser): InternalUserDTO {
     id: user.id,
     name: user.name,
     email: user.email,
+    googleLinked: user.googleId !== null,
     departmentId: user.departmentId,
     designationId: user.designationId,
     roleIds: user.roleIds,

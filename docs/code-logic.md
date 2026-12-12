@@ -290,9 +290,10 @@ totalPages}`.
 - `InternalRole` — permissions validated against the catalog; `*` is allowed only
   when `isSystem`; permissions are de-duplicated and sorted.
 - `InternalGroup` — bundles `roleIds`; no direct permissions.
-- `InternalUser` — name, Email value object, scrypt hash, optional
-  department/designation, direct roles, groups, `active/inactive/suspended`,
-  last-login timestamp; `changePasswordHash`, `withLastLogin`, `update`.
+- `InternalUser` — name, Email value object, scrypt hash, optional linked Google
+  subject (`googleId`), department/designation, direct roles, groups,
+  `active/inactive/suspended`, last-login timestamp; `changePasswordHash`,
+  `linkGoogleAccount`, `withLastLogin`, `update`.
 - Repository ports for all five aggregates.
 
 ### Application
@@ -311,6 +312,11 @@ totalPages}`.
     lastLoginAt, resolves access, signs a token.
   - `GetCurrentInternalUserUseCase` — active-user profile + permissions.
   - `ChangeInternalPasswordUseCase` — verifies current password, enforces policy.
+  - `LoginWithGoogleUseCase` — verifies the Google ID token, requires a verified
+    email and the allowed domain/hosted domain, links existing users by email,
+    auto-provisions only the configured admin email as `SUPER_ADMIN` (roles must
+    be seeded), and refuses other unprovisioned emails; issues the same JWT
+    session as password login.
   - `VerifyInternalAccessTokenUseCase` — verifies the JWT, reloads the active user,
     resolves permissions; used by middleware.
 - CRUD use cases:
@@ -330,7 +336,8 @@ totalPages}`.
 
 - `models/access.models.ts` — collections `departments`, `designations`,
   `internal_roles`, `internal_groups`, `internal_users`; unique indexes on codes
-  and email; indexes on status, name, department, designation, roleIds, groupIds.
+  and email; a unique partial index on `googleId`; indexes on status, name,
+  department, designation, roleIds, groupIds.
 - `mappers/access.mapper.ts` — document ↔ domain translation; internal user
   email is reconstructed through `Email.create`.
 - Repositories:
@@ -344,6 +351,10 @@ totalPages}`.
     list, update excluding `_id`/`createdAt`.
 - `auth/jose-token-service.ts` — HS256 sign/verify, subject-only payload, expiry
   from `JWT_EXPIRES_IN`.
+- `auth/google-auth-library-identity-verifier.ts` — verifies Google ID tokens with
+  `GOOGLE_CLIENT_ID` (signature, issuer, audience, expiry) and returns the verified
+  subject/email/hosted-domain/name; `isConfigured()` reflects whether the client ID
+  is set.
 - `database/seed/internal-access.seeder.ts` — upserts `SUPER_ADMIN`,
   `INTERNAL_ADMIN`, `MANAGER`, `VIEWER`; `ensureInternalAdmin` creates/reactivates
   the bootstrap admin without resetting its password.
@@ -353,34 +364,38 @@ totalPages}`.
 - `middlewares/internal-auth.middleware.ts` — Bearer parsing, token verification,
   request principal, `requirePermission` (wildcard-aware), 401/403 errors; augments
   `express-serve-static-core` Request with `internalPrincipal`.
-- `routes/internal.routes.ts` — login public; `router.use(authenticate)`; every
-  other route declares one permission from the catalog.
-- Controllers/schemas — login, me, change-password; user CRUD/reset/deactivate;
-  department/designation/role/group CRUD; permission catalog; pagination and
-  status validation.
-- Error handler maps `AuthenticationError` → 401 and `ForbiddenError` → 403 before
-  conflict handling.
+- `routes/internal.routes.ts` — password login and Google login public;
+  `router.use(authenticate)`; every other route declares one permission from the
+  catalog.
+- Controllers/schemas — password/Google login, me, change-password; user
+  CRUD/reset/deactivate; department/designation/role/group CRUD; permission
+  catalog; pagination and status validation.
+- Error handler maps `AuthenticationError` → 401, `ForbiddenError` → 403, and
+  `ServiceUnavailableError` → 503 before conflict handling.
 
 ### Bootstrap
 
 `src/main/seed-internal-admin.ts` loads env, seeds roles, requires
-`INTERNAL_ADMIN_NAME/EMAIL/PASSWORD`, and ensures the super admin. It is
-idempotent and is the lockout-recovery path.
+`INTERNAL_ADMIN_NAME/EMAIL/PASSWORD` (email defaults to
+`pratiyush@curiomiles.com`), and ensures the super admin. It is idempotent and is
+the lockout-recovery path. Google SSO can auto-provision that same admin email if
+the roles already exist.
 
 ## Test map
 
-| Concern                           | Test file                                               |
-| --------------------------------- | ------------------------------------------------------- |
-| Email invariants                  | `tests/unit/domain/email.value-object.test.ts`          |
-| Slug/destination invariants       | `tests/unit/domain/destination.entity.test.ts`          |
-| Registration/application rules    | `tests/unit/application/register-user.use-case.test.ts` |
-| Get/list use cases                | `tests/unit/application/user-queries.use-case.test.ts`  |
-| Reference APIs + custom creates   | `tests/integration/reference.routes.test.ts`            |
-| Destination CRUD + validation     | `tests/integration/destinations.routes.test.ts`         |
-| Internal access entities/codes    | `tests/unit/domain/internal-access.test.ts`             |
-| IAM auth/RBAC/CRUD + denial paths | `tests/integration/internal-access.routes.test.ts`      |
-| Users HTTP contract + persistence | `tests/integration/users.routes.test.ts`                |
-| Shared fixtures/harness           | `tests/support/`                                        |
+| Concern                           | Test file                                                                                       |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Email invariants                  | `tests/unit/domain/email.value-object.test.ts`                                                  |
+| Slug/destination invariants       | `tests/unit/domain/destination.entity.test.ts`                                                  |
+| Registration/application rules    | `tests/unit/application/register-user.use-case.test.ts`                                         |
+| Get/list use cases                | `tests/unit/application/user-queries.use-case.test.ts`                                          |
+| Reference APIs + custom creates   | `tests/integration/reference.routes.test.ts`                                                    |
+| Destination CRUD + validation     | `tests/integration/destinations.routes.test.ts`                                                 |
+| Internal access entities/codes    | `tests/unit/domain/internal-access.test.ts`                                                     |
+| IAM auth/RBAC/CRUD + denial paths | `tests/integration/internal-access.routes.test.ts`                                              |
+| Google SSO login/linking/domain   | `tests/integration/internal-access.routes.test.ts`; `tests/unit/domain/internal-access.test.ts` |
+| Users HTTP contract + persistence | `tests/integration/users.routes.test.ts`                                                        |
+| Shared fixtures/harness           | `tests/support/`                                                                                |
 
 When changing a module, update its section here and the corresponding rule/test
 references in [business-rules.md](business-rules.md).

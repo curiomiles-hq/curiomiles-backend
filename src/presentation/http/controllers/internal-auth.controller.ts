@@ -4,11 +4,13 @@ import type {
   ChangeInternalPasswordUseCase,
   GetCurrentInternalUserUseCase,
   LoginInternalUserUseCase,
+  LoginWithGoogleUseCase,
 } from '../../../application/use-cases/internal-access/auth.use-cases.js';
 import { getInternalPrincipal } from '../middlewares/internal-auth.middleware.js';
 import {
   changeInternalPasswordSchema,
   loginInternalUserSchema,
+  loginWithGoogleSchema,
 } from '../schemas/internal-access.schemas.js';
 
 export class InternalAuthController {
@@ -16,11 +18,19 @@ export class InternalAuthController {
     private readonly loginUser: LoginInternalUserUseCase,
     private readonly getCurrentUser: GetCurrentInternalUserUseCase,
     private readonly changePasswordUseCase: ChangeInternalPasswordUseCase,
+    private readonly loginWithGoogleUseCase: LoginWithGoogleUseCase,
   ) {}
 
   login = async (request: Request, response: Response): Promise<void> => {
     const input = loginInternalUserSchema.parse(request.body);
     const session = await this.loginUser.execute(input);
+
+    response.status(200).json({ data: session });
+  };
+
+  loginWithGoogle = async (request: Request, response: Response): Promise<void> => {
+    const input = loginWithGoogleSchema.parse(request.body);
+    const session = await this.loginWithGoogleUseCase.execute(input);
 
     response.status(200).json({ data: session });
   };

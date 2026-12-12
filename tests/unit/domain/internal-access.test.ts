@@ -100,6 +100,23 @@ describe('InternalUser', () => {
     expect(user.isActive).toBe(true);
   });
 
+  it('links a Google identity once and rejects a different one', () => {
+    const user = InternalUser.create({
+      id: 'user-1',
+      name: 'Ada Admin',
+      email: 'ada@curiomiles.com',
+      passwordHash: 'hashed',
+    });
+
+    expect(user.googleId).toBeNull();
+
+    const linked = user.linkGoogleAccount('google-subject-1');
+    expect(linked.googleId).toBe('google-subject-1');
+    expect(linked.linkGoogleAccount('google-subject-1')).toBe(linked);
+
+    expect(() => linked.linkGoogleAccount('google-subject-2')).toThrow(DomainError);
+  });
+
   it('rejects invalid emails and empty password hashes', () => {
     expect(() =>
       InternalUser.create({

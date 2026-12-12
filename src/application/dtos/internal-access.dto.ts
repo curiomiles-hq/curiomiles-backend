@@ -48,6 +48,7 @@ export interface InternalUserDTO {
   id: string;
   name: string;
   email: string;
+  googleLinked: boolean;
   departmentId: string | null;
   designationId: string | null;
   roleIds: string[];

@@ -1,8 +1,14 @@
 import type {
+  AssignedUser,
+  FreshLeadStatus,
+  LeadActivity,
+  LeadAgeInfo,
+  LeadBooking,
   LeadInfo,
+  LeadNote,
   LeadSource,
   LeadUtmSource,
-  FreshLeadStatus,
+  SalesProfile,
 } from '../../domain/entities/fresh-lead.entity.js';
 import type { OpportunityStage } from '../../domain/entities/opportunity.entity.js';
 
@@ -12,12 +18,20 @@ export interface FreshLeadDTO {
   leadSource: LeadSource;
   leadUtmSource: LeadUtmSource;
   status: FreshLeadStatus;
+  isHot: boolean;
+  assignedTo: AssignedUser | null;
+  salesProfile: SalesProfile;
+  activities: LeadActivity[];
+  notes: LeadNote[];
+  bookings: LeadBooking[];
+  age: LeadAgeInfo;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface OpportunityDTO {
   id: string;
+  leadId: string | null;
   name: string;
   contactName: string;
   email: string;
@@ -28,4 +42,10 @@ export interface OpportunityDTO {
   notes: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CrmAssigneeDTO {
+  id: string;
+  name: string;
+  email: string;
 }

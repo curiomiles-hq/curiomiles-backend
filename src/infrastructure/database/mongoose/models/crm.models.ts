@@ -1,6 +1,16 @@
 import mongoose, { Schema } from 'mongoose';
 
-import type { FreshLeadStatus } from '../../../../domain/entities/fresh-lead.entity.js';
+import {
+  FRESH_LEAD_STATUSES,
+  LEAD_ACTIVITY_CHANNELS,
+  LEAD_BOOKING_KINDS,
+  type AssignedUser,
+  type FreshLeadStatus,
+  type LeadActivity,
+  type LeadBooking,
+  type LeadNote,
+  type SalesProfile,
+} from '../../../../domain/entities/fresh-lead.entity.js';
 import type { OpportunityStage } from '../../../../domain/entities/opportunity.entity.js';
 
 export interface FreshLeadDocument {
@@ -30,12 +40,19 @@ export interface FreshLeadDocument {
     campaignType: string;
   };
   status: FreshLeadStatus;
+  isHot: boolean;
+  assignedTo: AssignedUser | null;
+  salesProfile: SalesProfile;
+  activities: LeadActivity[];
+  notes: LeadNote[];
+  bookings: LeadBooking[];
   createdAt: Date;
   updatedAt: Date;
 }
 
 export interface OpportunityDocument {
   _id: string;
+  leadId: string | null;
   name: string;
   contactName: string;
   email: string;
@@ -49,41 +66,110 @@ export interface OpportunityDocument {
 }
 
 const schemaOptions = { versionKey: false, timestamps: false } as const;
+const nestedOptions = { _id: false, versionKey: false } as const;
 
 const leadInfoSchema = new Schema<FreshLeadDocument['leadInfo']>(
   {
     name: { type: String, required: true, trim: true },
-    phoneNumber: { type: String, required: true, default: '', trim: true },
-    destination: { type: String, required: true, default: '', trim: true },
-    email: { type: String, required: true, default: '', trim: true, lowercase: true },
+    phoneNumber: { type: String, default: '', trim: true },
+    destination: { type: String, default: '', trim: true },
+    email: { type: String, default: '', trim: true, lowercase: true },
     autoLeadCreationTime: { type: String, required: true },
   },
-  { _id: false, versionKey: false },
+  nestedOptions,
 );
 
 const leadSourceSchema = new Schema<FreshLeadDocument['leadSource']>(
   {
-    leadSourceUrl: { type: String, required: true, default: '', trim: true },
-    leadSourcePosition: { type: String, required: true, default: '', trim: true },
+    leadSourceUrl: { type: String, default: '', trim: true },
+    leadSourcePosition: { type: String, default: '', trim: true },
   },
-  { _id: false, versionKey: false },
+  nestedOptions,
 );
 
 const leadUtmSourceSchema = new Schema<FreshLeadDocument['leadUtmSource']>(
   {
-    utmSource: { type: String, required: true, default: '', trim: true },
-    utmMedium: { type: String, required: true, default: '', trim: true },
-    utmCampaign: { type: String, required: true, default: '', trim: true },
-    utmTerm: { type: String, required: true, default: '', trim: true },
-    utmId: { type: String, required: true, default: '', trim: true },
-    ad: { type: String, required: true, default: '', trim: true },
-    adId: { type: String, required: true, default: '', trim: true },
-    adName: { type: String, required: true, default: '', trim: true },
-    campaignId: { type: String, required: true, default: '', trim: true },
-    campaignName: { type: String, required: true, default: '', trim: true },
-    campaignType: { type: String, required: true, default: '', trim: true },
+    utmSource: { type: String, default: '', trim: true },
+    utmMedium: { type: String, default: '', trim: true },
+    utmCampaign: { type: String, default: '', trim: true },
+    utmTerm: { type: String, default: '', trim: true },
+    utmId: { type: String, default: '', trim: true },
+    ad: { type: String, default: '', trim: true },
+    adId: { type: String, default: '', trim: true },
+    adName: { type: String, default: '', trim: true },
+    campaignId: { type: String, default: '', trim: true },
+    campaignName: { type: String, default: '', trim: true },
+    campaignType: { type: String, default: '', trim: true },
   },
-  { _id: false, versionKey: false },
+  nestedOptions,
+);
+
+const assignedUserSchema = new Schema<AssignedUser>(
+  {
+    userId: { type: String, required: true },
+    name: { type: String, required: true },
+    email: { type: String, required: true },
+  },
+  nestedOptions,
+);
+
+const salesProfileSchema = new Schema<SalesProfile>(
+  {
+    budget: { type: Number, default: null, min: 0 },
+    travelDate: { type: String, default: null },
+    travellers: { type: Number, default: null, min: 1 },
+    requirements: { type: String, default: '', trim: true },
+  },
+  nestedOptions,
+);
+
+const actorSchema = new Schema<{ userId: string; name: string }>(
+  {
+    userId: { type: String, required: true },
+    name: { type: String, required: true },
+  },
+  nestedOptions,
+);
+
+const activitySchema = new Schema<LeadActivity>(
+  {
+    id: { type: String, required: true },
+    channel: { type: String, enum: LEAD_ACTIVITY_CHANNELS, required: true },
+    summary: { type: String, required: true, trim: true },
+    occurredAt: { type: String, required: true },
+    createdBy: { type: actorSchema, required: true },
+    createdAt: { type: String, required: true },
+  },
+  nestedOptions,
+);
+
+const noteSchema = new Schema<LeadNote>(
+  {
+    id: { type: String, required: true },
+    text: { type: String, required: true, trim: true },
+    createdBy: { type: actorSchema, required: true },
+    createdAt: { type: String, required: true },
+  },
+  nestedOptions,
+);
+
+const bookingSchema = new Schema<LeadBooking>(
+  {
+    id: { type: String, required: true },
+    kind: { type: String, enum: LEAD_BOOKING_KINDS, required: true },
+    title: { type: String, required: true, trim: true },
+    destination: { type: String, default: '', trim: true },
+    travellers: { type: Number, default: null },
+    startDate: { type: String, default: null },
+    endDate: { type: String, default: null },
+    serviceType: { type: String, default: null },
+    serviceDate: { type: String, default: null },
+    amount: { type: Number, default: null, min: 0 },
+    notes: { type: String, default: '', trim: true },
+    createdBy: { type: actorSchema, required: true },
+    createdAt: { type: String, required: true },
+  },
+  nestedOptions,
 );
 
 const freshLeadSchema = new Schema<FreshLeadDocument>(
@@ -94,10 +180,24 @@ const freshLeadSchema = new Schema<FreshLeadDocument>(
     leadUtmSource: { type: leadUtmSourceSchema, required: true },
     status: {
       type: String,
-      enum: ['fresh'] as const,
+      enum: FRESH_LEAD_STATUSES,
       required: true,
-      default: 'fresh' as const,
+      default: 'fresh',
     },
+    isHot: { type: Boolean, required: true, default: false },
+    assignedTo: { type: assignedUserSchema, default: null },
+    salesProfile: {
+      type: salesProfileSchema,
+      default: () => ({
+        budget: null,
+        travelDate: null,
+        travellers: null,
+        requirements: '',
+      }),
+    },
+    activities: { type: [activitySchema], default: [] },
+    notes: { type: [noteSchema], default: [] },
+    bookings: { type: [bookingSchema], default: [] },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },
@@ -107,15 +207,17 @@ const freshLeadSchema = new Schema<FreshLeadDocument>(
 freshLeadSchema.index({ createdAt: -1, _id: -1 });
 freshLeadSchema.index({ 'leadInfo.email': 1 });
 freshLeadSchema.index({ 'leadInfo.phoneNumber': 1 });
+freshLeadSchema.index({ status: 1, 'assignedTo.userId': 1, createdAt: -1 });
 
 const opportunitySchema = new Schema<OpportunityDocument>(
   {
     _id: { type: String, required: true },
+    leadId: { type: String, default: null },
     name: { type: String, required: true, trim: true },
-    contactName: { type: String, required: true, default: '', trim: true },
-    email: { type: String, required: true, default: '', trim: true, lowercase: true },
-    phoneNumber: { type: String, required: true, default: '', trim: true },
-    destination: { type: String, required: true, default: '', trim: true },
+    contactName: { type: String, default: '', trim: true },
+    email: { type: String, default: '', trim: true, lowercase: true },
+    phoneNumber: { type: String, default: '', trim: true },
+    destination: { type: String, default: '', trim: true },
     estimatedValue: { type: Number, default: null, min: 0 },
     stage: {
       type: String,
@@ -123,7 +225,7 @@ const opportunitySchema = new Schema<OpportunityDocument>(
       required: true,
       default: 'new' as const,
     },
-    notes: { type: String, required: true, default: '', trim: true },
+    notes: { type: String, default: '', trim: true },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },
@@ -132,6 +234,7 @@ const opportunitySchema = new Schema<OpportunityDocument>(
 
 opportunitySchema.index({ createdAt: -1, _id: -1 });
 opportunitySchema.index({ stage: 1 });
+opportunitySchema.index({ leadId: 1 });
 
 export const CrmFreshLeadModel = mongoose.model<FreshLeadDocument>('CrmFreshLead', freshLeadSchema);
 export const CrmOpportunityModel = mongoose.model<OpportunityDocument>(

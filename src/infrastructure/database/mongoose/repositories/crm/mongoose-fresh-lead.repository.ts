@@ -9,6 +9,16 @@ export class MongooseFreshLeadRepository implements FreshLeadRepository {
     await CrmFreshLeadModel.create(toPersistenceFreshLead(lead));
   }
 
+  async update(lead: FreshLead): Promise<void> {
+    const { _id, ...document } = toPersistenceFreshLead(lead);
+    await CrmFreshLeadModel.updateOne({ _id }, { $set: document }).exec();
+  }
+
+  async findById(id: string): Promise<FreshLead | null> {
+    const document = await CrmFreshLeadModel.findById(id).exec();
+    return document ? toDomainFreshLead(document) : null;
+  }
+
   async list(options: PageRequest): Promise<PageResult<FreshLead>> {
     const skip = (options.page - 1) * options.limit;
 

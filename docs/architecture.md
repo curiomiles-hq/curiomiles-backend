@@ -289,9 +289,16 @@ flowchart LR
   and landing pages can submit leads. It validates the nested `leadData` shape,
   generates a UUID through `IdGenerator`, defaults `autoLeadCreationTime`, and
   writes only to `crm_fresh_leads`.
-- The internal read endpoint is protected by `internal.crm.read`; opportunity
-  creation requires `internal.crm.manage`.
-- Fresh leads are sorted newest first with standard pagination.
+- Internal CRM reads require `internal.crm.read`; lead edits, activity threads,
+  notes, bookings, assignment changes, and opportunity creation require
+  `internal.crm.manage`.
+- Fresh leads are sorted newest first with standard pagination. Status and
+  hot-lead state live on the lead; age is computed per request using
+  Fresh/Warm/Aging/Stale/Cold buckets.
+- The workspace stores assigned-salesperson snapshots, sales profile data,
+  activity entries, notes, and trip/service bookings inside the lead document.
+- `CreateOpportunityUseCase` accepts an optional `leadId`; when present, the lead
+  must be assigned before an opportunity can be created.
 - The CRM sample seeder is idempotent by fixed UUID and writes only to
   `crm_fresh_leads` and `crm_opportunities`.
 - Public lead intake is intentionally unauthenticated; rate limiting and

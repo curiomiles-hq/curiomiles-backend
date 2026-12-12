@@ -1,8 +1,14 @@
 import type { RequestHandler } from 'express';
 
 import {
+  AddLeadActivityUseCase,
+  AddLeadBookingUseCase,
+  AddLeadNoteUseCase,
   CreateFreshLeadUseCase,
+  GetFreshLeadUseCase,
+  ListCrmAssigneesUseCase,
   ListFreshLeadsUseCase,
+  UpdateFreshLeadUseCase,
 } from '../application/use-cases/crm/fresh-lead.use-cases.js';
 import {
   CreateOpportunityUseCase,
@@ -186,6 +192,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     new CreateCurrencyUseCase(currencyRepository),
   );
 
+  const internalUserRepository = new MongooseInternalUserRepository();
   const freshLeadRepository = new MongooseFreshLeadRepository();
   const opportunityRepository = new MongooseOpportunityRepository();
 
@@ -194,11 +201,16 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   );
   const crmInternalController = new CrmInternalController(
     new ListFreshLeadsUseCase(freshLeadRepository),
-    new CreateOpportunityUseCase(opportunityRepository, idGenerator),
+    new GetFreshLeadUseCase(freshLeadRepository),
+    new UpdateFreshLeadUseCase(freshLeadRepository, internalUserRepository),
+    new AddLeadActivityUseCase(freshLeadRepository, idGenerator),
+    new AddLeadNoteUseCase(freshLeadRepository, idGenerator),
+    new AddLeadBookingUseCase(freshLeadRepository, idGenerator),
+    new ListCrmAssigneesUseCase(internalUserRepository),
+    new CreateOpportunityUseCase(opportunityRepository, freshLeadRepository, idGenerator),
     new ListOpportunitiesUseCase(opportunityRepository),
   );
 
-  const internalUserRepository = new MongooseInternalUserRepository();
   const departmentRepository = new MongooseDepartmentRepository();
   const designationRepository = new MongooseDesignationRepository();
   const internalRoleRepository = new MongooseInternalRoleRepository();

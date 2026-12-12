@@ -138,7 +138,7 @@ contracts, examples, pagination, data ownership, and attribution are in
 | Countries      | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                                                                                                                                                                      |
 | Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`, `PATCH /cities/:id`, `DELETE /cities/:id`                                                                                                                                                          |
 | Currencies     | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                                                             |
-| CRM            | `POST /crm/leads` (public intake), `GET /internal/crm/leads`, `GET/POST /internal/crm/opportunities`                                                                                                                                                                     |
+| CRM            | `POST /crm/leads` (public intake); `/internal/crm/leads` (list/detail/update, activities, notes, bookings), `/internal/crm/assignees`, `/internal/crm/opportunities`                                                                                                     |
 | Internal tools | `POST /internal/auth/login`, `POST /internal/auth/google`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
 
 List endpoints default to 20 items (max 100) and return `{ data, meta }`. City
@@ -220,6 +220,13 @@ curl -X POST http://localhost:4000/api/v1/crm/leads \
 The API generates a UUID, sets `autoLeadCreationTime` when omitted, and stores the
 lead in `crm_fresh_leads`. Internal users read it via
 `GET /api/v1/internal/crm/leads` with `internal.crm.read`.
+
+Internal users with `internal.crm.manage` can update lead information, source and
+UTM attribution, status/hot state, assign an active salesperson, maintain the
+customer/sales profile, append activity and note threads, and create trip or
+service bookings against the lead. Lead age is derived as Fresh (0–24h), Warm
+(1–3 days), Aging (3–7 days), Stale (7–14 days), or Cold (14+ days). An opportunity
+with a `leadId` requires the lead to have an assigned salesperson first.
 
 ## Scripts
 

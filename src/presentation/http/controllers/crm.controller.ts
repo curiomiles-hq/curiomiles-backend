@@ -1,18 +1,30 @@
 import type { Request, Response } from 'express';
 
 import type {
+  AddLeadActivityUseCase,
+  AddLeadBookingUseCase,
+  AddLeadNoteUseCase,
   CreateFreshLeadUseCase,
+  GetFreshLeadUseCase,
+  ListCrmAssigneesUseCase,
   ListFreshLeadsUseCase,
+  UpdateFreshLeadUseCase,
 } from '../../../application/use-cases/crm/fresh-lead.use-cases.js';
 import type {
   CreateOpportunityUseCase,
   ListOpportunitiesUseCase,
 } from '../../../application/use-cases/crm/opportunity.use-cases.js';
+import { getInternalPrincipal } from '../middlewares/internal-auth.middleware.js';
+import { idParamsSchema } from '../schemas/reference.schemas.js';
 import {
+  addLeadActivitySchema,
+  addLeadBookingSchema,
+  addLeadNoteSchema,
   createFreshLeadSchema,
   createOpportunitySchema,
   listFreshLeadsQuerySchema,
   listOpportunitiesQuerySchema,
+  updateFreshLeadSchema,
 } from '../schemas/crm.schemas.js';
 
 export class CrmLeadIntakeController {
@@ -33,6 +45,12 @@ export class CrmLeadIntakeController {
 export class CrmInternalController {
   constructor(
     private readonly listFreshLeadsUseCase: ListFreshLeadsUseCase,
+    private readonly getFreshLeadUseCase: GetFreshLeadUseCase,
+    private readonly updateFreshLeadUseCase: UpdateFreshLeadUseCase,
+    private readonly addLeadActivityUseCase: AddLeadActivityUseCase,
+    private readonly addLeadNoteUseCase: AddLeadNoteUseCase,
+    private readonly addLeadBookingUseCase: AddLeadBookingUseCase,
+    private readonly listCrmAssigneesUseCase: ListCrmAssigneesUseCase,
     private readonly createOpportunityUseCase: CreateOpportunityUseCase,
     private readonly listOpportunitiesUseCase: ListOpportunitiesUseCase,
   ) {}
@@ -42,6 +60,63 @@ export class CrmInternalController {
     const result = await this.listFreshLeadsUseCase.execute(query);
 
     response.status(200).json(result);
+  };
+
+  getLead = async (request: Request, response: Response): Promise<void> => {
+    const { id } = idParamsSchema.parse(request.params);
+    const lead = await this.getFreshLeadUseCase.execute(id);
+
+    response.status(200).json({ data: lead });
+  };
+
+  updateLead = async (request: Request, response: Response): Promise<void> => {
+    const { id } = idParamsSchema.parse(request.params);
+    const input = updateFreshLeadSchema.parse(request.body);
+    const lead = await this.updateFreshLeadUseCase.execute(id, input);
+
+    response.status(200).json({ data: lead });
+  };
+
+  addActivity = async (request: Request, response: Response): Promise<void> => {
+    const principal = getInternalPrincipal(request);
+    const { id } = idParamsSchema.parse(request.params);
+    const input = addLeadActivitySchema.parse(request.body);
+    const lead = await this.addLeadActivityUseCase.execute(id, {
+      ...input,
+      actor: { userId: principal.user.id, name: principal.user.name },
+    });
+
+    response.status(201).json({ data: lead });
+  };
+
+  addNote = async (request: Request, response: Response): Promise<void> => {
+    const principal = getInternalPrincipal(request);
+    const { id } = idParamsSchema.parse(request.params);
+    const input = addLeadNoteSchema.parse(request.body);
+    const lead = await this.addLeadNoteUseCase.execute(id, {
+      ...input,
+      actor: { userId: principal.user.id, name: principal.user.name },
+    });
+
+    response.status(201).json({ data: lead });
+  };
+
+  addBooking = async (request: Request, response: Response): Promise<void> => {
+    const principal = getInternalPrincipal(request);
+    const { id } = idParamsSchema.parse(request.params);
+    const input = addLeadBookingSchema.parse(request.body);
+    const lead = await this.addLeadBookingUseCase.execute(id, {
+      ...input,
+      actor: { userId: principal.user.id, name: principal.user.name },
+    });
+
+    response.status(201).json({ data: lead });
+  };
+
+  listAssignees = async (_request: Request, response: Response): Promise<void> => {
+    const assignees = await this.listCrmAssigneesUseCase.execute();
+
+    response.status(200).json({ data: assignees });
   };
 
   listOpportunities = async (request: Request, response: Response): Promise<void> => {

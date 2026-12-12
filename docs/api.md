@@ -306,21 +306,104 @@ endpoint.
 status: "fresh", createdAt, updatedAt } }`.
 - Data is written to `crm_fresh_leads`.
 
-### Fresh lead and opportunity reads
+### Internal CRM endpoints
 
-| Method | Path                          | Permission            |
-| ------ | ----------------------------- | --------------------- |
-| GET    | `/internal/crm/leads`         | `internal.crm.read`   |
-| GET    | `/internal/crm/opportunities` | `internal.crm.read`   |
-| POST   | `/internal/crm/opportunities` | `internal.crm.manage` |
+| Method | Path                                 | Permission            |
+| ------ | ------------------------------------ | --------------------- |
+| GET    | `/internal/crm/leads`                | `internal.crm.read`   |
+| GET    | `/internal/crm/leads/:id`            | `internal.crm.read`   |
+| PATCH  | `/internal/crm/leads/:id`            | `internal.crm.manage` |
+| POST   | `/internal/crm/leads/:id/activities` | `internal.crm.manage` |
+| POST   | `/internal/crm/leads/:id/notes`      | `internal.crm.manage` |
+| POST   | `/internal/crm/leads/:id/bookings`   | `internal.crm.manage` |
+| GET    | `/internal/crm/assignees`            | `internal.crm.read`   |
+| GET    | `/internal/crm/opportunities`        | `internal.crm.read`   |
+| POST   | `/internal/crm/opportunities`        | `internal.crm.manage` |
 
 Fresh leads are returned newest first with pagination. The paginated response is
-`{ data, meta }`.
+`{ data, meta }`. Each lead includes `status`, `isHot`, `assignedTo`,
+`salesProfile`, `activities`, `notes`, `bookings`, and a computed `age` object.
+
+Lead statuses are `fresh`, `follow_up`, `lost`, `won`, and `unassigned`.
+Automatic aging uses `age.stage` and `age.label`:
+
+| Age            | Stage   | Label               |
+| -------------- | ------- | ------------------- |
+| Under 24 hours | `fresh` | `0–24h`             |
+| 1–3 days       | `warm`  | `Warm · 1–3 days`   |
+| 3–7 days       | `aging` | `Aging · 3–7 days`  |
+| 7–14 days      | `stale` | `Stale · 7–14 days` |
+| 14+ days       | `cold`  | `Cold · 14+ days`   |
+
+Update lead information, status, hot flag, assignment, or sales profile:
+
+```json
+{
+  "leadInfo": { "destination": "Bali", "phoneNumber": "+91 99999 88888" },
+  "leadSource": { "leadSourcePosition": "Partner referral" },
+  "leadUtmSource": { "utmCampaign": "bali-anniversary" },
+  "status": "follow_up",
+  "isHot": true,
+  "assignedToId": "<internal-user-id>",
+  "salesProfile": {
+    "budget": 400000,
+    "travelDate": "2027-03-10",
+    "travellers": 2,
+    "requirements": "Anniversary trip, overwater villa."
+  }
+}
+```
+
+- At least one field is required.
+- `assignedToId` must reference an active internal user; send `null` to unassign.
+- Status must be one of the five values above.
+- Replacing source/UTM fields is optional and merges with existing values.
+
+Log an activity/follow-up:
+
+```json
+{
+  "channel": "call",
+  "summary": "Called the customer and confirmed the travel window.",
+  "occurredAt": "2026-12-13T09:30:00.000Z"
+}
+```
+
+Channels: `call`, `email`, `whatsapp`, `meeting`, `other`. `occurredAt` defaults
+to server time. Each activity is attributed to the authenticated internal user.
+
+Add a note:
+
+```json
+{ "text": "Customer wants a surprise anniversary setup." }
+```
+
+Create a booking:
+
+```json
+{
+  "kind": "trip",
+  "title": "Maldives Anniversary Trip",
+  "destination": "Maldives",
+  "travellers": 2,
+  "startDate": "2027-03-10",
+  "endDate": "2027-03-16",
+  "amount": 400000,
+  "notes": "Overwater villa with airport transfers."
+}
+```
+
+`kind` is `trip` or `service`. Service bookings may include `serviceType` and
+`serviceDate`; trip bookings use `travellers`, `startDate`, and `endDate`.
+
+`GET /internal/crm/assignees` returns active internal users as
+`{ data: [{ id, name, email }] }` for the assignment dropdown.
 
 Create an opportunity:
 
 ```json
 {
+  "leadId": "<lead-uuid>",
   "name": "Maldives Honeymoon",
   "contactName": "Aarav Mehta",
   "email": "aarav.mehta@example.com",
@@ -332,8 +415,10 @@ Create an opportunity:
 }
 ```
 
-Stages: `new`, `qualified`, `proposal`, `won`, `lost`. The server generates an
-opportunity UUID and stores records in `crm_opportunities`.
+Stages: `new`, `qualified`, `proposal`, `won`, `lost`. When `leadId` is supplied,
+the lead must exist and have an assigned salesperson
+(`400 LEAD_NOT_ASSIGNED` otherwise). The server generates an opportunity UUID and
+stores records in `crm_opportunities`.
 
 ## Internal tools access
 
@@ -574,6 +659,16 @@ Statuses: `active`, `inactive`, `suspended`.
 | `INVALID_OPPORTUNITY_EMAIL`          | 400  | Opportunity email is malformed                   |
 | `INVALID_OPPORTUNITY_VALUE`          | 400  | Estimated value is negative or invalid           |
 | `INVALID_OPPORTUNITY_STAGE`          | 400  | Unknown opportunity stage                        |
+| `LEAD_NOT_FOUND`                     | 404  | CRM lead id does not exist                       |
+| `LEAD_NOT_ASSIGNED`                  | 400  | Opportunity created for an unassigned lead       |
+| `INVALID_ASSIGNEE`                   | 400  | Assignee is not an active internal user          |
+| `INVALID_LEAD_DATE`                  | 400  | A lead date field is invalid                     |
+| `INVALID_ACTIVITY_SUMMARY`           | 400  | Activity summary is empty or too long            |
+| `INVALID_ACTIVITY_TIME`              | 400  | Activity time is invalid                         |
+| `INVALID_ACTIVITY_CHANNEL`           | 400  | Activity channel is not allowed                  |
+| `INVALID_BOOKING_TITLE`              | 400  | Booking title is outside 2–150 characters        |
+| `INVALID_BOOKING_KIND`               | 400  | Booking kind is not `trip` or `service`          |
+| `INVALID_NOTE`                       | 400  | Note text is empty or too long                   |
 | `INVALID_COORDINATES`                | 400  | Lat/lng invalid or not provided together         |
 | `INVALID_RADIUS`                     | 400  | Nearby radius outside 1–1000 km                  |
 | `REGION_PARENT_REQUIRED`             | 400  | Custom subregion missing a parent                |

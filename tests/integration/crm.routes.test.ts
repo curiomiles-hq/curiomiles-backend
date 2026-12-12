@@ -160,7 +160,164 @@ describe('CRM API', () => {
       leadInfo: { name: 'Aarav Mehta' },
       leadSource: { leadSourcePosition: 'Hero enquiry form' },
       leadUtmSource: { campaignName: 'Maldives Honeymoon 2027' },
+      status: 'fresh',
+      isHot: false,
+      assignedTo: null,
+      age: { stage: 'fresh' },
     });
+    expect(list.body.data[0].activities).toEqual([]);
+    expect(list.body.data[0].notes).toEqual([]);
+    expect(list.body.data[0].bookings).toEqual([]);
+  });
+
+  it('updates a lead, assigns a salesperson, and records activity, notes, and bookings', async () => {
+    const lead = await createLead();
+    const profile = await request(context.app)
+      .get('/api/v1/internal/auth/me')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const adminId = profile.body.data.user.id as string;
+
+    const updated = await request(context.app)
+      .patch(`/api/v1/internal/crm/leads/${lead.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        leadInfo: { phoneNumber: '+91 90000 11111', destination: 'Maldives' },
+        leadSource: { leadSourcePosition: 'Partner referral' },
+        leadUtmSource: { utmCampaign: 'maldives-anniversary' },
+        status: 'follow_up',
+        isHot: true,
+        assignedToId: adminId,
+        salesProfile: {
+          budget: 350000,
+          travellers: 2,
+          requirements: 'Overwater villa, 6 nights.',
+        },
+      });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({
+      status: 'follow_up',
+      isHot: true,
+      assignedTo: { userId: adminId },
+      leadInfo: { phoneNumber: '+91 90000 11111' },
+      leadSource: { leadSourcePosition: 'Partner referral' },
+      leadUtmSource: { utmCampaign: 'maldives-anniversary' },
+      salesProfile: { budget: 350000, travellers: 2 },
+    });
+
+    const activity = await request(context.app)
+      .post(`/api/v1/internal/crm/leads/${lead.id}/activities`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ channel: 'call', summary: 'Called customer for trip dates.' });
+    expect(activity.status).toBe(201);
+    expect(activity.body.data.activities).toHaveLength(1);
+    expect(activity.body.data.activities[0]).toMatchObject({
+      channel: 'call',
+      summary: 'Called customer for trip dates.',
+      createdBy: { userId: adminId },
+    });
+
+    const note = await request(context.app)
+      .post(`/api/v1/internal/crm/leads/${lead.id}/notes`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ text: 'Customer prefers a morning flight.' });
+    expect(note.status).toBe(201);
+    expect(note.body.data.notes[0].text).toBe('Customer prefers a morning flight.');
+
+    const booking = await request(context.app)
+      .post(`/api/v1/internal/crm/leads/${lead.id}/bookings`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        kind: 'trip',
+        title: 'Maldives anniversary trip',
+        destination: 'Maldives',
+        travellers: 2,
+        startDate: '2027-02-14',
+        endDate: '2027-02-20',
+        amount: 350000,
+      });
+    expect(booking.status).toBe(201);
+    expect(booking.body.data.bookings[0]).toMatchObject({
+      kind: 'trip',
+      title: 'Maldives anniversary trip',
+      travellers: 2,
+    });
+
+    const serviceBooking = await request(context.app)
+      .post(`/api/v1/internal/crm/leads/${lead.id}/bookings`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        kind: 'service',
+        title: 'Airport transfer',
+        destination: 'Maldives',
+        serviceType: 'transfer',
+        serviceDate: '2027-02-14',
+        amount: 12000,
+      });
+    expect(serviceBooking.status).toBe(201);
+    expect(serviceBooking.body.data.bookings[1]).toMatchObject({
+      kind: 'service',
+      title: 'Airport transfer',
+      serviceType: 'transfer',
+    });
+
+    const detail = await request(context.app)
+      .get(`/api/v1/internal/crm/leads/${lead.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.data).toMatchObject({
+      id: lead.id,
+      status: 'follow_up',
+      isHot: true,
+      assignedTo: { userId: adminId },
+    });
+    expect(detail.body.data.activities).toHaveLength(1);
+    expect(detail.body.data.notes).toHaveLength(1);
+    expect(detail.body.data.bookings).toHaveLength(2);
+
+    const assignees = await request(context.app)
+      .get('/api/v1/internal/crm/assignees')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(assignees.status).toBe(200);
+    expect(assignees.body.data).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: adminId })]),
+    );
+  });
+
+  it('requires an assignee before creating an opportunity against a lead', async () => {
+    const lead = await createLead();
+
+    const blocked = await request(context.app)
+      .post('/api/v1/internal/crm/opportunities')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ leadId: lead.id, name: 'Maldives opportunity' });
+
+    expect(blocked.status).toBe(400);
+    expect(blocked.body.error.code).toBe('LEAD_NOT_ASSIGNED');
+
+    const profile = await request(context.app)
+      .get('/api/v1/internal/auth/me')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const adminId = profile.body.data.user.id as string;
+
+    await request(context.app)
+      .patch(`/api/v1/internal/crm/leads/${lead.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ assignedToId: adminId })
+      .expect(200);
+
+    const created = await request(context.app)
+      .post('/api/v1/internal/crm/opportunities')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        leadId: lead.id,
+        name: 'Maldives opportunity',
+        contactName: 'Aarav Mehta',
+        destination: 'Maldives',
+      });
+
+    expect(created.status).toBe(201);
+    expect(created.body.data.leadId).toBe(lead.id);
   });
 
   it('requires authentication for internal lead reads', async () => {

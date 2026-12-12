@@ -145,7 +145,8 @@ internal tools where possible.
 - `POST /api/v1/crm/leads` is an unauthenticated public intake endpoint by
   design. It needs rate limiting, payload-size controls, bot/abuse protection,
   and monitoring before production traffic is enabled.
-- Internal CRM reads require `internal.crm.read`; opportunity creation requires
+- Internal CRM reads require `internal.crm.read`; lead edits, assignment,
+  activity threads, notes, bookings, and opportunity creation require
   `internal.crm.manage`.
 - `helmet` and CORS are enabled, but production origins must be configured
   explicitly via `CORS_ORIGIN`.

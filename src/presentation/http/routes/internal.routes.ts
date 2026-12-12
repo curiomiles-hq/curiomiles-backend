@@ -138,6 +138,32 @@ export function createInternalRouter(
 
   router.get('/crm/leads', requirePermission(PERMISSIONS.CRM_READ), controllers.crm.listLeads);
   router.get(
+    '/crm/assignees',
+    requirePermission(PERMISSIONS.CRM_READ),
+    controllers.crm.listAssignees,
+  );
+  router.get('/crm/leads/:id', requirePermission(PERMISSIONS.CRM_READ), controllers.crm.getLead);
+  router.patch(
+    '/crm/leads/:id',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.updateLead,
+  );
+  router.post(
+    '/crm/leads/:id/activities',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.addActivity,
+  );
+  router.post(
+    '/crm/leads/:id/notes',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.addNote,
+  );
+  router.post(
+    '/crm/leads/:id/bookings',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.addBooking,
+  );
+  router.get(
     '/crm/opportunities',
     requirePermission(PERMISSIONS.CRM_READ),
     controllers.crm.listOpportunities,

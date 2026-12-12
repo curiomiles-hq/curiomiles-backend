@@ -258,15 +258,21 @@ totalPages}`.
 ### Domain
 
 - `entities/fresh-lead.entity.ts` — `FreshLead`:
-  - requires a non-empty name; normalizes phone, destination, email, and UTM
-    strings;
-  - validates email when supplied;
+  - requires a non-empty name; normalizes phone, destination, email, source,
+    UTM, and sales-profile fields;
+  - validates email, dates, amounts, travellers, and status;
   - defaults `autoLeadCreationTime` to the provided `now` (server time) when the
     source omits it;
-  - stores UUID `id`, source, UTM, `fresh` status, and timestamps.
+  - stores UUID `id`, source, UTM, pipeline `status` (`fresh`, `follow_up`,
+    `lost`, `won`, `unassigned`), `isHot`, assigned-salesperson snapshot, sales
+    profile, activities, notes, bookings, and timestamps;
+  - `updateDetails` merges editable lead/source/UTM/status/hot/assignment/sales
+    fields; `addActivity`, `addNote`, and `addBooking` append attributed records;
+  - `getAgeInfo` derives Fresh/Warm/Aging/Stale/Cold from `createdAt`.
 - `entities/opportunity.entity.ts` — `Opportunity`:
-  - validates the opportunity name, optional email, non-negative estimated
-    value, notes, and one of `new`/`qualified`/`proposal`/`won`/`lost`.
+  - validates the opportunity name, optional lead link, optional email,
+    non-negative estimated value, notes, and one of
+    `new`/`qualified`/`proposal`/`won`/`lost`.
 - Repository ports: `fresh-lead`, `opportunity`, `pagination`.
 
 ### Application
@@ -274,33 +280,48 @@ totalPages}`.
 - `use-cases/crm/fresh-lead.use-cases.ts`:
   - `CreateFreshLeadUseCase` generates the UUID through `IdGenerator`, calls
     `FreshLead.create`, saves, and returns the DTO;
-  - `ListFreshLeadsUseCase` applies standard pagination.
+  - `ListFreshLeadsUseCase` applies standard pagination and computes age once per
+    response for consistent labels;
+  - `GetFreshLeadUseCase` loads the full lead workspace;
+  - `UpdateFreshLeadUseCase` resolves assignment through
+    `InternalUserRepository` (active users only), then applies `updateDetails`;
+  - `AddLeadActivityUseCase`, `AddLeadNoteUseCase`, and
+    `AddLeadBookingUseCase` generate UUIDs, append records with the authenticated
+    actor, and save;
+  - `ListCrmAssigneesUseCase` returns active internal users for the assignment
+    dropdown.
 - `use-cases/crm/opportunity.use-cases.ts`:
-  - `CreateOpportunityUseCase` generates a UUID and persists the domain entity;
+  - `CreateOpportunityUseCase` generates a UUID, validates an optional `leadId`,
+    and requires the linked lead to have an assigned salesperson;
   - `ListOpportunitiesUseCase` applies standard pagination.
-- `mappers/crm.mapper.ts` converts entities to DTOs with ISO timestamps.
+- `mappers/crm.mapper.ts` converts entities to DTOs with ISO timestamps and the
+  computed age object.
 
 ### Infrastructure
 
-- `models/crm.models.ts` — nested `crm_fresh_leads` schema and flat
-  `crm_opportunities` schema; both use string `_id`, `createdAt`-descending
-  indexes, and the CRM indexes listed in `setup-indexes.ts`.
-- `repositories/crm/mongoose-fresh-lead.repository.ts` — create and newest-first
-  paginated list.
+- `models/crm.models.ts` — nested `crm_fresh_leads` schema with assignment,
+  sales-profile, activity, note, and booking subdocuments; flat
+  `crm_opportunities` schema with optional `leadId`; both use string `_id` and
+  `createdAt`-descending indexes.
+- `repositories/crm/mongoose-fresh-lead.repository.ts` — create, full-document
+  update, find by id, and newest-first paginated list.
 - `repositories/crm/mongoose-opportunity.repository.ts` — create and newest-first
   paginated list.
-- `mappers/crm.mapper.ts` — explicit field mapping, including nested UTM fields,
-  so Mongoose subdocument internals never leak into API responses.
+- `mappers/crm.mapper.ts` — explicit field mapping, including nested UTM/activity/
+  note/booking fields, so Mongoose subdocument internals never leak into API
+  responses.
 
 ### Presentation
 
-- `schemas/crm.schemas.ts` — nested public intake schema, list pagination, and
-  opportunity creation validation.
+- `schemas/crm.schemas.ts` — nested public intake schema, lead update schema,
+  activity/note/booking schemas, list pagination, and opportunity validation.
 - `controllers/crm.controller.ts` — public `CrmLeadIntakeController` and
-  `CrmInternalController` for lead/opportunity reads and creation.
+  `CrmInternalController` for lead detail, edits, threads, bookings, assignees,
+  and opportunities. Thread authors come from the authenticated principal.
 - `routes/crm.routes.ts` — public `POST /crm/leads`.
 - `routes/internal.routes.ts` — authenticated CRM routes with `crm.read` and
-  `crm.manage` guards.
+  `crm.manage` guards; `assignees` and detail routes are registered before the
+  generic lead id routes.
 
 ## Internal access management
 

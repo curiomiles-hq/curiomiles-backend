@@ -5,6 +5,7 @@ export type OpportunityStage = (typeof OPPORTUNITY_STAGES)[number];
 
 export interface OpportunityProps {
   id: string;
+  leadId: string | null;
   name: string;
   contactName: string;
   email: string;
@@ -19,6 +20,7 @@ export interface OpportunityProps {
 
 export interface CreateOpportunityInput {
   id: string;
+  leadId?: string | null;
   name: string;
   contactName?: string;
   email?: string;
@@ -121,6 +123,7 @@ export class Opportunity {
 
     return new Opportunity({
       id: input.id,
+      leadId: normalizeText(input.leadId) || null,
       name: normalizeName(input.name),
       contactName,
       email: normalizeEmail(input.email),
@@ -140,6 +143,10 @@ export class Opportunity {
 
   get id(): string {
     return this.props.id;
+  }
+
+  get leadId(): string | null {
+    return this.props.leadId;
   }
 
   get name(): string {

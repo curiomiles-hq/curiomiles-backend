@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import {
+  FRESH_LEAD_STATUSES,
+  LEAD_ACTIVITY_CHANNELS,
+  LEAD_BOOKING_KINDS,
+} from '../../../domain/entities/fresh-lead.entity.js';
 import { OPPORTUNITY_STAGES } from '../../../domain/entities/opportunity.entity.js';
 
 const paginationShape = {
@@ -58,7 +63,89 @@ export const createFreshLeadSchema = z.object({
 
 export const listFreshLeadsQuerySchema = z.object(paginationShape);
 
+const updateEmail = z
+  .string()
+  .trim()
+  .max(254)
+  .refine(
+    (value) => value === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+    'Enter a valid email address.',
+  )
+  .optional();
+
+export const updateFreshLeadSchema = z
+  .object({
+    leadInfo: z
+      .object({
+        name: z.string().trim().min(1).max(150).optional(),
+        phoneNumber: z.string().trim().max(40).optional(),
+        destination: z.string().trim().max(200).optional(),
+        email: updateEmail,
+      })
+      .optional(),
+    leadSource: z
+      .object({
+        leadSourceUrl: z.string().trim().max(2_000).optional(),
+        leadSourcePosition: z.string().trim().max(200).optional(),
+      })
+      .optional(),
+    leadUtmSource: z
+      .object({
+        utmSource: z.string().trim().max(255).optional(),
+        utmMedium: z.string().trim().max(255).optional(),
+        utmCampaign: z.string().trim().max(255).optional(),
+        utmTerm: z.string().trim().max(255).optional(),
+        utmId: z.string().trim().max(255).optional(),
+        ad: z.string().trim().max(255).optional(),
+        adId: z.string().trim().max(255).optional(),
+        adName: z.string().trim().max(255).optional(),
+        campaignId: z.string().trim().max(255).optional(),
+        campaignName: z.string().trim().max(255).optional(),
+        campaignType: z.string().trim().max(255).optional(),
+      })
+      .optional(),
+    status: z.enum(FRESH_LEAD_STATUSES).optional(),
+    isHot: z.boolean().optional(),
+    assignedToId: z.string().trim().min(1).max(100).nullable().optional(),
+    salesProfile: z
+      .object({
+        budget: z.number().min(0).max(1_000_000_000).nullable().optional(),
+        travelDate: z.string().trim().max(30).nullable().optional(),
+        travellers: z.number().int().min(1).max(100).nullable().optional(),
+        requirements: z.string().trim().max(5_000).optional(),
+      })
+      .optional(),
+  })
+  .refine((value) => Object.values(value).some((field) => field !== undefined), {
+    message: 'At least one field must be provided',
+    path: ['body'],
+  });
+
+export const addLeadActivitySchema = z.object({
+  channel: z.enum(LEAD_ACTIVITY_CHANNELS),
+  summary: z.string().trim().min(1).max(3_000),
+  occurredAt: z.string().trim().max(50).optional(),
+});
+
+export const addLeadNoteSchema = z.object({
+  text: z.string().trim().min(1).max(5_000),
+});
+
+export const addLeadBookingSchema = z.object({
+  kind: z.enum(LEAD_BOOKING_KINDS),
+  title: z.string().trim().min(2).max(150),
+  destination: optionalText(200),
+  travellers: z.number().int().min(1).max(100).nullable().optional(),
+  startDate: z.string().trim().max(30).nullable().optional(),
+  endDate: z.string().trim().max(30).nullable().optional(),
+  serviceType: optionalText(100),
+  serviceDate: z.string().trim().max(30).nullable().optional(),
+  amount: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  notes: optionalText(5_000),
+});
+
 export const createOpportunitySchema = z.object({
+  leadId: z.string().trim().min(1).max(100).nullable().optional(),
   name: z.string().trim().min(2).max(150),
   contactName: optionalText(150),
   email: optionalEmail,

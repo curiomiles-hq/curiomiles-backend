@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 
 import { PERMISSIONS } from '../../../domain/access-control/permissions.js';
+import type { CrmInternalController } from '../controllers/crm.controller.js';
 import type { InternalAuthController } from '../controllers/internal-auth.controller.js';
 import type {
   DepartmentController,
@@ -20,6 +21,7 @@ export interface InternalAccessControllers {
   designations: DesignationController;
   roles: InternalRoleController;
   groups: InternalGroupController;
+  crm: CrmInternalController;
 }
 
 export function createInternalRouter(
@@ -132,6 +134,49 @@ export function createInternalRouter(
     '/groups/:id',
     requirePermission(PERMISSIONS.GROUPS_MANAGE),
     controllers.groups.deactivate,
+  );
+
+  router.get('/crm/leads', requirePermission(PERMISSIONS.CRM_READ), controllers.crm.listLeads);
+  router.get(
+    '/crm/leads/utm-options',
+    requirePermission(PERMISSIONS.CRM_READ),
+    controllers.crm.listLeadUtmOptions,
+  );
+  router.get(
+    '/crm/assignees',
+    requirePermission(PERMISSIONS.CRM_READ),
+    controllers.crm.listAssignees,
+  );
+  router.get('/crm/leads/:id', requirePermission(PERMISSIONS.CRM_READ), controllers.crm.getLead);
+  router.patch(
+    '/crm/leads/:id',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.updateLead,
+  );
+  router.post(
+    '/crm/leads/:id/activities',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.addActivity,
+  );
+  router.post(
+    '/crm/leads/:id/notes',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.addNote,
+  );
+  router.post(
+    '/crm/leads/:id/bookings',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.addBooking,
+  );
+  router.get(
+    '/crm/opportunities',
+    requirePermission(PERMISSIONS.CRM_READ),
+    controllers.crm.listOpportunities,
+  );
+  router.post(
+    '/crm/opportunities',
+    requirePermission(PERMISSIONS.CRM_MANAGE),
+    controllers.crm.createOpportunity,
   );
 
   return router;

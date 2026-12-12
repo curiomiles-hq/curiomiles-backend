@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from 'express';
 
 import type { InternalAccessControllers } from './internal.routes.js';
+import type { CrmLeadIntakeController } from '../controllers/crm.controller.js';
 import type {
   CityController,
   CountryController,
@@ -8,6 +9,7 @@ import type {
   RegionController,
 } from '../controllers/reference.controller.js';
 import type { UserController } from '../controllers/user.controller.js';
+import { createCrmRouter } from './crm.routes.js';
 import { createInternalRouter } from './internal.routes.js';
 import {
   createCityRouter,
@@ -23,6 +25,7 @@ export interface ApiControllers {
   countryController: CountryController;
   cityController: CityController;
   currencyController: CurrencyController;
+  crmLeadIntakeController: CrmLeadIntakeController;
   internal: InternalAccessControllers;
 }
 
@@ -34,6 +37,7 @@ export function createApiRouter(controllers: ApiControllers, internalAuth: Reque
   router.use('/countries', createCountryRouter(controllers.countryController));
   router.use('/cities', createCityRouter(controllers.cityController));
   router.use('/currencies', createCurrencyRouter(controllers.currencyController));
+  router.use('/crm', createCrmRouter(controllers.crmLeadIntakeController));
   router.use('/internal', createInternalRouter(controllers.internal, internalAuth));
 
   return router;

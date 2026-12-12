@@ -11,6 +11,8 @@ export const PERMISSIONS = {
   ROLES_MANAGE: 'internal.roles.manage',
   GROUPS_READ: 'internal.groups.read',
   GROUPS_MANAGE: 'internal.groups.manage',
+  CRM_READ: 'internal.crm.read',
+  CRM_MANAGE: 'internal.crm.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -40,6 +42,11 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   { code: PERMISSIONS.ROLES_MANAGE, description: 'Create, update, and deactivate roles' },
   { code: PERMISSIONS.GROUPS_READ, description: 'Read groups' },
   { code: PERMISSIONS.GROUPS_MANAGE, description: 'Create, update, and deactivate groups' },
+  { code: PERMISSIONS.CRM_READ, description: 'Read CRM fresh leads and opportunities' },
+  {
+    code: PERMISSIONS.CRM_MANAGE,
+    description: 'Create and update CRM records',
+  },
 ];
 
 export const ALL_PERMISSIONS: readonly Permission[] = PERMISSION_CATALOG.map((entry) => entry.code);

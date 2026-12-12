@@ -11,6 +11,8 @@ All request and response bodies are JSON. Errors use the envelope in
 | ------------------------------------------------------ | ----------------- | ----------------------------------------------------- |
 | `regions`, `countries`, `currencies`, `cities`         | Reference dataset | **No** — read-only                                    |
 | `custom_regions`, `custom_currencies`, `custom_cities` | This application  | Yes (`POST`; custom cities also `PATCH`/`DELETE`)     |
+| `crm_fresh_leads`                                      | This application  | Public intake `POST`; internal read                   |
+| `crm_opportunities`                                    | This application  | Internal create/read                                  |
 | `app_users`                                            | This application  | Website users (existing user API; website auth later) |
 | `internal_users`                                       | This application  | Internal staff accounts (JWT-protected)               |
 | `departments`, `designations`                          | This application  | Internal organization directory                       |
@@ -257,6 +259,204 @@ Merges reference currencies and app-owned `custom_currencies`.
 - `name` is required; other fields have sensible defaults.
 - Records are written only to `custom_currencies`.
 
+## CRM
+
+### `POST /crm/leads` (public intake)
+
+Accepts a lead from any external source. No Bearer token is required on this
+endpoint.
+
+```json
+{
+  "leadData": {
+    "leadInfo": {
+      "name": "Aarav Mehta",
+      "phoneNumber": "+91 98765 43210",
+      "destination": "Maldives",
+      "email": "aarav.mehta@example.com"
+    },
+    "leadSource": {
+      "leadSourceUrl": "https://curiomiles.com/honeymoon/maldives",
+      "leadSourcePosition": "Hero enquiry form"
+    },
+    "leadUtmSource": {
+      "utmSource": "google",
+      "utmMedium": "cpc",
+      "utmCampaign": "honeymoon-maldives-2027",
+      "utmTerm": "maldives honeymoon package",
+      "utmId": "utm_8f21",
+      "ad": "Maldives Honeymoon",
+      "adId": "ad_4012",
+      "adName": "Overwater Villa Escape",
+      "campaignId": "cmp_7710",
+      "campaignName": "Maldives Honeymoon 2027",
+      "campaignType": "search"
+    }
+  }
+}
+```
+
+- `leadInfo.name` is required; other fields are optional and normalized to empty
+  strings when omitted.
+- `leadData` is required. `leadSource` and `leadUtmSource` may be omitted.
+- The server generates a UUID `id` and stores the same value as the Mongo `_id`.
+- `autoLeadCreationTime` defaults to the server time when omitted; a supplied
+  ISO-8601 value is normalized and stored.
+- The response is `201 { data: { id, leadInfo, leadSource, leadUtmSource,
+status: "fresh", createdAt, updatedAt } }`.
+- Data is written to `crm_fresh_leads`.
+
+### Internal CRM endpoints
+
+| Method | Path                                 | Permission            |
+| ------ | ------------------------------------ | --------------------- |
+| GET    | `/internal/crm/leads`                | `internal.crm.read`   |
+| GET    | `/internal/crm/leads/utm-options`    | `internal.crm.read`   |
+| GET    | `/internal/crm/leads/:id`            | `internal.crm.read`   |
+| PATCH  | `/internal/crm/leads/:id`            | `internal.crm.manage` |
+| POST   | `/internal/crm/leads/:id/activities` | `internal.crm.manage` |
+| POST   | `/internal/crm/leads/:id/notes`      | `internal.crm.manage` |
+| POST   | `/internal/crm/leads/:id/bookings`   | `internal.crm.manage` |
+| GET    | `/internal/crm/assignees`            | `internal.crm.read`   |
+| GET    | `/internal/crm/opportunities`        | `internal.crm.read`   |
+| POST   | `/internal/crm/opportunities`        | `internal.crm.manage` |
+
+`GET /internal/crm/leads` supports these optional query parameters:
+
+| Parameter       | Behavior                                                                                                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`             | Case-insensitive substring search across UUID, name, phone, email, destination, auto-creation time, source URL/position, every UTM/ad/campaign field, assignee name/email, and sales requirements. |
+| `from`, `to`    | ISO-8601 date-time bounds on `createdAt`, inclusive. An invalid range (`from` after `to`) returns `400 VALIDATION_ERROR`.                                                                          |
+| `status`        | One of `fresh`, `follow_up`, `lost`, `won`, `unassigned`.                                                                                                                                          |
+| `isHot`         | `true` or `false`.                                                                                                                                                                                 |
+| `assignedTo`    | Internal user id, or `unassigned` for leads with no assignee.                                                                                                                                      |
+| UTM fields      | Exact-value filters: `utmSource`, `utmMedium`, `utmCampaign`, `utmTerm`, `utmId`, `ad`, `adId`, `adName`, `campaignId`, `campaignName`, `campaignType`.                                            |
+| `page`, `limit` | Standard pagination (`page` ≥ 1, `limit` 1–100, default 20).                                                                                                                                       |
+
+Filters combine with AND; `q` matches any of its covered fields. The response
+remains newest-first. The paginated envelope is `{ data, meta }`. Each lead
+includes `status`, `isHot`, `assignedTo`, `salesProfile`, `activities`, `notes`,
+`bookings`, and a computed `age` object.
+
+`GET /internal/crm/leads/utm-options` returns the distinct non-empty values
+currently stored in `crm_fresh_leads`, keyed by every UTM field:
+
+```json
+{
+  "data": {
+    "utmSource": ["google", "instagram"],
+    "utmMedium": ["cpc", "social"],
+    "utmCampaign": ["bali-retargeting", "honeymoon-maldives-2027"],
+    "utmTerm": ["maldives honeymoon package"],
+    "utmId": [],
+    "ad": [],
+    "adId": [],
+    "adName": ["Bali Jungle & Beach Reel"],
+    "campaignId": [],
+    "campaignName": [],
+    "campaignType": ["search", "social"]
+  }
+}
+```
+
+Values are sorted per field and feed the Fresh Leads UTM dropdowns.
+
+Lead statuses are `fresh`, `follow_up`, `lost`, `won`, and `unassigned`.
+Automatic aging uses `age.stage` and `age.label`:
+
+| Age            | Stage   | Label               |
+| -------------- | ------- | ------------------- |
+| Under 24 hours | `fresh` | `0–24h`             |
+| 1–3 days       | `warm`  | `Warm · 1–3 days`   |
+| 3–7 days       | `aging` | `Aging · 3–7 days`  |
+| 7–14 days      | `stale` | `Stale · 7–14 days` |
+| 14+ days       | `cold`  | `Cold · 14+ days`   |
+
+Update lead information, status, hot flag, assignment, or sales profile:
+
+```json
+{
+  "leadInfo": { "destination": "Bali", "phoneNumber": "+91 99999 88888" },
+  "leadSource": { "leadSourcePosition": "Partner referral" },
+  "leadUtmSource": { "utmCampaign": "bali-anniversary" },
+  "status": "follow_up",
+  "isHot": true,
+  "assignedToId": "<internal-user-id>",
+  "salesProfile": {
+    "budget": 400000,
+    "travelDate": "2027-03-10",
+    "travellers": 2,
+    "requirements": "Anniversary trip, overwater villa."
+  }
+}
+```
+
+- At least one field is required.
+- `assignedToId` must reference an active internal user; send `null` to unassign.
+- Status must be one of the five values above.
+- Replacing source/UTM fields is optional and merges with existing values.
+
+Log an activity/follow-up:
+
+```json
+{
+  "channel": "call",
+  "summary": "Called the customer and confirmed the travel window.",
+  "occurredAt": "2026-12-13T09:30:00.000Z"
+}
+```
+
+Channels: `call`, `email`, `whatsapp`, `meeting`, `other`. `occurredAt` defaults
+to server time. Each activity is attributed to the authenticated internal user.
+
+Add a note:
+
+```json
+{ "text": "Customer wants a surprise anniversary setup." }
+```
+
+Create a booking:
+
+```json
+{
+  "kind": "trip",
+  "title": "Maldives Anniversary Trip",
+  "destination": "Maldives",
+  "travellers": 2,
+  "startDate": "2027-03-10",
+  "endDate": "2027-03-16",
+  "amount": 400000,
+  "notes": "Overwater villa with airport transfers."
+}
+```
+
+`kind` is `trip` or `service`. Service bookings may include `serviceType` and
+`serviceDate`; trip bookings use `travellers`, `startDate`, and `endDate`.
+
+`GET /internal/crm/assignees` returns active internal users as
+`{ data: [{ id, name, email }] }` for the assignment dropdown.
+
+Create an opportunity:
+
+```json
+{
+  "leadId": "<lead-uuid>",
+  "name": "Maldives Honeymoon",
+  "contactName": "Aarav Mehta",
+  "email": "aarav.mehta@example.com",
+  "phoneNumber": "+91 98765 43210",
+  "destination": "Maldives",
+  "estimatedValue": 450000,
+  "stage": "qualified",
+  "notes": "Six nights, overwater villa."
+}
+```
+
+Stages: `new`, `qualified`, `proposal`, `won`, `lost`. When `leadId` is supplied,
+the lead must exist and have an assigned salesperson
+(`400 LEAD_NOT_ASSIGNED` otherwise). The server generates an opportunity UUID and
+stores records in `crm_opportunities`.
+
 ## Internal tools access
 
 Internal staff management lives under `/api/v1/internal`. The `app_users`
@@ -367,7 +567,7 @@ Password login remains available as a fallback for provisioned users.
 
 ### Permissions catalog
 
-`GET /internal/permissions` requires `internal.roles.read` and returns the 10
+`GET /internal/permissions` requires `internal.roles.read` and returns the 12
 assignable permission codes with descriptions.
 
 ### Roles
@@ -489,6 +689,23 @@ Statuses: `active`, `inactive`, `suspended`.
 | Code                                 | HTTP | Meaning                                          |
 | ------------------------------------ | ---- | ------------------------------------------------ |
 | `VALIDATION_ERROR`                   | 400  | Zod payload/query/param validation failed        |
+| `INVALID_LEAD_NAME`                  | 400  | Fresh lead name is empty or too long             |
+| `INVALID_LEAD_EMAIL`                 | 400  | Fresh lead email is malformed                    |
+| `INVALID_LEAD_TIME`                  | 400  | Fresh lead creation time is not a valid ISO date |
+| `INVALID_OPPORTUNITY_NAME`           | 400  | Opportunity name is outside 2–150 characters     |
+| `INVALID_OPPORTUNITY_EMAIL`          | 400  | Opportunity email is malformed                   |
+| `INVALID_OPPORTUNITY_VALUE`          | 400  | Estimated value is negative or invalid           |
+| `INVALID_OPPORTUNITY_STAGE`          | 400  | Unknown opportunity stage                        |
+| `LEAD_NOT_FOUND`                     | 404  | CRM lead id does not exist                       |
+| `LEAD_NOT_ASSIGNED`                  | 400  | Opportunity created for an unassigned lead       |
+| `INVALID_ASSIGNEE`                   | 400  | Assignee is not an active internal user          |
+| `INVALID_LEAD_DATE`                  | 400  | A lead date field is invalid                     |
+| `INVALID_ACTIVITY_SUMMARY`           | 400  | Activity summary is empty or too long            |
+| `INVALID_ACTIVITY_TIME`              | 400  | Activity time is invalid                         |
+| `INVALID_ACTIVITY_CHANNEL`           | 400  | Activity channel is not allowed                  |
+| `INVALID_BOOKING_TITLE`              | 400  | Booking title is outside 2–150 characters        |
+| `INVALID_BOOKING_KIND`               | 400  | Booking kind is not `trip` or `service`          |
+| `INVALID_NOTE`                       | 400  | Note text is empty or too long                   |
 | `INVALID_COORDINATES`                | 400  | Lat/lng invalid or not provided together         |
 | `INVALID_RADIUS`                     | 400  | Nearby radius outside 1–1000 km                  |
 | `REGION_PARENT_REQUIRED`             | 400  | Custom subregion missing a parent                |

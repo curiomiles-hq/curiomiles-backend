@@ -64,22 +64,23 @@ fails `npm run lint`. See
 ```text
 src/
 ├── domain/
-│   ├── entities/user.entity.ts
+│   ├── entities/{user,fresh-lead,opportunity}.entity.ts
 │   ├── value-objects/{email,slug}.value-object.ts
 │   ├── models/reference-data.ts            # Region/Country/Currency/City read models
-│   ├── repositories/                       # user, region, country, city, currency ports
+│   ├── repositories/                       # user, reference, fresh-lead, opportunity ports
 │   └── errors/domain.error.ts
 ├── application/
 │   ├── use-cases/users/                    # register, get by id, list
 │   ├── use-cases/reference/                # region/country/city/currency queries + custom CRUD
+│   ├── use-cases/crm/                      # lead intake/list + opportunity create/list
 │   ├── ports/                              # PasswordHasher, IdGenerator
-│   ├── dtos/ · mappers/                    # user, reference
+│   ├── dtos/ · mappers/                    # user, reference, CRM
 │   ├── utils/pagination.ts                 # page/limit normalization + meta
 │   └── errors/application.error.ts         # Validation/Conflict/NotFound/Forbidden
 ├── infrastructure/
 │   ├── database/mongoose/
-│   │   ├── models/reference.models.ts
-│   │   ├── repositories/                   # reference + custom reference repositories
+│   │   ├── models/reference.models.ts · crm.models.ts
+│   │   ├── repositories/                   # reference, custom reference, CRM repositories
 │   │   ├── mappers/ · utils/
 │   │   └── connection.ts
 │   ├── crypto/scrypt-password-hasher.ts    # PasswordHasher adapter
@@ -87,15 +88,16 @@ src/
 │   ├── config/env.ts                       # Zod-validated environment
 │   └── logging/logger.ts                   # pino factory
 ├── presentation/http/
-│   ├── controllers/{user,reference}.controller.ts
-│   ├── routes/{api,user,reference}.routes.ts
-│   ├── schemas/{user,reference}.schemas.ts
+│   ├── controllers/{user,reference,crm}.controller.ts
+│   ├── routes/{api,user,reference,crm}.routes.ts
+│   ├── schemas/{user,reference,crm}.schemas.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 └── main/
     ├── container.ts                        # Ports → adapters → use cases
     ├── app.ts                              # Express app factory (testable)
     ├── server.ts                           # Bootstrap + graceful shutdown
-    └── setup-indexes.ts                    # Sync app-owned indexes (not reference)
+    ├── setup-indexes.ts                    # Sync app-owned indexes (not reference)
+    └── seed-crm-sample.ts                  # Optional CRM demo data
 ```
 
 ## Runtime request flow
@@ -264,6 +266,48 @@ App-owned indexes are created from the Mongoose schemas and synchronized with
 - `custom_cities`: `country`, `region`, `subregion`, `name`, `admin1`.
 - `custom_currencies`: `_id` is the code.
 
+## CRM context
+
+The CRM slice separates public lead capture from internal pipeline work.
+
+```mermaid
+flowchart LR
+    SRC[Any lead source] -->|POST /api/v1/crm/leads| INTAKE[CrmLeadIntakeController]
+    INTAKE --> CREATE[CreateFreshLeadUseCase]
+    CREATE --> LEAD[FreshLead]
+    LEAD --> LEADS[(crm_fresh_leads)]
+
+    INT[Internal CRM UI] -->|Bearer + crm.read| LIST[ListFreshLeadsUseCase]
+    LIST --> LEADS
+    INT -->|Bearer + crm.read| UTM[ListFreshLeadUtmOptionsUseCase]
+    UTM --> LEADS
+    INT -->|Bearer + crm.manage| OPP[CreateOpportunityUseCase]
+    OPP --> OPPM[(crm_opportunities)]
+    INT -->|Bearer + crm.read| OPLIST[ListOpportunitiesUseCase]
+    OPLIST --> OPPM
+```
+
+- `POST /api/v1/crm/leads` is public by design so external forms, ads, partners,
+  and landing pages can submit leads. It validates the nested `leadData` shape,
+  generates a UUID through `IdGenerator`, defaults `autoLeadCreationTime`, and
+  writes only to `crm_fresh_leads`.
+- Internal CRM reads require `internal.crm.read`; lead edits, activity threads,
+  notes, bookings, assignment changes, and opportunity creation require
+  `internal.crm.manage`.
+- Fresh leads are sorted newest first with standard pagination. Status and
+  hot-lead state live on the lead; age is computed per request using
+  Fresh/Warm/Aging/Stale/Cold buckets. The list query supports free-text,
+  date-range, status, hot, assignee, and exact UTM-field filters; a separate
+  read aggregates distinct stored UTM values for the UI dropdowns.
+- The workspace stores assigned-salesperson snapshots, sales profile data,
+  activity entries, notes, and trip/service bookings inside the lead document.
+- `CreateOpportunityUseCase` accepts an optional `leadId`; when present, the lead
+  must be assigned before an opportunity can be created.
+- The CRM sample seeder is idempotent by fixed UUID and writes only to
+  `crm_fresh_leads` and `crm_opportunities`.
+- Public lead intake is intentionally unauthenticated; rate limiting and
+  anti-spam protection remain an operational hardening item.
+
 ## Internal access management (RBAC)
 
 Internal staff identities are separate from website users. See
@@ -425,14 +469,14 @@ Adding a module means extending this container and the API router.
 
 ## Quality strategy
 
-| Layer          | Test style                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------ |
-| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Slug`)                                 |
-| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                     |
-| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                                 |
-| presentation   | HTTP integration tests with Supertest for users, reference data, custom-city CRUD, and internal access |
-| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                    |
-| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                       |
+| Layer          | Test style                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Slug`)                                      |
+| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                          |
+| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                                      |
+| presentation   | HTTP integration tests with Supertest for users, reference data, custom-city CRUD, CRM, and internal access |
+| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                         |
+| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                            |
 
 ## Decisions
 

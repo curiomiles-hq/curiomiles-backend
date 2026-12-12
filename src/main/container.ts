@@ -1,6 +1,21 @@
 import type { RequestHandler } from 'express';
 
 import {
+  AddLeadActivityUseCase,
+  AddLeadBookingUseCase,
+  AddLeadNoteUseCase,
+  CreateFreshLeadUseCase,
+  GetFreshLeadUseCase,
+  ListCrmAssigneesUseCase,
+  ListFreshLeadsUseCase,
+  ListFreshLeadUtmOptionsUseCase,
+  UpdateFreshLeadUseCase,
+} from '../application/use-cases/crm/fresh-lead.use-cases.js';
+import {
+  CreateOpportunityUseCase,
+  ListOpportunitiesUseCase,
+} from '../application/use-cases/crm/opportunity.use-cases.js';
+import {
   ChangeInternalPasswordUseCase,
   GetCurrentInternalUserUseCase,
   LoginInternalUserUseCase,
@@ -88,7 +103,13 @@ import { MongooseInternalRoleRepository } from '../infrastructure/database/mongo
 import { MongooseInternalUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-user.repository.js';
 import { MongooseRegionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-region.repository.js';
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
+import { MongooseFreshLeadRepository } from '../infrastructure/database/mongoose/repositories/crm/mongoose-fresh-lead.repository.js';
+import { MongooseOpportunityRepository } from '../infrastructure/database/mongoose/repositories/crm/mongoose-opportunity.repository.js';
 import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
+import {
+  CrmInternalController,
+  CrmLeadIntakeController,
+} from '../presentation/http/controllers/crm.controller.js';
 import { InternalAuthController } from '../presentation/http/controllers/internal-auth.controller.js';
 import {
   DepartmentController,
@@ -119,6 +140,7 @@ export interface Container {
   countryController: CountryController;
   cityController: CityController;
   currencyController: CurrencyController;
+  crmLeadIntakeController: CrmLeadIntakeController;
   internalControllers: InternalAccessControllers;
   internalAuthMiddleware: RequestHandler;
 }
@@ -172,6 +194,25 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   );
 
   const internalUserRepository = new MongooseInternalUserRepository();
+  const freshLeadRepository = new MongooseFreshLeadRepository();
+  const opportunityRepository = new MongooseOpportunityRepository();
+
+  const crmLeadIntakeController = new CrmLeadIntakeController(
+    new CreateFreshLeadUseCase(freshLeadRepository, idGenerator),
+  );
+  const crmInternalController = new CrmInternalController(
+    new ListFreshLeadsUseCase(freshLeadRepository),
+    new ListFreshLeadUtmOptionsUseCase(freshLeadRepository),
+    new GetFreshLeadUseCase(freshLeadRepository),
+    new UpdateFreshLeadUseCase(freshLeadRepository, internalUserRepository),
+    new AddLeadActivityUseCase(freshLeadRepository, idGenerator),
+    new AddLeadNoteUseCase(freshLeadRepository, idGenerator),
+    new AddLeadBookingUseCase(freshLeadRepository, idGenerator),
+    new ListCrmAssigneesUseCase(internalUserRepository),
+    new CreateOpportunityUseCase(opportunityRepository, freshLeadRepository, idGenerator),
+    new ListOpportunitiesUseCase(opportunityRepository),
+  );
+
   const departmentRepository = new MongooseDepartmentRepository();
   const designationRepository = new MongooseDesignationRepository();
   const internalRoleRepository = new MongooseInternalRoleRepository();
@@ -287,6 +328,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     countryController,
     cityController,
     currencyController,
+    crmLeadIntakeController,
     internalControllers: {
       auth: internalAuthController,
       users: internalUserController,
@@ -294,6 +336,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
       designations: designationController,
       roles: internalRoleController,
       groups: internalGroupController,
+      crm: crmInternalController,
     },
     internalAuthMiddleware,
   };

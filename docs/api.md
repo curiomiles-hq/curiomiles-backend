@@ -311,6 +311,7 @@ status: "fresh", createdAt, updatedAt } }`.
 | Method | Path                                 | Permission            |
 | ------ | ------------------------------------ | --------------------- |
 | GET    | `/internal/crm/leads`                | `internal.crm.read`   |
+| GET    | `/internal/crm/leads/utm-options`    | `internal.crm.read`   |
 | GET    | `/internal/crm/leads/:id`            | `internal.crm.read`   |
 | PATCH  | `/internal/crm/leads/:id`            | `internal.crm.manage` |
 | POST   | `/internal/crm/leads/:id/activities` | `internal.crm.manage` |
@@ -320,9 +321,45 @@ status: "fresh", createdAt, updatedAt } }`.
 | GET    | `/internal/crm/opportunities`        | `internal.crm.read`   |
 | POST   | `/internal/crm/opportunities`        | `internal.crm.manage` |
 
-Fresh leads are returned newest first with pagination. The paginated response is
-`{ data, meta }`. Each lead includes `status`, `isHot`, `assignedTo`,
-`salesProfile`, `activities`, `notes`, `bookings`, and a computed `age` object.
+`GET /internal/crm/leads` supports these optional query parameters:
+
+| Parameter       | Behavior                                                                                                                                                                                           |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `q`             | Case-insensitive substring search across UUID, name, phone, email, destination, auto-creation time, source URL/position, every UTM/ad/campaign field, assignee name/email, and sales requirements. |
+| `from`, `to`    | ISO-8601 date-time bounds on `createdAt`, inclusive. An invalid range (`from` after `to`) returns `400 VALIDATION_ERROR`.                                                                          |
+| `status`        | One of `fresh`, `follow_up`, `lost`, `won`, `unassigned`.                                                                                                                                          |
+| `isHot`         | `true` or `false`.                                                                                                                                                                                 |
+| `assignedTo`    | Internal user id, or `unassigned` for leads with no assignee.                                                                                                                                      |
+| UTM fields      | Exact-value filters: `utmSource`, `utmMedium`, `utmCampaign`, `utmTerm`, `utmId`, `ad`, `adId`, `adName`, `campaignId`, `campaignName`, `campaignType`.                                            |
+| `page`, `limit` | Standard pagination (`page` ≥ 1, `limit` 1–100, default 20).                                                                                                                                       |
+
+Filters combine with AND; `q` matches any of its covered fields. The response
+remains newest-first. The paginated envelope is `{ data, meta }`. Each lead
+includes `status`, `isHot`, `assignedTo`, `salesProfile`, `activities`, `notes`,
+`bookings`, and a computed `age` object.
+
+`GET /internal/crm/leads/utm-options` returns the distinct non-empty values
+currently stored in `crm_fresh_leads`, keyed by every UTM field:
+
+```json
+{
+  "data": {
+    "utmSource": ["google", "instagram"],
+    "utmMedium": ["cpc", "social"],
+    "utmCampaign": ["bali-retargeting", "honeymoon-maldives-2027"],
+    "utmTerm": ["maldives honeymoon package"],
+    "utmId": [],
+    "ad": [],
+    "adId": [],
+    "adName": ["Bali Jungle & Beach Reel"],
+    "campaignId": [],
+    "campaignName": [],
+    "campaignType": ["search", "social"]
+  }
+}
+```
+
+Values are sorted per field and feed the Fresh Leads UTM dropdowns.
 
 Lead statuses are `fresh`, `follow_up`, `lost`, `won`, and `unassigned`.
 Automatic aging uses `age.stage` and `age.label`:

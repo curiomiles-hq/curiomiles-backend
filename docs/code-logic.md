@@ -280,8 +280,12 @@ totalPages}`.
 - `use-cases/crm/fresh-lead.use-cases.ts`:
   - `CreateFreshLeadUseCase` generates the UUID through `IdGenerator`, calls
     `FreshLead.create`, saves, and returns the DTO;
-  - `ListFreshLeadsUseCase` applies standard pagination and computes age once per
-    response for consistent labels;
+  - `ListFreshLeadsUseCase` applies standard pagination, maps optional
+    search/date/status/hot/assignee/exact-UTM filters to the repository port,
+    translates `assignedTo=unassigned` to a null assignee id, and computes age
+    once per response for consistent labels;
+  - `ListFreshLeadUtmOptionsUseCase` reads sorted distinct non-empty stored
+    values for every UTM field to populate the Fresh Leads dropdowns;
   - `GetFreshLeadUseCase` loads the full lead workspace;
   - `UpdateFreshLeadUseCase` resolves assignment through
     `InternalUserRepository` (active users only), then applies `updateDetails`;
@@ -304,7 +308,13 @@ totalPages}`.
   `crm_opportunities` schema with optional `leadId`; both use string `_id` and
   `createdAt`-descending indexes.
 - `repositories/crm/mongoose-fresh-lead.repository.ts` — create, full-document
-  update, find by id, and newest-first paginated list.
+  update, find by id, and newest-first paginated list. `buildFilter` combines an
+  inclusive `createdAt` range, status, hot flag, assignee (or null for
+  unassigned), and an escaped case-insensitive regex `$or` across UUID, contact,
+  source, UTM, assignee, and sales-requirement fields; exact UTM selections are
+  applied to their nested source fields; the same filter is used for both `find`
+  and `countDocuments`. `listUtmOptions` groups the collection once with
+  `$addToSet` per UTM field, drops empty strings, and sorts each option list.
 - `repositories/crm/mongoose-opportunity.repository.ts` — create and newest-first
   paginated list.
 - `mappers/crm.mapper.ts` — explicit field mapping, including nested UTM/activity/
@@ -314,14 +324,17 @@ totalPages}`.
 ### Presentation
 
 - `schemas/crm.schemas.ts` — nested public intake schema, lead update schema,
-  activity/note/booking schemas, list pagination, and opportunity validation.
+  activity/note/booking schemas, paginated lead list filters (`q`, `from`, `to`,
+  `status`, `isHot`, `assignedTo`, and all 11 UTM fields) with an inverted-range
+  check, and opportunity validation.
 - `controllers/crm.controller.ts` — public `CrmLeadIntakeController` and
   `CrmInternalController` for lead detail, edits, threads, bookings, assignees,
-  and opportunities. Thread authors come from the authenticated principal.
+  UTM dropdown options, and opportunities. Thread authors come from the
+  authenticated principal.
 - `routes/crm.routes.ts` — public `POST /crm/leads`.
 - `routes/internal.routes.ts` — authenticated CRM routes with `crm.read` and
-  `crm.manage` guards; `assignees` and detail routes are registered before the
-  generic lead id routes.
+  `crm.manage` guards; `utm-options`, `assignees`, and detail routes are
+  registered before the generic lead id routes.
 
 ## Internal access management
 

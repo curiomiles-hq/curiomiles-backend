@@ -8,6 +8,7 @@ import type {
   GetFreshLeadUseCase,
   ListCrmAssigneesUseCase,
   ListFreshLeadsUseCase,
+  ListFreshLeadUtmOptionsUseCase,
   UpdateFreshLeadUseCase,
 } from '../../../application/use-cases/crm/fresh-lead.use-cases.js';
 import type {
@@ -45,6 +46,7 @@ export class CrmLeadIntakeController {
 export class CrmInternalController {
   constructor(
     private readonly listFreshLeadsUseCase: ListFreshLeadsUseCase,
+    private readonly listFreshLeadUtmOptionsUseCase: ListFreshLeadUtmOptionsUseCase,
     private readonly getFreshLeadUseCase: GetFreshLeadUseCase,
     private readonly updateFreshLeadUseCase: UpdateFreshLeadUseCase,
     private readonly addLeadActivityUseCase: AddLeadActivityUseCase,
@@ -57,9 +59,37 @@ export class CrmInternalController {
 
   listLeads = async (request: Request, response: Response): Promise<void> => {
     const query = listFreshLeadsQuerySchema.parse(request.query);
-    const result = await this.listFreshLeadsUseCase.execute(query);
+    const result = await this.listFreshLeadsUseCase.execute({
+      page: query.page,
+      limit: query.limit,
+      search: query.q,
+      from: query.from,
+      to: query.to,
+      status: query.status,
+      isHot: query.isHot,
+      assignedTo: query.assignedTo,
+      utm: {
+        utmSource: query.utmSource,
+        utmMedium: query.utmMedium,
+        utmCampaign: query.utmCampaign,
+        utmTerm: query.utmTerm,
+        utmId: query.utmId,
+        ad: query.ad,
+        adId: query.adId,
+        adName: query.adName,
+        campaignId: query.campaignId,
+        campaignName: query.campaignName,
+        campaignType: query.campaignType,
+      },
+    });
 
     response.status(200).json(result);
+  };
+
+  listLeadUtmOptions = async (_request: Request, response: Response): Promise<void> => {
+    const options = await this.listFreshLeadUtmOptionsUseCase.execute();
+
+    response.status(200).json({ data: options });
   };
 
   getLead = async (request: Request, response: Response): Promise<void> => {

@@ -8,6 +8,7 @@ import {
   GetFreshLeadUseCase,
   ListCrmAssigneesUseCase,
   ListFreshLeadsUseCase,
+  ListFreshLeadUtmOptionsUseCase,
   UpdateFreshLeadUseCase,
 } from '../application/use-cases/crm/fresh-lead.use-cases.js';
 import {
@@ -201,6 +202,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   );
   const crmInternalController = new CrmInternalController(
     new ListFreshLeadsUseCase(freshLeadRepository),
+    new ListFreshLeadUtmOptionsUseCase(freshLeadRepository),
     new GetFreshLeadUseCase(freshLeadRepository),
     new UpdateFreshLeadUseCase(freshLeadRepository, internalUserRepository),
     new AddLeadActivityUseCase(freshLeadRepository, idGenerator),

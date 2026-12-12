@@ -279,6 +279,8 @@ flowchart LR
 
     INT[Internal CRM UI] -->|Bearer + crm.read| LIST[ListFreshLeadsUseCase]
     LIST --> LEADS
+    INT -->|Bearer + crm.read| UTM[ListFreshLeadUtmOptionsUseCase]
+    UTM --> LEADS
     INT -->|Bearer + crm.manage| OPP[CreateOpportunityUseCase]
     OPP --> OPPM[(crm_opportunities)]
     INT -->|Bearer + crm.read| OPLIST[ListOpportunitiesUseCase]
@@ -294,7 +296,9 @@ flowchart LR
   `internal.crm.manage`.
 - Fresh leads are sorted newest first with standard pagination. Status and
   hot-lead state live on the lead; age is computed per request using
-  Fresh/Warm/Aging/Stale/Cold buckets.
+  Fresh/Warm/Aging/Stale/Cold buckets. The list query supports free-text,
+  date-range, status, hot, assignee, and exact UTM-field filters; a separate
+  read aggregates distinct stored UTM values for the UI dropdowns.
 - The workspace stores assigned-salesperson snapshots, sales profile data,
   activity entries, notes, and trip/service bookings inside the lead document.
 - `CreateOpportunityUseCase` accepts an optional `leadId`; when present, the lead

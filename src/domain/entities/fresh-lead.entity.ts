@@ -44,6 +44,22 @@ export interface LeadUtmSource {
   campaignType: string;
 }
 
+export const LEAD_UTM_FIELDS = [
+  'utmSource',
+  'utmMedium',
+  'utmCampaign',
+  'utmTerm',
+  'utmId',
+  'ad',
+  'adId',
+  'adName',
+  'campaignId',
+  'campaignName',
+  'campaignType',
+] as const satisfies readonly (keyof LeadUtmSource)[];
+
+export type LeadUtmField = (typeof LEAD_UTM_FIELDS)[number];
+
 export interface AssignedUser {
   userId: string;
   name: string;

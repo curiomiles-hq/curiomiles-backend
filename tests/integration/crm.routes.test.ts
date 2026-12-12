@@ -170,6 +170,188 @@ describe('CRM API', () => {
     expect(list.body.data[0].bookings).toEqual([]);
   });
 
+  it('searches every lead, source, and UTM field', async () => {
+    const first = await createLead();
+    const second = await createLead({
+      leadData: {
+        leadInfo: {
+          name: 'Meera Nair',
+          phoneNumber: '+91 90000 22222',
+          destination: 'Bali',
+          email: 'meera.nair@example.com',
+        },
+        leadSource: {
+          leadSourceUrl: 'https://instagram.com/p/bali-reel',
+          leadSourcePosition: 'Instagram bio link',
+        },
+        leadUtmSource: {
+          utmSource: 'instagram',
+          utmMedium: 'social',
+          utmCampaign: 'bali-retargeting',
+          adName: 'Bali Jungle & Beach Reel',
+          campaignType: 'social',
+        },
+      },
+    });
+
+    const byUuid = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ q: first.id })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(byUuid.status).toBe(200);
+    expect(byUuid.body.meta.total).toBe(1);
+    expect(byUuid.body.data[0].id).toBe(first.id);
+
+    const bySourceAndUtm = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ q: 'jungle & beach' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(bySourceAndUtm.status).toBe(200);
+    expect(bySourceAndUtm.body.meta.total).toBe(1);
+    expect(bySourceAndUtm.body.data[0].id).toBe(second.id);
+
+    const bySourcePosition = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ q: 'hero enquiry form' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(bySourcePosition.status).toBe(200);
+    expect(bySourcePosition.body.meta.total).toBe(1);
+    expect(bySourcePosition.body.data[0].id).toBe(first.id);
+  });
+
+  it('filters by stored UTM dropdown values and returns distinct UTM options', async () => {
+    await createLead();
+    const second = await createLead({
+      leadData: {
+        leadInfo: {
+          name: 'Meera Nair',
+          destination: 'Bali',
+          email: 'meera.nair@example.com',
+        },
+        leadUtmSource: {
+          utmSource: 'instagram',
+          utmMedium: 'social',
+          utmCampaign: 'bali-retargeting',
+          adName: 'Bali Jungle & Beach Reel',
+          campaignType: 'social',
+        },
+      },
+    });
+
+    const matching = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ utmSource: 'instagram', utmCampaign: 'bali-retargeting' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(matching.status).toBe(200);
+    expect(matching.body.meta.total).toBe(1);
+    expect(matching.body.data[0].id).toBe(second.id);
+
+    const contradictory = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ utmSource: 'google', utmMedium: 'social' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(contradictory.status).toBe(200);
+    expect(contradictory.body.meta.total).toBe(0);
+
+    const options = await request(context.app)
+      .get('/api/v1/internal/crm/leads/utm-options')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(options.status).toBe(200);
+    expect(options.body.data.utmSource).toEqual(['google', 'instagram']);
+    expect(options.body.data.utmMedium).toEqual(['cpc', 'social']);
+    expect(options.body.data.utmCampaign).toEqual(['bali-retargeting', 'honeymoon-maldives-2027']);
+    expect(options.body.data.campaignType).toEqual(['search', 'social']);
+    expect(options.body.data.utmTerm).toEqual(['maldives honeymoon package']);
+    expect(options.body.data.utmTerm).not.toContain('');
+  });
+
+  it('filters leads by creation date, status, hot flag, and assignee', async () => {
+    const first = await createLead();
+    const second = await createLead({
+      leadData: {
+        leadInfo: {
+          name: 'Meera Nair',
+          destination: 'Bali',
+          email: 'meera.nair@example.com',
+        },
+      },
+    });
+    const profile = await request(context.app)
+      .get('/api/v1/internal/auth/me')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const adminId = profile.body.data.user.id as string;
+
+    await request(context.app)
+      .patch(`/api/v1/internal/crm/leads/${first.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isHot: true, assignedToId: adminId })
+      .expect(200);
+    await request(context.app)
+      .patch(`/api/v1/internal/crm/leads/${second.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'follow_up' })
+      .expect(200);
+
+    const statusFilter = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ status: 'follow_up' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(statusFilter.status).toBe(200);
+    expect(statusFilter.body.meta.total).toBe(1);
+    expect(statusFilter.body.data[0].id).toBe(second.id);
+
+    const hotFilter = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ isHot: 'true' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(hotFilter.status).toBe(200);
+    expect(hotFilter.body.meta.total).toBe(1);
+    expect(hotFilter.body.data[0].id).toBe(first.id);
+
+    const assignedFilter = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ assignedTo: adminId })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(assignedFilter.status).toBe(200);
+    expect(assignedFilter.body.meta.total).toBe(1);
+    expect(assignedFilter.body.data[0].id).toBe(first.id);
+
+    const unassignedFilter = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ assignedTo: 'unassigned' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(unassignedFilter.status).toBe(200);
+    expect(unassignedFilter.body.meta.total).toBe(1);
+    expect(unassignedFilter.body.data[0].id).toBe(second.id);
+
+    const futureFilter = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ from: '2999-01-01T00:00:00.000Z' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(futureFilter.status).toBe(200);
+    expect(futureFilter.body.meta.total).toBe(0);
+
+    const pastFilter = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ to: '2000-01-01T00:00:00.000Z' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(pastFilter.status).toBe(200);
+    expect(pastFilter.body.meta.total).toBe(0);
+  });
+
+  it('rejects an invalid lead date range', async () => {
+    const response = await request(context.app)
+      .get('/api/v1/internal/crm/leads')
+      .query({ from: '2027-02-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' })
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(response.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: 'to' })]),
+    );
+  });
+
   it('updates a lead, assigns a salesperson, and records activity, notes, and bookings', async () => {
     const lead = await createLead();
     const profile = await request(context.app)

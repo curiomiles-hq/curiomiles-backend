@@ -10,7 +10,11 @@ import {
   type SalesProfile,
   type UpdateFreshLeadInput,
 } from '../../../domain/entities/fresh-lead.entity.js';
-import type { FreshLeadRepository } from '../../../domain/repositories/fresh-lead.repository.js';
+import type {
+  FreshLeadRepository,
+  FreshLeadUtmFilters,
+  FreshLeadUtmOptions,
+} from '../../../domain/repositories/fresh-lead.repository.js';
 import type { InternalUserRepository } from '../../../domain/repositories/internal-user.repository.js';
 import type { IdGenerator } from '../../ports/id-generator.port.js';
 import type { CrmAssigneeDTO, FreshLeadDTO } from '../../dtos/crm.dto.js';
@@ -48,6 +52,13 @@ export class CreateFreshLeadUseCase {
 export interface ListFreshLeadsInput {
   page?: number;
   limit?: number;
+  search?: string;
+  from?: Date;
+  to?: Date;
+  status?: FreshLeadStatus;
+  isHot?: boolean;
+  assignedTo?: string;
+  utm?: FreshLeadUtmFilters;
 }
 
 export class ListFreshLeadsUseCase {
@@ -55,7 +66,17 @@ export class ListFreshLeadsUseCase {
 
   async execute(input: ListFreshLeadsInput = {}): Promise<Paginated<FreshLeadDTO>> {
     const { page, limit } = normalizePagination(input);
-    const { items, total } = await this.leads.list({ page, limit });
+    const { items, total } = await this.leads.list({
+      page,
+      limit,
+      search: input.search || undefined,
+      createdFrom: input.from,
+      createdTo: input.to,
+      status: input.status,
+      isHot: input.isHot,
+      assignedToId: input.assignedTo === 'unassigned' ? null : input.assignedTo || undefined,
+      utm: input.utm,
+    });
     const now = new Date();
 
     return toPaginated(
@@ -64,6 +85,14 @@ export class ListFreshLeadsUseCase {
       page,
       limit,
     );
+  }
+}
+
+export class ListFreshLeadUtmOptionsUseCase {
+  constructor(private readonly leads: FreshLeadRepository) {}
+
+  async execute(): Promise<FreshLeadUtmOptions> {
+    return this.leads.listUtmOptions();
   }
 }
 

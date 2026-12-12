@@ -61,7 +61,49 @@ export const createFreshLeadSchema = z.object({
   }),
 });
 
-export const listFreshLeadsQuerySchema = z.object(paginationShape);
+const optionalDateTime = z.preprocess(
+  (value) => (value === '' || value === null || value === undefined ? undefined : value),
+  z.coerce.date().optional(),
+);
+
+const optionalBoolean = z.preprocess((value) => {
+  if (value === '' || value === null || value === undefined) {
+    return undefined;
+  }
+  if (value === true || value === 'true') {
+    return true;
+  }
+  if (value === false || value === 'false') {
+    return false;
+  }
+  return value;
+}, z.boolean().optional());
+
+export const listFreshLeadsQuerySchema = z
+  .object({
+    ...paginationShape,
+    q: z.string().trim().max(200).optional(),
+    from: optionalDateTime,
+    to: optionalDateTime,
+    status: z.enum(FRESH_LEAD_STATUSES).optional(),
+    isHot: optionalBoolean,
+    assignedTo: z.string().trim().min(1).max(100).optional(),
+    utmSource: z.string().trim().max(255).optional(),
+    utmMedium: z.string().trim().max(255).optional(),
+    utmCampaign: z.string().trim().max(255).optional(),
+    utmTerm: z.string().trim().max(255).optional(),
+    utmId: z.string().trim().max(255).optional(),
+    ad: z.string().trim().max(255).optional(),
+    adId: z.string().trim().max(255).optional(),
+    adName: z.string().trim().max(255).optional(),
+    campaignId: z.string().trim().max(255).optional(),
+    campaignName: z.string().trim().max(255).optional(),
+    campaignType: z.string().trim().max(255).optional(),
+  })
+  .refine((value) => !value.from || !value.to || value.from <= value.to, {
+    message: 'The "to" date must be on or after the "from" date.',
+    path: ['to'],
+  });
 
 const updateEmail = z
   .string()

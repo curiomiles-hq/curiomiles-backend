@@ -26,6 +26,7 @@
     "setup:indexes": "tsx src/main/setup-indexes.ts",
     "seed:crm-sample": "tsx src/main/seed-crm-sample.ts",
     "seed:spd-sample": "tsx src/main/seed-spd-sample.ts",
+    "seed:service-inventory": "tsx src/main/seed-service-inventory-sample.ts",
     "seed:internal-admin": "tsx src/main/seed-internal-admin.ts",
     "lint-staged": "lint-staged",
     "prepare": "husky"

@@ -638,6 +638,62 @@ Publishing is a normal update with `"lifecycle": "published"`; saving a draft
 uses `"lifecycle": "draft"`. Attachments for stays, transfers, activities, and
 meals remain reserved for the next trip-build iteration.
 
+### Service inventory endpoints
+
+| Method | Path                              | Permission                 |
+| ------ | --------------------------------- | -------------------------- |
+| GET    | `/internal/service-inventory`     | `internal.services.read`   |
+| GET    | `/internal/service-inventory/:id` | `internal.services.read`   |
+| POST   | `/internal/service-inventory`     | `internal.services.manage` |
+| PATCH  | `/internal/service-inventory/:id` | `internal.services.manage` |
+
+`GET /internal/service-inventory` supports `q` (name, supplier, destination,
+and type-specific values), `type` (`stay`, `transport`, `vehicle`, `activity`),
+`status` (`active`, `inactive`), `page`, and `limit`.
+
+Onboard a stay:
+
+```json
+{
+  "type": "stay",
+  "name": "Ocean Pearl Maldives Resort",
+  "supplierName": "Ocean Pearl Hospitality",
+  "destination": { "cityId": "<DMS city id>" },
+  "description": "Overwater villas with house reef access.",
+  "status": "active",
+  "stayDetails": {
+    "propertyType": "resort",
+    "starRating": 5,
+    "checkInTime": "14:00",
+    "checkOutTime": "12:00",
+    "amenities": ["House reef", "Spa", "Speedboat transfer"],
+    "meals": ["breakfast", "dinner"],
+    "images": [
+      "https://cdn.curiomiles.com/stays/ocean-pearl-1.jpg",
+      "https://cdn.curiomiles.com/stays/ocean-pearl-2.jpg"
+    ]
+  }
+}
+```
+
+The server resolves the optional DMS city and snapshots its name, country, and
+region. The matching type-specific details object is required:
+
+| Type        | Required details object | Key fields                                                                 |
+| ----------- | ----------------------- | -------------------------------------------------------------------------- |
+| `stay`      | `stayDetails`           | `propertyType`, `starRating`, check-in/out, amenities, meals, picture URLs |
+| `transport` | `transportDetails`      | `mode`, origin, destination point, duration hours, capacity                |
+| `vehicle`   | `vehicleDetails`        | `vehicleType`, model, registration number, seat capacity, driver/AC flags  |
+| `activity`  | `activityDetails`       | `category`, duration, difficulty, participant limits, inclusions           |
+
+Rate units are `per_night`, `per_transfer`, `per_day`, `per_person`, or
+`per_group`. Currency is a three-letter code. `basePrice` may be `null` for
+on-request pricing. Stays do not use base price, currency, or rate unit; those
+fields are cleared/ignored for stay records. Stay meals are `breakfast`,
+`lunch`, and/or `dinner`; each picture must be an http(s) URL. `PATCH` accepts
+partial common fields and a replacement details object; the inventory type is
+immutable.
+
 ## Internal tools access
 
 Internal staff management lives under `/api/v1/internal`. The `app_users`
@@ -748,7 +804,7 @@ Password login remains available as a fallback for provisioned users.
 
 ### Permissions catalog
 
-`GET /internal/permissions` requires `internal.roles.read` and returns the 14
+`GET /internal/permissions` requires `internal.roles.read` and returns the 16
 assignable permission codes with descriptions.
 
 ### Roles

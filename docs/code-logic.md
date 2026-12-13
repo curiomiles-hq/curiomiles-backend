@@ -407,11 +407,61 @@ totalPages}`.
   component editors remain placeholders until their schemas are supplied; media,
   review, and captain service integrations are likewise pending.
 
+## Service inventory
+
+### Domain
+
+- `entities/service-inventory.entity.ts` — `ServiceInventory` aggregate for
+  stays, transport, vehicles, and activities:
+  - immutable `type` with a matching required details object;
+  - common name/supplier, optional DMS destination snapshot, description, and
+    active/inactive status; non-stay types add nullable price, three-letter
+    currency, and rate unit, while stays clear/ignore those pricing fields;
+  - validates type enums, stay times/amenity chips/meals/picture URLs, transport
+    capacity/duration, vehicle registration/seats/flags, activity
+    participant/difficulty bounds, and list limits;
+  - `updateDetails` replaces provided fields and preserves omitted ones.
+- `repositories/service-inventory.repository.ts` — save/update/find and paginated
+  search/filter port.
+
+### Application
+
+- `use-cases/services/service-inventory.use-cases.ts`:
+  - create generates the UUID and resolves an optional DMS destination through
+    city/country/region repositories;
+  - update loads the record, resolves a changed destination, and applies
+    `updateDetails` while keeping type immutable;
+  - get/list expose read models with type/status/search filters.
+- `dtos/service-inventory.dto.ts` and `mappers/service-inventory.mapper.ts` map
+  the domain record to its API representation.
+
+### Infrastructure
+
+- `models/service-inventory.models.ts` — `service_inventory` collection with
+  type-specific nested schemas and type/status/updated-at/destination indexes.
+- `repositories/mongoose-service-inventory.repository.ts` — CRUD/read with regex
+  search across names, suppliers, destinations, and type-specific fields.
+- `mappers/service-inventory.mapper.ts` — explicit nested mapping to prevent
+  Mongoose subdocument internals from leaking.
+
+### Presentation
+
+- `schemas/service-inventory.schemas.ts` — create/update/list validation for all
+  four service types.
+- `controllers/service-inventory.controller.ts` — list/detail/create/update.
+- `routes/internal.routes.ts` — `/internal/service-inventory` guarded by the
+  `internal.services.*` permissions.
+- Frontend `ServiceInventoryPage` provides Stays/Transport/Vehicles/Activities
+  tabs, search/status filters, and an onboarding/edit modal with a temporary DMS
+  destination picker. Stay forms omit pricing, store amenities as Enter-created
+  chips, expose breakfast/lunch/dinner checkboxes, and allow multiple picture
+  URL previews.
+
 ## Internal access management
 
 ### Domain
 
-- `access-control/permissions.ts` — the 14 `internal.*` permission codes, their
+- `access-control/permissions.ts` — the 16 `internal.*` permission codes, their
   descriptions, `ALL_PERMISSIONS`, `isPermission`, and `hasPermission` (honours
   the `*` wildcard).
 - `value-objects/entity-code.ts` — trims, uppercases, converts whitespace to

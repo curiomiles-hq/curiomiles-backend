@@ -12,6 +12,7 @@ import type {
   InternalRoleController,
 } from '../controllers/internal-policy.controller.js';
 import type { InternalUserController } from '../controllers/internal-user.controller.js';
+import type { ServiceInventoryController } from '../controllers/service-inventory.controller.js';
 import type { TripController } from '../controllers/trip.controller.js';
 import { requirePermission } from '../middlewares/internal-auth.middleware.js';
 
@@ -24,6 +25,7 @@ export interface InternalAccessControllers {
   groups: InternalGroupController;
   crm: CrmInternalController;
   trips: TripController;
+  serviceInventory: ServiceInventoryController;
 }
 
 export function createInternalRouter(
@@ -190,6 +192,27 @@ export function createInternalRouter(
   router.get('/trips/:id', requirePermission(PERMISSIONS.TRIPS_READ), controllers.trips.getById);
   router.post('/trips', requirePermission(PERMISSIONS.TRIPS_MANAGE), controllers.trips.create);
   router.patch('/trips/:id', requirePermission(PERMISSIONS.TRIPS_MANAGE), controllers.trips.update);
+
+  router.get(
+    '/service-inventory',
+    requirePermission(PERMISSIONS.SERVICES_READ),
+    controllers.serviceInventory.list,
+  );
+  router.get(
+    '/service-inventory/:id',
+    requirePermission(PERMISSIONS.SERVICES_READ),
+    controllers.serviceInventory.getById,
+  );
+  router.post(
+    '/service-inventory',
+    requirePermission(PERMISSIONS.SERVICES_MANAGE),
+    controllers.serviceInventory.create,
+  );
+  router.patch(
+    '/service-inventory/:id',
+    requirePermission(PERMISSIONS.SERVICES_MANAGE),
+    controllers.serviceInventory.update,
+  );
 
   return router;
 }

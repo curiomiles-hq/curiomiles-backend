@@ -74,14 +74,15 @@ src/
 │   ├── use-cases/reference/                # region/country/city/currency queries + custom CRUD
 │   ├── use-cases/crm/                      # lead intake/list + opportunity create/list
 │   ├── use-cases/trips/                    # trip create/get/list/update
+│   ├── use-cases/services/                 # service inventory create/get/list/update
 │   ├── ports/                              # PasswordHasher, IdGenerator
-│   ├── dtos/ · mappers/                    # user, reference, CRM, trips
+│   ├── dtos/ · mappers/                    # user, reference, CRM, trips, services
 │   ├── utils/pagination.ts                 # page/limit normalization + meta
 │   └── errors/application.error.ts         # Validation/Conflict/NotFound/Forbidden
 ├── infrastructure/
 │   ├── database/mongoose/
-│   │   ├── models/reference.models.ts · crm.models.ts · trip.models.ts
-│   │   ├── repositories/                   # reference, custom reference, CRM, trip repositories
+│   │   ├── models/reference.models.ts · crm.models.ts · trip.models.ts · service-inventory.models.ts
+│   │   ├── repositories/                   # reference, custom reference, CRM, trip, service inventory repositories
 │   │   ├── mappers/ · utils/
 │   │   └── connection.ts
 │   ├── crypto/scrypt-password-hasher.ts    # PasswordHasher adapter
@@ -89,9 +90,9 @@ src/
 │   ├── config/env.ts                       # Zod-validated environment
 │   └── logging/logger.ts                   # pino factory
 ├── presentation/http/
-│   ├── controllers/{user,reference,crm,trip}.controller.ts
+│   ├── controllers/{user,reference,crm,trip,service-inventory}.controller.ts
 │   ├── routes/{api,user,reference,crm}.routes.ts · internal.routes.ts
-│   ├── schemas/{user,reference,crm,trip}.schemas.ts
+│   ├── schemas/{user,reference,crm,trip,service-inventory}.schemas.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 └── main/
     ├── container.ts                        # Ports → adapters → use cases
@@ -99,7 +100,8 @@ src/
     ├── server.ts                           # Bootstrap + graceful shutdown
     ├── setup-indexes.ts                    # Sync app-owned indexes (not reference)
     ├── seed-crm-sample.ts                  # Optional CRM demo data
-    └── seed-spd-sample.ts                  # Optional sales-performance demo data
+    ├── seed-spd-sample.ts                  # Optional sales-performance demo data
+    └── seed-service-inventory-sample.ts    # Optional stay/transport/vehicle/activity demo data
 ```
 
 ## Runtime request flow
@@ -351,6 +353,31 @@ flowchart LR
   drafts with later-step data omitted. Step 8 previews the assembled trip and
   offers Publish or Save as Draft.
 
+## Service inventory context
+
+The service inventory is an app-owned catalogue of bookable components used by
+trip building.
+
+```mermaid
+flowchart LR
+    UI[Service Inventory UI] -->|Bearer + services.read| SVC[ServiceInventoryController]
+    UI -->|Bearer + services.manage| SVC
+    SVC --> UC[Create / Get / List / Update Service Inventory Use Cases]
+    UC --> ENTITY[ServiceInventory]
+    ENTITY --> DB[(service_inventory)]
+    UC -->|destination lookup| DMS[(cities · custom_cities · countries · regions)]
+```
+
+- Records are discriminated by `type`: `stay`, `transport`, `vehicle`, or
+  `activity`, each carrying a matching details object.
+- Common fields cover name, supplier, optional DMS destination snapshot,
+  description, nullable price, currency, rate unit, and active/inactive status.
+- Reads require `internal.services.read`; onboarding and edits require
+  `internal.services.manage`.
+- Search covers name, supplier, destination, and type-specific identifiers.
+- The sample seeder is idempotent by fixed UUID and writes only to
+  `service_inventory`.
+
 ## Internal access management (RBAC)
 
 Internal staff identities are separate from website users. See
@@ -512,14 +539,14 @@ Adding a module means extending this container and the API router.
 
 ## Quality strategy
 
-| Layer          | Test style                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Slug`)                                             |
-| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                                 |
-| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                                             |
-| presentation   | HTTP integration tests with Supertest for users, reference data, custom-city CRUD, CRM, trips, and internal access |
-| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                                |
-| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                                   |
+| Layer          | Test style                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Slug`)                                                                |
+| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                                                    |
+| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                                                                |
+| presentation   | HTTP integration tests with Supertest for users, reference data, custom-city CRUD, CRM, trips, service inventory, and internal access |
+| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                                                   |
+| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                                                      |
 
 ## Decisions
 

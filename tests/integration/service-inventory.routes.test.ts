@@ -1,0 +1,293 @@
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import { ServiceInventoryModel } from '../../src/infrastructure/database/mongoose/models/service-inventory.models.js';
+import {
+  ensureInternalAdmin,
+  seedDefaultInternalRoles,
+  type SeededInternalRoles,
+} from '../../src/infrastructure/database/seed/internal-access.seeder.js';
+import {
+  closeIntegrationContext,
+  createIntegrationContext,
+  type IntegrationContext,
+} from '../support/integration-app.js';
+
+const ADMIN_EMAIL = 'services.admin@curiomiles.com';
+const ADMIN_PASSWORD = 'services-admin-password-123';
+
+const stayPayload = {
+  type: 'stay',
+  name: 'Paris Riverside Hotel',
+  supplierName: 'Riverside Hospitality',
+  destination: { cityId: 'city_paris' },
+  description: 'Boutique property near the river.',
+  status: 'active',
+  stayDetails: {
+    propertyType: 'hotel',
+    starRating: 4,
+    checkInTime: '14:00',
+    checkOutTime: '11:00',
+    amenities: ['Breakfast', 'Wi-Fi', 'Airport pickup'],
+    meals: ['breakfast', 'dinner'],
+    images: [
+      'https://cdn.curiomiles.com/stays/paris-riverside-1.jpg',
+      'https://cdn.curiomiles.com/stays/paris-riverside-2.jpg',
+    ],
+  },
+};
+
+const transportPayload = {
+  type: 'transport',
+  name: 'Mumbai Airport Transfer',
+  supplierName: 'West Coast Mobility',
+  destination: { cityId: 'city_mumbai' },
+  basePrice: 2400,
+  currency: 'INR',
+  rateUnit: 'per_transfer',
+  transportDetails: {
+    mode: 'airport_transfer',
+    origin: 'Mumbai Airport',
+    destinationPoint: 'South Mumbai hotels',
+    durationHours: 1.5,
+    capacity: 3,
+  },
+};
+
+const vehiclePayload = {
+  type: 'vehicle',
+  name: 'Tempo Traveller - 12 Seater',
+  supplierName: 'Himalaya Fleet',
+  basePrice: 7500,
+  currency: 'INR',
+  rateUnit: 'per_day',
+  vehicleDetails: {
+    vehicleType: 'van',
+    model: 'Force Traveller',
+    registrationNumber: 'DL-01-AB-1234',
+    seatCapacity: 12,
+    driverIncluded: true,
+    airConditioned: true,
+  },
+};
+
+const activityPayload = {
+  type: 'activity',
+  name: 'Versailles Skip-the-Line Tour',
+  supplierName: 'Paris Experience Co.',
+  destination: { cityId: 'city_versailles' },
+  basePrice: 4200,
+  currency: 'EUR',
+  rateUnit: 'per_person',
+  activityDetails: {
+    category: 'culture',
+    durationHours: 3,
+    difficulty: 'easy',
+    minParticipants: 1,
+    maxParticipants: 15,
+    inclusions: ['Entry ticket', 'Guide'],
+  },
+};
+
+describe('Service inventory API', () => {
+  let context: IntegrationContext;
+  let seeded: SeededInternalRoles;
+  let adminToken: string;
+
+  beforeAll(async () => {
+    context = await createIntegrationContext();
+    await ServiceInventoryModel.init();
+
+    seeded = await seedDefaultInternalRoles();
+    await ensureInternalAdmin({
+      name: 'Services Admin',
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD,
+      superAdminRoleId: seeded.superAdminRoleId,
+    });
+
+    adminToken = await login(ADMIN_EMAIL, ADMIN_PASSWORD);
+  }, 180_000);
+
+  afterAll(async () => {
+    await closeIntegrationContext(context);
+  });
+
+  beforeEach(async () => {
+    await ServiceInventoryModel.deleteMany({});
+  });
+
+  async function login(email: string, password: string): Promise<string> {
+    const response = await request(context.app)
+      .post('/api/v1/internal/auth/login')
+      .send({ email, password });
+    expect(response.status).toBe(200);
+    return response.body.data.accessToken as string;
+  }
+
+  async function createService(payload: Record<string, unknown>) {
+    const response = await request(context.app)
+      .post('/api/v1/internal/service-inventory')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(payload);
+    expect(response.status).toBe(201);
+    return response.body.data;
+  }
+
+  it('onboards stays, transports, vehicles, and activities with DMS snapshots', async () => {
+    const stay = await createService(stayPayload);
+    const transport = await createService(transportPayload);
+    const vehicle = await createService(vehiclePayload);
+    const activity = await createService(activityPayload);
+
+    for (const service of [stay, transport, vehicle, activity]) {
+      expect(service.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    }
+
+    expect(stay).toMatchObject({
+      type: 'stay',
+      name: 'Paris Riverside Hotel',
+      basePrice: null,
+      currency: 'INR',
+      rateUnit: 'per_night',
+      destination: {
+        cityId: 'city_paris',
+        name: 'Paris',
+        countryName: 'France',
+        regionName: 'Europe',
+      },
+      stayDetails: {
+        propertyType: 'hotel',
+        starRating: 4,
+        meals: ['breakfast', 'dinner'],
+      },
+    });
+    expect(stay.stayDetails.amenities).toContain('Breakfast');
+    expect(stay.stayDetails.images).toHaveLength(2);
+
+    expect(transport.transportDetails).toMatchObject({
+      mode: 'airport_transfer',
+      capacity: 3,
+    });
+    expect(vehicle.vehicleDetails).toMatchObject({
+      vehicleType: 'van',
+      seatCapacity: 12,
+      driverIncluded: true,
+    });
+    expect(activity).toMatchObject({
+      type: 'activity',
+      currency: 'EUR',
+      activityDetails: { category: 'culture', difficulty: 'easy' },
+    });
+
+    const stayList = await request(context.app)
+      .get('/api/v1/internal/service-inventory')
+      .query({ type: 'stay', q: 'Paris' })
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(stayList.status).toBe(200);
+    expect(stayList.body.meta.total).toBe(1);
+    expect(stayList.body.data[0].id).toBe(stay.id);
+
+    const vehicleList = await request(context.app)
+      .get('/api/v1/internal/service-inventory')
+      .query({ type: 'vehicle', status: 'active' })
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(vehicleList.body.meta.total).toBe(1);
+    expect(vehicleList.body.data[0].vehicleDetails.model).toBe('Force Traveller');
+  });
+
+  it('updates a service and validates type-specific details and destinations', async () => {
+    const stay = await createService(stayPayload);
+
+    const updated = await request(context.app)
+      .patch(`/api/v1/internal/service-inventory/${stay.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Paris Riverside Hotel & Spa',
+        basePrice: 21000,
+        status: 'inactive',
+        stayDetails: {
+          ...stayPayload.stayDetails,
+          starRating: 5,
+          amenities: ['Breakfast', 'Spa', 'Wi-Fi'],
+          meals: ['breakfast', 'lunch', 'dinner'],
+          images: ['https://cdn.curiomiles.com/stays/paris-riverside-1.jpg'],
+        },
+      });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({
+      name: 'Paris Riverside Hotel & Spa',
+      basePrice: null,
+      currency: 'INR',
+      rateUnit: 'per_night',
+      status: 'inactive',
+      stayDetails: {
+        starRating: 5,
+        meals: ['breakfast', 'lunch', 'dinner'],
+      },
+    });
+    expect(updated.body.data.stayDetails.amenities).toContain('Spa');
+    expect(updated.body.data.stayDetails.images).toHaveLength(1);
+
+    const missingDetails = await request(context.app)
+      .post('/api/v1/internal/service-inventory')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        type: 'stay',
+        name: 'Incomplete Stay',
+        supplierName: 'Test Supplier',
+      });
+    expect(missingDetails.status).toBe(400);
+    expect(missingDetails.body.error.code).toBe('SERVICE_DETAILS_REQUIRED');
+
+    const badDestination = await request(context.app)
+      .post('/api/v1/internal/service-inventory')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        ...stayPayload,
+        destination: { cityId: 'city_missing' },
+      });
+    expect(badDestination.status).toBe(400);
+    expect(badDestination.body.error.code).toBe('SERVICE_DESTINATION_NOT_FOUND');
+  });
+
+  it('lets viewers read service inventory but not onboard services', async () => {
+    const viewerRole = seeded.roles.find((role) => role.code === 'VIEWER');
+    expect(viewerRole).toBeDefined();
+
+    const createdUser = await request(context.app)
+      .post('/api/v1/internal/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Services Viewer',
+        email: 'services.viewer@curiomiles.com',
+        password: 'services-viewer-password-123',
+        roleIds: [viewerRole?._id],
+      });
+    expect(createdUser.status).toBe(201);
+
+    const viewerToken = await login(
+      'services.viewer@curiomiles.com',
+      'services-viewer-password-123',
+    );
+
+    const canRead = await request(context.app)
+      .get('/api/v1/internal/service-inventory')
+      .set('Authorization', `Bearer ${viewerToken}`);
+    expect(canRead.status).toBe(200);
+
+    const cannotCreate = await request(context.app)
+      .post('/api/v1/internal/service-inventory')
+      .set('Authorization', `Bearer ${viewerToken}`)
+      .send(stayPayload);
+    expect(cannotCreate.status).toBe(403);
+    expect(cannotCreate.body.error.code).toBe('ACCESS_DENIED');
+  });
+
+  it('requires authentication for service inventory', async () => {
+    const response = await request(context.app).get('/api/v1/internal/service-inventory');
+    expect(response.status).toBe(401);
+  });
+});

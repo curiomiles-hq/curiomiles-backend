@@ -17,6 +17,12 @@ import {
 } from '../application/use-cases/crm/opportunity.use-cases.js';
 import { GetSalesPerformanceUseCase } from '../application/use-cases/crm/sales-performance.use-case.js';
 import {
+  CreateServiceInventoryUseCase,
+  GetServiceInventoryUseCase,
+  ListServiceInventoryUseCase,
+  UpdateServiceInventoryUseCase,
+} from '../application/use-cases/services/service-inventory.use-cases.js';
+import {
   CreateTripUseCase,
   GetTripUseCase,
   ListTripsUseCase,
@@ -109,6 +115,7 @@ import { MongooseInternalGroupRepository } from '../infrastructure/database/mong
 import { MongooseInternalRoleRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-role.repository.js';
 import { MongooseInternalUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-user.repository.js';
 import { MongooseRegionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-region.repository.js';
+import { MongooseServiceInventoryRepository } from '../infrastructure/database/mongoose/repositories/mongoose-service-inventory.repository.js';
 import { MongooseTripRepository } from '../infrastructure/database/mongoose/repositories/mongoose-trip.repository.js';
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
 import { MongooseFreshLeadRepository } from '../infrastructure/database/mongoose/repositories/crm/mongoose-fresh-lead.repository.js';
@@ -129,6 +136,7 @@ import {
   InternalRoleController,
 } from '../presentation/http/controllers/internal-policy.controller.js';
 import { InternalUserController } from '../presentation/http/controllers/internal-user.controller.js';
+import { ServiceInventoryController } from '../presentation/http/controllers/service-inventory.controller.js';
 import { TripController } from '../presentation/http/controllers/trip.controller.js';
 import {
   CityController,
@@ -223,6 +231,25 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     new CreateOpportunityUseCase(opportunityRepository, freshLeadRepository, idGenerator),
     new ListOpportunitiesUseCase(opportunityRepository),
     new GetSalesPerformanceUseCase(salesPerformanceRepository),
+  );
+
+  const serviceInventoryRepository = new MongooseServiceInventoryRepository();
+  const serviceInventoryController = new ServiceInventoryController(
+    new ListServiceInventoryUseCase(serviceInventoryRepository),
+    new GetServiceInventoryUseCase(serviceInventoryRepository),
+    new CreateServiceInventoryUseCase(
+      serviceInventoryRepository,
+      cityRepository,
+      countryRepository,
+      regionRepository,
+      idGenerator,
+    ),
+    new UpdateServiceInventoryUseCase(
+      serviceInventoryRepository,
+      cityRepository,
+      countryRepository,
+      regionRepository,
+    ),
   );
 
   const tripRepository = new MongooseTripRepository();
@@ -370,6 +397,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
       groups: internalGroupController,
       crm: crmInternalController,
       trips: tripController,
+      serviceInventory: serviceInventoryController,
     },
     internalAuthMiddleware,
   };

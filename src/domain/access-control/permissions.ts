@@ -15,6 +15,8 @@ export const PERMISSIONS = {
   CRM_MANAGE: 'internal.crm.manage',
   TRIPS_READ: 'internal.trips.read',
   TRIPS_MANAGE: 'internal.trips.manage',
+  SERVICES_READ: 'internal.services.read',
+  SERVICES_MANAGE: 'internal.services.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -53,6 +55,11 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   {
     code: PERMISSIONS.TRIPS_MANAGE,
     description: 'Create and update trip catalogue records',
+  },
+  { code: PERMISSIONS.SERVICES_READ, description: 'Read service inventory records' },
+  {
+    code: PERMISSIONS.SERVICES_MANAGE,
+    description: 'Create and update service inventory records',
   },
 ];
 

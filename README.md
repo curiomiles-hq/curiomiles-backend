@@ -131,16 +131,17 @@ Health is at `/health`; all business endpoints are under `/api/v1`. Full
 contracts, examples, pagination, data ownership, and attribution are in
 [`docs/api.md`](docs/api.md).
 
-| Area           | Endpoints                                                                                                                                                                                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Users          | `POST /users`, `GET /users`, `GET /users/:id`                                                                                                                                                                                                                            |
-| Regions        | `GET /regions`, `GET /regions/:id`, `GET /regions/:id/countries`, `POST /regions`                                                                                                                                                                                        |
-| Countries      | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                                                                                                                                                                      |
-| Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`, `PATCH /cities/:id`, `DELETE /cities/:id`                                                                                                                                                          |
-| Currencies     | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                                                             |
-| CRM            | `POST /crm/leads` (public intake); `/internal/crm/leads` (filtered list/detail/update, activities, notes, bookings), `/internal/crm/leads/utm-options`, `/internal/crm/sales-performance`, `/internal/crm/assignees`, `/internal/crm/opportunities`                      |
-| Trips          | `/internal/trips` (list/detail/create/update), product UUIDs, DMS destinations, itinerary days, inclusions/exclusions, hero media, vibe/FOMO, reviews, trip captain, FAQ                                                                                                 |
-| Internal tools | `POST /internal/auth/login`, `POST /internal/auth/google`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
+| Area              | Endpoints                                                                                                                                                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Users             | `POST /users`, `GET /users`, `GET /users/:id`                                                                                                                                                                                                                            |
+| Regions           | `GET /regions`, `GET /regions/:id`, `GET /regions/:id/countries`, `POST /regions`                                                                                                                                                                                        |
+| Countries         | `GET /countries`, `GET /countries/:id`, `GET /countries/:id/cities`                                                                                                                                                                                                      |
+| Cities            | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`, `PATCH /cities/:id`, `DELETE /cities/:id`                                                                                                                                                          |
+| Currencies        | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                                                             |
+| CRM               | `POST /crm/leads` (public intake); `/internal/crm/leads` (filtered list/detail/update, activities, notes, bookings), `/internal/crm/leads/utm-options`, `/internal/crm/sales-performance`, `/internal/crm/assignees`, `/internal/crm/opportunities`                      |
+| Trips             | `/internal/trips` (list/detail/create/update), product UUIDs, DMS destinations, itinerary days, inclusions/exclusions, hero media, vibe/FOMO, reviews, trip captain, FAQ                                                                                                 |
+| Service inventory | `/internal/service-inventory` (list/detail/create/update) for stays, transport, vehicles, and activities with optional DMS destinations                                                                                                                                  |
+| Internal tools    | `POST /internal/auth/login`, `POST /internal/auth/google`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
 
 List endpoints default to 20 items (max 100) and return `{ data, meta }`. City
 search is a case-insensitive name prefix; nearby results are sorted by distance.
@@ -231,23 +232,24 @@ with a `leadId` requires the lead to have an assigned salesperson first.
 
 ## Scripts
 
-| Script                        | Purpose                                            |
-| ----------------------------- | -------------------------------------------------- |
-| `npm run dev`                 | Watch mode with tsx                                |
-| `npm run build`               | Compile to `dist/`                                 |
-| `npm start`                   | Run the compiled server                            |
-| `npm run typecheck`           | `tsc --noEmit` over source + tests                 |
-| `npm run lint`                | ESLint (includes layer-boundary rules)             |
-| `npm run format`              | Prettier write                                     |
-| `npm test`                    | All tests                                          |
-| `npm run test:unit`           | Unit tests only (fast, no DB)                      |
-| `npm run test:integration`    | HTTP tests with in-memory MongoDB                  |
-| `npm run test:coverage`       | Coverage report (V8)                               |
-| `npm run db:up` / `db:down`   | Start/stop local MongoDB via Docker                |
-| `npm run setup:indexes`       | Sync app-owned MongoDB indexes                     |
-| `npm run seed:crm-sample`     | Seed sample CRM leads and opportunities            |
-| `npm run seed:spd-sample`     | Enrich CRM samples for Sales Performance Dashboard |
-| `npm run seed:internal-admin` | Seed internal roles + bootstrap admin              |
+| Script                           | Purpose                                                |
+| -------------------------------- | ------------------------------------------------------ |
+| `npm run dev`                    | Watch mode with tsx                                    |
+| `npm run build`                  | Compile to `dist/`                                     |
+| `npm start`                      | Run the compiled server                                |
+| `npm run typecheck`              | `tsc --noEmit` over source + tests                     |
+| `npm run lint`                   | ESLint (includes layer-boundary rules)                 |
+| `npm run format`                 | Prettier write                                         |
+| `npm test`                       | All tests                                              |
+| `npm run test:unit`              | Unit tests only (fast, no DB)                          |
+| `npm run test:integration`       | HTTP tests with in-memory MongoDB                      |
+| `npm run test:coverage`          | Coverage report (V8)                                   |
+| `npm run db:up` / `db:down`      | Start/stop local MongoDB via Docker                    |
+| `npm run setup:indexes`          | Sync app-owned MongoDB indexes                         |
+| `npm run seed:crm-sample`        | Seed sample CRM leads and opportunities                |
+| `npm run seed:spd-sample`        | Enrich CRM samples for Sales Performance Dashboard     |
+| `npm run seed:service-inventory` | Seed sample stays, transport, vehicles, and activities |
+| `npm run seed:internal-admin`    | Seed internal roles + bootstrap admin                  |
 
 The first integration run downloads a MongoDB binary for
 `mongodb-memory-server`; it is cached for subsequent runs.
@@ -279,18 +281,19 @@ Environment variables are validated with Zod at startup (`src/infrastructure/con
 
 The geographic reference dataset is imported into MongoDB ahead of the app:
 
-| Collection                                               | Documents | Access                                                      |
-| -------------------------------------------------------- | --------- | ----------------------------------------------------------- |
-| `regions`                                                | 31        | Read-only: 7 continents + 24 subregions                     |
-| `countries`                                              | 252       | Read-only                                                   |
-| `currencies`                                             | 181       | Read-only                                                   |
-| `cities`                                                 | 172,220   | Read-only; every city is a destination in the tools         |
-| `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions; custom cities support CRUD             |
-| `crm_fresh_leads`                                        | grows     | Public lead intake; internal read                           |
-| `crm_opportunities`                                      | grows     | Internal CRM opportunity creation and read                  |
-| `trips`                                                  | grows     | Internal trip catalogue products, destinations, itineraries |
-| `app_users`                                              | grows     | Website accounts (existing user API; website auth later)    |
-| `internal_users`                                         | grows     | Internal staff accounts managed through IAM                 |
+| Collection                                               | Documents | Access                                                       |
+| -------------------------------------------------------- | --------- | ------------------------------------------------------------ |
+| `regions`                                                | 31        | Read-only: 7 continents + 24 subregions                      |
+| `countries`                                              | 252       | Read-only                                                    |
+| `currencies`                                             | 181       | Read-only                                                    |
+| `cities`                                                 | 172,220   | Read-only; every city is a destination in the tools          |
+| `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions; custom cities support CRUD              |
+| `crm_fresh_leads`                                        | grows     | Public lead intake; internal read                            |
+| `crm_opportunities`                                      | grows     | Internal CRM opportunity creation and read                   |
+| `trips`                                                  | grows     | Internal trip catalogue products, destinations, itineraries  |
+| `service_inventory`                                      | grows     | Stays, transport, vehicles, and activities for trip building |
+| `app_users`                                              | grows     | Website accounts (existing user API; website auth later)     |
+| `internal_users`                                         | grows     | Internal staff accounts managed through IAM                  |
 
 - There is **no `destinations` collection**. Cities are the destination records.
 - Reference collections are **never modified** by the API. Re-importing the
@@ -314,6 +317,7 @@ Run once per environment (app-owned collections only):
 npm run setup:indexes
 npm run seed:crm-sample   # optional: 10 leads + 2 opportunities
 npm run seed:spd-sample   # optional: demo assignments, won leads, and 9 bookings
+npm run seed:service-inventory   # optional: stays, transport, vehicles, and activities
 ```
 
 `seed:spd-sample` is idempotent. It creates demo salespeople Priya Sharma and

@@ -139,6 +139,7 @@ contracts, examples, pagination, data ownership, and attribution are in
 | Cities         | `GET /cities`, `GET /cities/near`, `GET /cities/:id`, `POST /cities`, `PATCH /cities/:id`, `DELETE /cities/:id`                                                                                                                                                          |
 | Currencies     | `GET /currencies`, `GET /currencies/:id`, `POST /currencies`                                                                                                                                                                                                             |
 | CRM            | `POST /crm/leads` (public intake); `/internal/crm/leads` (filtered list/detail/update, activities, notes, bookings), `/internal/crm/leads/utm-options`, `/internal/crm/sales-performance`, `/internal/crm/assignees`, `/internal/crm/opportunities`                      |
+| Trips          | `/internal/trips` (list/detail/create/update), product UUIDs, DMS destinations, itinerary days, inclusions/exclusions, hero media, vibe/FOMO, reviews, trip captain, FAQ                                                                                                 |
 | Internal tools | `POST /internal/auth/login`, `POST /internal/auth/google`, `GET /internal/auth/me`, `POST /internal/auth/change-password`, `GET /internal/permissions`, CRUD `/internal/users`, `/internal/departments`, `/internal/designations`, `/internal/roles`, `/internal/groups` |
 
 List endpoints default to 20 items (max 100) and return `{ data, meta }`. City
@@ -278,17 +279,18 @@ Environment variables are validated with Zod at startup (`src/infrastructure/con
 
 The geographic reference dataset is imported into MongoDB ahead of the app:
 
-| Collection                                               | Documents | Access                                                   |
-| -------------------------------------------------------- | --------- | -------------------------------------------------------- |
-| `regions`                                                | 31        | Read-only: 7 continents + 24 subregions                  |
-| `countries`                                              | 252       | Read-only                                                |
-| `currencies`                                             | 181       | Read-only                                                |
-| `cities`                                                 | 172,220   | Read-only; every city is a destination in the tools      |
-| `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions; custom cities support CRUD          |
-| `crm_fresh_leads`                                        | grows     | Public lead intake; internal read                        |
-| `crm_opportunities`                                      | grows     | Internal CRM opportunity creation and read               |
-| `app_users`                                              | grows     | Website accounts (existing user API; website auth later) |
-| `internal_users`                                         | grows     | Internal staff accounts managed through IAM              |
+| Collection                                               | Documents | Access                                                      |
+| -------------------------------------------------------- | --------- | ----------------------------------------------------------- |
+| `regions`                                                | 31        | Read-only: 7 continents + 24 subregions                     |
+| `countries`                                              | 252       | Read-only                                                   |
+| `currencies`                                             | 181       | Read-only                                                   |
+| `cities`                                                 | 172,220   | Read-only; every city is a destination in the tools         |
+| `custom_regions` / `custom_currencies` / `custom_cities` | grows     | App-owned additions; custom cities support CRUD             |
+| `crm_fresh_leads`                                        | grows     | Public lead intake; internal read                           |
+| `crm_opportunities`                                      | grows     | Internal CRM opportunity creation and read                  |
+| `trips`                                                  | grows     | Internal trip catalogue products, destinations, itineraries |
+| `app_users`                                              | grows     | Website accounts (existing user API; website auth later)    |
+| `internal_users`                                         | grows     | Internal staff accounts managed through IAM                 |
 
 - There is **no `destinations` collection**. Cities are the destination records.
 - Reference collections are **never modified** by the API. Re-importing the

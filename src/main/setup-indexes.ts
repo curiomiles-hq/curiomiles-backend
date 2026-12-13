@@ -14,6 +14,7 @@ import {
   CrmFreshLeadModel,
   CrmOpportunityModel,
 } from '../infrastructure/database/mongoose/models/crm.models.js';
+import { TripModel } from '../infrastructure/database/mongoose/models/trip.models.js';
 import {
   CustomCityModel,
   CustomCurrencyModel,
@@ -45,9 +46,12 @@ async function main(): Promise<void> {
       InternalUserModel.syncIndexes(),
       CrmFreshLeadModel.syncIndexes(),
       CrmOpportunityModel.syncIndexes(),
+      TripModel.syncIndexes(),
     ]);
 
-    logger.info('Indexes synchronized for custom reference, internal access, and CRM collections.');
+    logger.info(
+      'Indexes synchronized for custom reference, internal access, CRM, and trip collections.',
+    );
   } finally {
     await disconnectFromDatabase();
   }

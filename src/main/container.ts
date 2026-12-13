@@ -17,6 +17,12 @@ import {
 } from '../application/use-cases/crm/opportunity.use-cases.js';
 import { GetSalesPerformanceUseCase } from '../application/use-cases/crm/sales-performance.use-case.js';
 import {
+  CreateTripUseCase,
+  GetTripUseCase,
+  ListTripsUseCase,
+  UpdateTripUseCase,
+} from '../application/use-cases/trips/trip.use-cases.js';
+import {
   ChangeInternalPasswordUseCase,
   GetCurrentInternalUserUseCase,
   LoginInternalUserUseCase,
@@ -103,6 +109,7 @@ import { MongooseInternalGroupRepository } from '../infrastructure/database/mong
 import { MongooseInternalRoleRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-role.repository.js';
 import { MongooseInternalUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-user.repository.js';
 import { MongooseRegionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-region.repository.js';
+import { MongooseTripRepository } from '../infrastructure/database/mongoose/repositories/mongoose-trip.repository.js';
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
 import { MongooseFreshLeadRepository } from '../infrastructure/database/mongoose/repositories/crm/mongoose-fresh-lead.repository.js';
 import { MongooseOpportunityRepository } from '../infrastructure/database/mongoose/repositories/crm/mongoose-opportunity.repository.js';
@@ -122,6 +129,7 @@ import {
   InternalRoleController,
 } from '../presentation/http/controllers/internal-policy.controller.js';
 import { InternalUserController } from '../presentation/http/controllers/internal-user.controller.js';
+import { TripController } from '../presentation/http/controllers/trip.controller.js';
 import {
   CityController,
   CountryController,
@@ -215,6 +223,26 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     new CreateOpportunityUseCase(opportunityRepository, freshLeadRepository, idGenerator),
     new ListOpportunitiesUseCase(opportunityRepository),
     new GetSalesPerformanceUseCase(salesPerformanceRepository),
+  );
+
+  const tripRepository = new MongooseTripRepository();
+  const tripController = new TripController(
+    new ListTripsUseCase(tripRepository),
+    new GetTripUseCase(tripRepository),
+    new CreateTripUseCase(
+      tripRepository,
+      cityRepository,
+      countryRepository,
+      regionRepository,
+      idGenerator,
+    ),
+    new UpdateTripUseCase(
+      tripRepository,
+      cityRepository,
+      countryRepository,
+      regionRepository,
+      idGenerator,
+    ),
   );
 
   const departmentRepository = new MongooseDepartmentRepository();
@@ -341,6 +369,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
       roles: internalRoleController,
       groups: internalGroupController,
       crm: crmInternalController,
+      trips: tripController,
     },
     internalAuthMiddleware,
   };

@@ -12,6 +12,7 @@ import type {
   InternalRoleController,
 } from '../controllers/internal-policy.controller.js';
 import type { InternalUserController } from '../controllers/internal-user.controller.js';
+import type { TripController } from '../controllers/trip.controller.js';
 import { requirePermission } from '../middlewares/internal-auth.middleware.js';
 
 export interface InternalAccessControllers {
@@ -22,6 +23,7 @@ export interface InternalAccessControllers {
   roles: InternalRoleController;
   groups: InternalGroupController;
   crm: CrmInternalController;
+  trips: TripController;
 }
 
 export function createInternalRouter(
@@ -183,6 +185,11 @@ export function createInternalRouter(
     requirePermission(PERMISSIONS.CRM_MANAGE),
     controllers.crm.createOpportunity,
   );
+
+  router.get('/trips', requirePermission(PERMISSIONS.TRIPS_READ), controllers.trips.list);
+  router.get('/trips/:id', requirePermission(PERMISSIONS.TRIPS_READ), controllers.trips.getById);
+  router.post('/trips', requirePermission(PERMISSIONS.TRIPS_MANAGE), controllers.trips.create);
+  router.patch('/trips/:id', requirePermission(PERMISSIONS.TRIPS_MANAGE), controllers.trips.update);
 
   return router;
 }

@@ -522,13 +522,33 @@ data may be omitted while saving a draft:
   "description": "Seven days across Paris and Lyon.",
   "visibility": "public",
   "lifecycle": "draft",
-  "publishVersion": "1.0"
+  "publishVersion": "1.0",
+  "content": {
+    "time": 1730000000000,
+    "version": "2.31.7",
+    "blocks": [
+      { "id": "block-1", "type": "header", "data": { "text": "Trip highlights", "level": 2 } },
+      {
+        "id": "block-2",
+        "type": "paragraph",
+        "data": { "text": "A slow journey through France." }
+      },
+      {
+        "id": "block-3",
+        "type": "checklist",
+        "data": { "items": [{ "text": "Seine dinner cruise", "checked": false }] }
+      }
+    ]
+  }
 }
 ```
 
 The server generates the UUID returned as `productId`. `operatedBy` is
 `in_house` or `partner`; `visibility` is `public` or `internal`; `lifecycle` is
-`draft`, `in_review`, or `published`.
+`draft`, `in_review`, or `published`. `content` stores the Notion-style
+Editor.js output from the Content Block editor: up to 200 blocks with unique ids,
+a `type`, and an object `data`, capped at 500,000 serialized characters. Send an
+empty `blocks` array to clear it.
 
 Save trip setup with destinations chosen from the DMS city catalogue:
 

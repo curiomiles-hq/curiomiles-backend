@@ -12,6 +12,7 @@ import {
   TRIP_TYPES,
   TRIP_VISIBILITIES,
   type TripCaptain,
+  type TripContent,
   type TripDayComponent,
   type TripDepartureMode,
   type TripDestination,
@@ -56,6 +57,7 @@ export interface TripDocument {
   reviews: TripReview[];
   tripCaptain: TripCaptain | null;
   faqs: TripFaq[];
+  content: TripContent;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -245,6 +247,10 @@ const tripSchema = new Schema<TripDocument>(
     reviews: { type: [reviewSchema], default: [] },
     tripCaptain: { type: captainSchema, default: null },
     faqs: { type: [faqSchema], default: [] },
+    content: {
+      type: Schema.Types.Mixed,
+      default: () => ({ time: null, version: '', blocks: [] }),
+    },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },

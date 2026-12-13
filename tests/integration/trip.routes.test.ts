@@ -272,6 +272,27 @@ describe('Trip catalogue API', () => {
             answer: 'Yes, arrival and departure transfers are included.',
           },
         ],
+        content: {
+          time: 1730000000000,
+          version: '2.31.7',
+          blocks: [
+            {
+              id: 'content-header',
+              type: 'header',
+              data: { text: 'Trip highlights', level: 2 },
+            },
+            {
+              id: 'content-paragraph',
+              type: 'paragraph',
+              data: { text: 'A slow journey through France.' },
+            },
+            {
+              id: 'content-list',
+              type: 'list',
+              data: { style: 'unordered', items: ['Art', 'Food'] },
+            },
+          ],
+        },
       });
 
     expect(completed.status).toBe(200);
@@ -309,6 +330,15 @@ describe('Trip catalogue API', () => {
       question: 'Is airport pickup included?',
     });
     expect(completed.body.data.faqs[0].id).toBeTruthy();
+    expect(completed.body.data.content).toMatchObject({
+      time: 1730000000000,
+      version: '2.31.7',
+    });
+    expect(completed.body.data.content.blocks).toHaveLength(3);
+    expect(completed.body.data.content.blocks[0]).toMatchObject({
+      type: 'header',
+      data: { text: 'Trip highlights', level: 2 },
+    });
 
     const list = await request(context.app)
       .get('/api/v1/internal/trips')
@@ -324,6 +354,7 @@ describe('Trip catalogue API', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(detail.status).toBe(200);
     expect(detail.body.data.tripCode).toBe('TRIP-PARIS-001');
+    expect(detail.body.data.content.blocks).toHaveLength(3);
   });
 
   it('validates day components and keeps the requested order', async () => {

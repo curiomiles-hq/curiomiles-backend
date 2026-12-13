@@ -1,5 +1,6 @@
 import type {
   TripCaptain,
+  TripContent,
   TripDayComponent,
   TripDayKind,
   TripDepartureMode,
@@ -54,6 +55,7 @@ export interface TripDTO {
   reviews: TripReview[];
   tripCaptain: TripCaptain | null;
   faqs: TripFaq[];
+  content: TripContent;
   createdAt: string;
   updatedAt: string;
 }

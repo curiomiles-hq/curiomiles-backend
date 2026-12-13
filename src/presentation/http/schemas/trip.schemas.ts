@@ -116,6 +116,18 @@ const faqInputSchema = z.object({
   answer: z.string().trim().min(1).max(3_000),
 });
 
+const contentBlockInputSchema = z.object({
+  id: z.string().trim().min(1).max(100),
+  type: z.string().trim().min(1).max(50),
+  data: z.record(z.string(), z.unknown()),
+});
+
+const contentInputSchema = z.object({
+  time: z.number().nonnegative().nullable().optional(),
+  version: z.string().trim().max(20).optional(),
+  blocks: z.array(contentBlockInputSchema).max(200).optional(),
+});
+
 const sharedTripShape = {
   operatedBy: z.enum(TRIP_OPERATED_BY).optional(),
   summary: optionalText(1_000),
@@ -141,6 +153,7 @@ const sharedTripShape = {
   reviews: z.array(reviewInputSchema).max(50).optional(),
   tripCaptain: captainSchema.nullable().optional(),
   faqs: z.array(faqInputSchema).max(50).optional(),
+  content: contentInputSchema.optional(),
 };
 
 export const createTripSchema = z.object({

@@ -361,10 +361,12 @@ totalPages}`.
     inclusion/exclusion lists;
   - stores destination snapshots (`cityId`, name, country, region), the
     day-by-day itinerary, hero media, vibe/FOMO fields, reviews, optional trip
-    captain snapshot, FAQs, and UUID product id;
+    captain snapshot, FAQs, an Editor.js content block, and UUID product id;
   - validates day components: at most 30 per day with unique ids, stay/activity
     names, transfer endpoints among trip destinations with travel time and
     mode, and meal lists with optional notes;
+  - validates content blocks: unique ids, block type, object data, and the
+    block-count and serialized-size caps;
   - validates media URLs, 0–5 vibe rating, FOMO count bounds, review ratings and
     limits, captain contact data, and FAQ limits;
   - `tripDayLabel` derives `Start Day` / `Day N` / `End Day`;
@@ -389,8 +391,8 @@ totalPages}`.
 
 - `models/trip.models.ts` — `trips` collection with nested destination,
   itinerary-day and day-component, hero-media, vibe/FOMO, review, captain, and
-  FAQ schemas, unique slug index, partial unique trip-code index, updated-at
-  index, and lifecycle/visibility index.
+  FAQ schemas plus a Mixed Editor.js content field, unique slug index, partial
+  unique trip-code index, updated-at index, and lifecycle/visibility index.
 - `mappers/trip.mapper.ts` — explicit nested field mapping plus fallbacks for
   older trip documents created before media/vibe/social fields existed, so
   Mongoose subdocument internals never leak into API responses.
@@ -401,15 +403,18 @@ totalPages}`.
 ### Presentation
 
 - `schemas/trip.schemas.ts` — create/update/step payloads, destination ids,
-  itinerary day and day-component inputs, inclusion/exclusion arrays, and list
-  query filters.
+  itinerary day and day-component inputs, Editor.js content blocks,
+  inclusion/exclusion arrays, and list query filters.
 - `controllers/trip.controller.ts` — list, detail, create, and update handlers.
 - `routes/internal.routes.ts` — `/internal/trips` routes guarded by
   `internal.trips.read` / `internal.trips.manage`.
 - Frontend `TripEditorPage` orchestrates eight steps: product, setup/destinations,
   itinerary, inclusions/exclusions, media, vibe/FOMO, reviews/captain/FAQ, and
   preview/publish. `MediaStep`, `VibeMeterStep`, `ReviewsFaqStep`, and
-  `TripPreviewStep` are standalone components. `ItineraryStep` exposes the
+  `TripPreviewStep` are standalone components. Product Detail embeds
+  `ContentBlockEditor`, an Editor.js canvas with paragraph, heading, list,
+  checklist, quote, and divider tools; its JSON is saved with the trip and
+  rendered in the preview. `ItineraryStep` exposes the
   day-by-day component builder: stay and activity options load from Service
   Inventory, transfers use trip destinations with travel time and mode, the
   Add meal form uses checkbox selection so any or all meals become one

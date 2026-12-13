@@ -109,6 +109,15 @@ export function toDomainTrip(document: TripDocument): Trip {
       question: faq.question,
       answer: faq.answer,
     })),
+    content: {
+      time: document.content?.time ?? null,
+      version: document.content?.version ?? '',
+      blocks: (document.content?.blocks ?? []).map((block) => ({
+        id: block.id,
+        type: block.type,
+        data: block.data ?? {},
+      })),
+    },
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
   };
@@ -146,6 +155,7 @@ export function toPersistenceTrip(trip: Trip): TripDocument {
     reviews: props.reviews,
     tripCaptain: props.tripCaptain,
     faqs: props.faqs,
+    content: props.content,
     createdAt: props.createdAt,
     updatedAt: props.updatedAt,
   };

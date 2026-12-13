@@ -150,6 +150,30 @@ export interface TripFaq {
   answer: string;
 }
 
+export interface TripContentBlock {
+  id: string;
+  type: string;
+  data: Record<string, unknown>;
+}
+
+export interface TripContent {
+  time: number | null;
+  version: string;
+  blocks: TripContentBlock[];
+}
+
+export interface TripContentBlockInput {
+  id: string;
+  type: string;
+  data: Record<string, unknown>;
+}
+
+export interface TripContentInput {
+  time?: number | null;
+  version?: string;
+  blocks?: TripContentBlockInput[];
+}
+
 export interface TripProps {
   id: string;
   operatedBy: TripOperatedBy;
@@ -178,6 +202,7 @@ export interface TripProps {
   reviews: TripReview[];
   tripCaptain: TripCaptain | null;
   faqs: TripFaq[];
+  content: TripContent;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -210,13 +235,15 @@ export interface CreateTripInput {
   reviews?: TripReview[];
   tripCaptain?: TripCaptain | null;
   faqs?: TripFaq[];
+  content?: TripContentInput;
   now?: Date;
 }
 
 export type UpdateTripInput = Partial<
-  Omit<TripProps, 'id' | 'createdAt' | 'updatedAt' | 'itinerary'>
+  Omit<TripProps, 'id' | 'createdAt' | 'updatedAt' | 'itinerary' | 'content'>
 > & {
   itinerary?: TripItineraryDayInput[];
+  content?: TripContentInput;
   now?: Date;
 };
 
@@ -254,6 +281,11 @@ const FAQ_QUESTION_MAX = 300;
 const FAQ_ANSWER_MAX = 3_000;
 const MAX_REVIEWS = 50;
 const MAX_FAQS = 50;
+const MAX_CONTENT_BLOCKS = 200;
+const CONTENT_BLOCK_ID_MAX = 100;
+const CONTENT_BLOCK_TYPE_MAX = 50;
+const CONTENT_VERSION_MAX = 20;
+const CONTENT_JSON_MAX = 500_000;
 
 function normalizeText(value: string | null | undefined): string {
   return (value ?? '').trim();
@@ -758,6 +790,59 @@ function normalizeFaqs(faqs: TripFaq[]): TripFaq[] {
   });
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeContent(input: TripContentInput | null | undefined): TripContent {
+  const blocks = input?.blocks ?? [];
+  if (blocks.length > MAX_CONTENT_BLOCKS) {
+    throw new DomainError(
+      `A content block can have at most ${MAX_CONTENT_BLOCKS} editor blocks.`,
+      'INVALID_TRIP_CONTENT',
+    );
+  }
+
+  const seen = new Set<string>();
+  const normalizedBlocks = blocks.map((block) => {
+    const id = normalizeText(block.id);
+    if (!id || id.length > CONTENT_BLOCK_ID_MAX || seen.has(id)) {
+      throw new DomainError(
+        'Content block ids must be present and unique.',
+        'INVALID_TRIP_CONTENT',
+      );
+    }
+    seen.add(id);
+
+    const type = normalizeText(block.type);
+    if (!type || type.length > CONTENT_BLOCK_TYPE_MAX) {
+      throw new DomainError('Content block type is invalid.', 'INVALID_TRIP_CONTENT');
+    }
+    if (!isPlainObject(block.data)) {
+      throw new DomainError('Content block data must be an object.', 'INVALID_TRIP_CONTENT');
+    }
+
+    return { id, type, data: block.data };
+  });
+
+  const time = input?.time ?? null;
+  if (time !== null && (!Number.isFinite(time) || time < 0)) {
+    throw new DomainError('Content block timestamp is invalid.', 'INVALID_TRIP_CONTENT');
+  }
+  const version = normalizeOptionalText(
+    input?.version,
+    'Content block version',
+    CONTENT_VERSION_MAX,
+    'INVALID_TRIP_CONTENT',
+  );
+
+  const content: TripContent = { time, version, blocks: normalizedBlocks };
+  if (JSON.stringify(content).length > CONTENT_JSON_MAX) {
+    throw new DomainError('Content block is too large.', 'INVALID_TRIP_CONTENT');
+  }
+  return content;
+}
+
 export function tripDayLabel(day: Pick<TripItineraryDay, 'kind' | 'dayNumber'>): string {
   if (day.kind === 'start') {
     return 'Start Day';
@@ -885,6 +970,7 @@ export class Trip {
       reviews: normalizeReviews(input.reviews ?? []),
       tripCaptain: normalizeCaptain(input.tripCaptain),
       faqs: normalizeFaqs(input.faqs ?? []),
+      content: normalizeContent(input.content),
       createdAt: now,
       updatedAt: now,
     });
@@ -1048,6 +1134,7 @@ export class Trip {
           ? normalizeCaptain(input.tripCaptain)
           : this.props.tripCaptain,
       faqs: input.faqs !== undefined ? normalizeFaqs(input.faqs) : this.props.faqs,
+      content: input.content !== undefined ? normalizeContent(input.content) : this.props.content,
       updatedAt: now,
     });
   }
@@ -1143,6 +1230,15 @@ export class Trip {
   get faqs(): TripFaq[] {
     return this.props.faqs.map((faq) => ({ ...faq }));
   }
+  get content(): TripContent {
+    return {
+      ...this.props.content,
+      blocks: this.props.content.blocks.map((block) => ({
+        ...block,
+        data: { ...block.data },
+      })),
+    };
+  }
   get createdAt(): Date {
     return this.props.createdAt;
   }
@@ -1161,6 +1257,7 @@ export class Trip {
       reviews: this.reviews,
       tripCaptain: this.tripCaptain,
       faqs: this.faqs,
+      content: this.content,
     };
   }
 }

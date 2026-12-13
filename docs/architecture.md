@@ -346,6 +346,10 @@ flowchart LR
 - Hero media is currently entered as direct http(s) image URLs; the Media Library
   picker will replace that input. Reviews and trip captains are manually entered
   snapshots until Review Management and Trip Captain services exist.
+- Product Detail stores an Editor.js content block (paragraphs, headings, lists,
+  checklists, quotes, dividers) for Notion-style long-form trip copy. The block
+  ids, types, object data, count, and serialized size are validated by the
+  domain; the preview renders the blocks as read-only text.
 - Stay, transfer, activity, and meal components are persisted inside each
   itinerary day in array order. Stays and activities may reference Service
   Inventory ids, transfers connect two trip destinations with travel time and

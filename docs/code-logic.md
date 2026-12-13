@@ -165,8 +165,10 @@ adapters are instantiated.
 ### `src/main/app.ts`
 
 `createApp` receives env, logger, and container and applies middleware in order:
-helmet → CORS → JSON body parser (1 MB) → pino-http → `/health` → `/api/v1` →
-404 → error handler. Exported separately so integration tests can run without a
+helmet → CORS → JSON body parser (1 MB) → pino-http → `/health` → optional
+`beforeApiRoutes` → `/api/v1` → 404 → error handler. `beforeApiRoutes` is
+mounted only at `/api/v1`; serverless entrypoints use it to wait for the
+database connection. Exported separately so integration tests can run without a
 listening server.
 
 ### `src/main/server.ts`
@@ -176,6 +178,16 @@ listening server.
 - Graceful shutdown on `SIGINT`/`SIGTERM`: closes the HTTP server, disconnects
   MongoDB, exits 0; force-exits after 10 seconds.
 - Startup failures log to stderr and exit 1.
+
+### `src/server.ts`
+
+- Vercel serverless entrypoint. Vercel detects Express from a `server`, `app`,
+  or `index` file at the root or in `src/`, so this file must keep its name.
+- Default-exports the app created by `createApp`; it never calls `listen`.
+- Caches one MongoDB connection promise per function instance and retries after
+  a failed attempt. A `beforeApiRoutes` middleware awaits it before `/api/v1`
+  routes run, so requests do not race the cold-start connection.
+- `/health` and unmatched non-API paths do not wait for the database.
 
 ### Operational scripts
 

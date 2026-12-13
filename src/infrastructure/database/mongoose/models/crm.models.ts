@@ -1,10 +1,16 @@
 import mongoose, { Schema } from 'mongoose';
 
 import {
+  BOOKING_ADD_ON_SERVICES,
+  BOOKING_DEDUCTIBLE_SERVICES,
   FRESH_LEAD_STATUSES,
   LEAD_ACTIVITY_CHANNELS,
   LEAD_BOOKING_KINDS,
   type AssignedUser,
+  type BookingAddOn,
+  type BookingDeductible,
+  type BookingPricing,
+  type BookingPrimaryTraveller,
   type FreshLeadStatus,
   type LeadActivity,
   type LeadBooking,
@@ -153,6 +159,54 @@ const noteSchema = new Schema<LeadNote>(
   nestedOptions,
 );
 
+const bookingPrimaryTravellerSchema = new Schema<BookingPrimaryTraveller>(
+  {
+    name: { type: String, required: true, trim: true },
+    email: { type: String, default: '', trim: true, lowercase: true },
+    mobileCountryCode: { type: String, default: '', trim: true },
+    mobileNumber: { type: String, default: '', trim: true },
+    whatsappNumber: { type: String, default: '', trim: true },
+  },
+  nestedOptions,
+);
+
+const bookingPricingSchema = new Schema<BookingPricing>(
+  {
+    lineId: { type: String, default: null },
+    label: { type: String, required: true, trim: true },
+    costToUs: { type: Number, default: null, min: 0 },
+    baseCost: { type: Number, default: null, min: 0 },
+    slashedCost: { type: Number, default: null, min: 0 },
+    cost: { type: Number, default: null, min: 0 },
+  },
+  nestedOptions,
+);
+
+const bookingAddOnSchema = new Schema<BookingAddOn>(
+  {
+    id: { type: String, required: true },
+    service: { type: String, enum: BOOKING_ADD_ON_SERVICES, required: true },
+    travellers: { type: Number, required: true, min: 1 },
+    costToUsPerPerson: { type: Number, default: null, min: 0 },
+    sellingAmountPerPerson: { type: Number, default: null, min: 0 },
+    discountPerPerson: { type: Number, default: null, min: 0 },
+    notes: { type: String, default: '', trim: true },
+  },
+  nestedOptions,
+);
+
+const bookingDeductibleSchema = new Schema<BookingDeductible>(
+  {
+    id: { type: String, required: true },
+    service: { type: String, enum: BOOKING_DEDUCTIBLE_SERVICES, required: true },
+    travellers: { type: Number, required: true, min: 1 },
+    sellingPricePerPerson: { type: Number, default: null, min: 0 },
+    costToUsPerPerson: { type: Number, default: null, min: 0 },
+    notes: { type: String, default: '', trim: true },
+  },
+  nestedOptions,
+);
+
 const bookingSchema = new Schema<LeadBooking>(
   {
     id: { type: String, required: true },
@@ -169,6 +223,11 @@ const bookingSchema = new Schema<LeadBooking>(
     serviceDate: { type: String, default: null },
     amount: { type: Number, default: null, min: 0 },
     notes: { type: String, default: '', trim: true },
+    primaryTraveller: { type: bookingPrimaryTravellerSchema, default: null },
+    pricing: { type: bookingPricingSchema, default: null },
+    discountPerPerson: { type: Number, default: null, min: 0 },
+    addOns: { type: [bookingAddOnSchema], default: [] },
+    deductibles: { type: [bookingDeductibleSchema], default: [] },
     createdBy: { type: actorSchema, required: true },
     createdAt: { type: String, required: true },
   },

@@ -3,6 +3,10 @@ import {
   type AddLeadActivityInput,
   type AddLeadBookingInput,
   type AddLeadNoteInput,
+  type BookingAddOnInput,
+  type BookingDeductibleInput,
+  type BookingPricingInput,
+  type BookingPrimaryTraveller,
   type CreateFreshLeadInput,
   type FreshLeadStatus,
   type LeadActivityChannel,
@@ -270,6 +274,11 @@ export interface AddLeadBookingUseCaseInput {
   serviceDate?: string | null;
   amount?: number | null;
   notes?: string;
+  primaryTraveller?: BookingPrimaryTraveller | null;
+  pricing?: BookingPricingInput | null;
+  discountPerPerson?: number | null;
+  addOns?: BookingAddOnInput[];
+  deductibles?: BookingDeductibleInput[];
   actor: Actor;
 }
 
@@ -312,6 +321,11 @@ export class AddLeadBookingUseCase {
       serviceDate: input.serviceDate,
       amount: input.amount,
       notes: input.notes,
+      primaryTraveller: input.primaryTraveller,
+      pricing: input.pricing,
+      discountPerPerson: input.discountPerPerson,
+      addOns: input.addOns,
+      deductibles: input.deductibles,
       createdBy: input.actor,
     } satisfies AddLeadBookingInput);
 

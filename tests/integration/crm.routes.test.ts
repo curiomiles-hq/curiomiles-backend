@@ -428,6 +428,43 @@ describe('CRM API', () => {
         startDate: '2027-02-14',
         endDate: '2027-02-20',
         amount: 350000,
+        primaryTraveller: {
+          name: 'Aarav Mehta',
+          email: 'aarav.mehta@example.com',
+          mobileCountryCode: '+91',
+          mobileNumber: '9876543210',
+          whatsappNumber: '9876543210',
+        },
+        pricing: {
+          lineId: 'line-double',
+          label: 'Double sharing',
+          costToUs: 5000,
+          baseCost: 7000,
+          slashedCost: 8000,
+          cost: 6500,
+        },
+        discountPerPerson: 500,
+        addOns: [
+          {
+            id: 'addon-1',
+            service: 'visa',
+            travellers: 2,
+            costToUsPerPerson: 1000,
+            sellingAmountPerPerson: 1500,
+            discountPerPerson: 100,
+            notes: 'Visa support',
+          },
+        ],
+        deductibles: [
+          {
+            id: 'deductible-1',
+            service: 'base_package',
+            travellers: 2,
+            sellingPricePerPerson: 2000,
+            costToUsPerPerson: 1500,
+            notes: 'Package adjustment',
+          },
+        ],
       });
     expect(booking.status).toBe(201);
     expect(booking.body.data.bookings[0]).toMatchObject({
@@ -437,6 +474,29 @@ describe('CRM API', () => {
       tripCode: 'TRIP-MALD-ANNIV',
       title: 'Maldives anniversary trip',
       travellers: 2,
+      discountPerPerson: 500,
+      primaryTraveller: {
+        name: 'Aarav Mehta',
+        mobileCountryCode: '+91',
+        whatsappNumber: '9876543210',
+      },
+      pricing: {
+        label: 'Double sharing',
+        costToUs: 5000,
+        cost: 6500,
+      },
+    });
+    expect(booking.body.data.bookings[0].addOns).toHaveLength(1);
+    expect(booking.body.data.bookings[0].addOns[0]).toMatchObject({
+      service: 'visa',
+      travellers: 2,
+      notes: 'Visa support',
+    });
+    expect(booking.body.data.bookings[0].deductibles).toHaveLength(1);
+    expect(booking.body.data.bookings[0].deductibles[0]).toMatchObject({
+      service: 'base_package',
+      travellers: 2,
+      notes: 'Package adjustment',
     });
 
     const serviceBooking = await request(context.app)
@@ -458,6 +518,11 @@ describe('CRM API', () => {
       tripCode: null,
       title: 'Airport transfer',
       serviceType: 'transfer',
+      primaryTraveller: null,
+      pricing: null,
+      discountPerPerson: null,
+      addOns: [],
+      deductibles: [],
     });
 
     const missingTrip = await request(context.app)

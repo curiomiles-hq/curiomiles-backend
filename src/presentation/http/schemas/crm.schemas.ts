@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import {
+  BOOKING_ADD_ON_SERVICES,
+  BOOKING_DEDUCTIBLE_SERVICES,
   FRESH_LEAD_STATUSES,
   LEAD_ACTIVITY_CHANNELS,
   LEAD_BOOKING_KINDS,
@@ -173,6 +175,42 @@ export const addLeadNoteSchema = z.object({
   text: z.string().trim().min(1).max(5_000),
 });
 
+const bookingPrimaryTravellerSchema = z.object({
+  name: z.string().trim().min(2).max(150),
+  email: z.string().trim().max(254).default(''),
+  mobileCountryCode: z.string().trim().max(10).default(''),
+  mobileNumber: z.string().trim().max(40).default(''),
+  whatsappNumber: z.string().trim().max(40).default(''),
+});
+
+const bookingPricingSchema = z.object({
+  lineId: z.string().trim().max(100).nullable().optional(),
+  label: z.string().trim().min(1).max(150),
+  costToUs: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  baseCost: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  slashedCost: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  cost: z.number().min(0).max(1_000_000_000).nullable().optional(),
+});
+
+const bookingAddOnSchema = z.object({
+  id: z.string().trim().min(1).max(100),
+  service: z.enum(BOOKING_ADD_ON_SERVICES),
+  travellers: z.number().int().min(1).max(1_000),
+  costToUsPerPerson: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  sellingAmountPerPerson: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  discountPerPerson: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  notes: z.string().trim().max(1_000).default(''),
+});
+
+const bookingDeductibleSchema = z.object({
+  id: z.string().trim().min(1).max(100),
+  service: z.enum(BOOKING_DEDUCTIBLE_SERVICES),
+  travellers: z.number().int().min(1).max(1_000),
+  sellingPricePerPerson: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  costToUsPerPerson: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  notes: z.string().trim().max(1_000).default(''),
+});
+
 export const addLeadBookingSchema = z.object({
   kind: z.enum(LEAD_BOOKING_KINDS),
   tripId: z.string().trim().min(1).max(100).nullable().optional(),
@@ -185,6 +223,11 @@ export const addLeadBookingSchema = z.object({
   serviceDate: z.string().trim().max(30).nullable().optional(),
   amount: z.number().min(0).max(1_000_000_000).nullable().optional(),
   notes: optionalText(5_000),
+  primaryTraveller: bookingPrimaryTravellerSchema.nullable().optional(),
+  pricing: bookingPricingSchema.nullable().optional(),
+  discountPerPerson: z.number().min(0).max(1_000_000_000).nullable().optional(),
+  addOns: z.array(bookingAddOnSchema).max(20).optional(),
+  deductibles: z.array(bookingDeductibleSchema).max(20).optional(),
 });
 
 export const createOpportunitySchema = z.object({

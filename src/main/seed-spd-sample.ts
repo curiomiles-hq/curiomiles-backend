@@ -273,6 +273,11 @@ function buildBooking(plan: DemoBookingPlan, owner: DemoOwner, createdAt: Date):
     serviceDate: plan.serviceDate ?? null,
     amount: plan.amount,
     notes: 'SPD demo booking',
+    primaryTraveller: null,
+    pricing: null,
+    discountPerPerson: null,
+    addOns: [],
+    deductibles: [],
     createdBy: {
       userId: owner.id,
       name: owner.name,

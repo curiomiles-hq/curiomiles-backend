@@ -268,7 +268,8 @@ totalPages}`.
     profile, activities, notes, bookings, and timestamps;
   - `updateDetails` merges editable lead/source/UTM/status/hot/assignment/sales
     fields; `addActivity`, `addNote`, and `addBooking` append attributed records;
-    trip bookings may carry a `tripId` plus snapshotted title/code;
+    trip bookings may carry a `tripId` plus snapshotted title/code, primary
+    traveller, pricing snapshot, per-person discount, add-ons, and deductibles;
   - `getAgeInfo` derives Fresh/Warm/Aging/Stale/Cold from `createdAt`.
 - `entities/opportunity.entity.ts` — `Opportunity`:
   - validates the opportunity name, optional lead link, optional email,
@@ -313,7 +314,8 @@ totalPages}`.
 ### Infrastructure
 
 - `models/crm.models.ts` — nested `crm_fresh_leads` schema with assignment,
-  sales-profile, activity, note, and booking subdocuments; flat
+  sales-profile, activity, note, and booking subdocuments; bookings include
+  nested primary-traveller, pricing, add-on, and deductible schemas; flat
   `crm_opportunities` schema with optional `leadId`; both use string `_id` and
   `createdAt`-descending indexes.
 - `repositories/crm/mongoose-fresh-lead.repository.ts` — create, full-document
@@ -349,6 +351,9 @@ totalPages}`.
 - `routes/internal.routes.ts` — authenticated CRM routes with `crm.read` and
   `crm.manage` guards; `sales-performance`, `utm-options`, `assignees`, and
   detail routes are registered before the generic lead id routes.
+- Frontend `CrmLeadPage` and `SalesPerformancePage` share `BookingForm`, a
+  stepper covering trip/dates, travellers and primary traveller, add-ons,
+  deductibles, and a payment summary with total selling, cost, and margin.
 
 ## Trip catalogue
 

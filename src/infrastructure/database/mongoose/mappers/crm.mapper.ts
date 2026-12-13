@@ -73,6 +73,28 @@ export function toDomainFreshLead(document: FreshLeadDocument): FreshLead {
       serviceDate: booking.serviceDate,
       amount: booking.amount,
       notes: booking.notes,
+      primaryTraveller: booking.primaryTraveller
+        ? {
+            name: booking.primaryTraveller.name,
+            email: booking.primaryTraveller.email,
+            mobileCountryCode: booking.primaryTraveller.mobileCountryCode,
+            mobileNumber: booking.primaryTraveller.mobileNumber,
+            whatsappNumber: booking.primaryTraveller.whatsappNumber,
+          }
+        : null,
+      pricing: booking.pricing
+        ? {
+            lineId: booking.pricing.lineId,
+            label: booking.pricing.label,
+            costToUs: booking.pricing.costToUs,
+            baseCost: booking.pricing.baseCost,
+            slashedCost: booking.pricing.slashedCost,
+            cost: booking.pricing.cost,
+          }
+        : null,
+      discountPerPerson: booking.discountPerPerson ?? null,
+      addOns: (booking.addOns ?? []).map((addOn) => ({ ...addOn })),
+      deductibles: (booking.deductibles ?? []).map((deductible) => ({ ...deductible })),
       createdBy: { ...booking.createdBy },
       createdAt: booking.createdAt,
     })),

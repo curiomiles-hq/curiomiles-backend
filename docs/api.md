@@ -466,8 +466,44 @@ Create a booking:
   "travellers": 2,
   "startDate": "2027-03-10",
   "endDate": "2027-03-16",
-  "amount": 400000,
-  "notes": "Overwater villa with airport transfers."
+  "notes": "Overwater villa with airport transfers.",
+  "primaryTraveller": {
+    "name": "Aarav Mehta",
+    "email": "aarav.mehta@example.com",
+    "mobileCountryCode": "+91",
+    "mobileNumber": "9876543210",
+    "whatsappNumber": "9876543210"
+  },
+  "pricing": {
+    "lineId": "<batch costing line id>",
+    "label": "Double sharing",
+    "costToUs": 5000,
+    "baseCost": 7000,
+    "slashedCost": 8000,
+    "cost": 6500
+  },
+  "discountPerPerson": 500,
+  "addOns": [
+    {
+      "id": "addon-1",
+      "service": "visa",
+      "travellers": 2,
+      "costToUsPerPerson": 1000,
+      "sellingAmountPerPerson": 1500,
+      "discountPerPerson": 100,
+      "notes": "Visa support"
+    }
+  ],
+  "deductibles": [
+    {
+      "id": "deductible-1",
+      "service": "base_package",
+      "travellers": 2,
+      "sellingPricePerPerson": 2000,
+      "costToUsPerPerson": 1500,
+      "notes": "Package adjustment"
+    }
+  ]
 }
 ```
 
@@ -476,6 +512,18 @@ Create a booking:
 `tripId` is optional for trip bookings; when supplied, the id must exist in the
 trip catalogue (`400 BOOKING_TRIP_NOT_FOUND` otherwise), and the server
 snapshots the trip title and code onto the booking.
+
+Trip booking extras:
+
+- `primaryTraveller` stores name, email, country code, mobile, and WhatsApp.
+- `pricing` snapshots the chosen batch costing option and its CostToUs,
+  BaseCost, SlashedCost, and Cost values.
+- `discountPerPerson` is an optional non-negative seller discount.
+- `addOns` is capped at 20; service is `single_room_sharing`,
+  `double_room_sharing`, `visa`, `travel_insurance`, `early_check_in`, or
+  `other`.
+- `deductibles` is capped at 20; service is `base_package`.
+- Add-on and deductible ids must be present and unique within the booking.
 
 `GET /internal/crm/assignees` returns active internal users as
 `{ data: [{ id, name, email }] }` for the assignment dropdown.

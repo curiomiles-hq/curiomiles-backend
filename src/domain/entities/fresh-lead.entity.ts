@@ -9,6 +9,83 @@ export type LeadActivityChannel = (typeof LEAD_ACTIVITY_CHANNELS)[number];
 export const LEAD_BOOKING_KINDS = ['trip', 'service'] as const;
 export type LeadBookingKind = (typeof LEAD_BOOKING_KINDS)[number];
 
+export const BOOKING_ADD_ON_SERVICES = [
+  'single_room_sharing',
+  'double_room_sharing',
+  'visa',
+  'travel_insurance',
+  'early_check_in',
+  'other',
+] as const;
+export type BookingAddOnService = (typeof BOOKING_ADD_ON_SERVICES)[number];
+
+export const BOOKING_DEDUCTIBLE_SERVICES = ['base_package'] as const;
+export type BookingDeductibleService = (typeof BOOKING_DEDUCTIBLE_SERVICES)[number];
+
+export interface BookingPrimaryTraveller {
+  name: string;
+  email: string;
+  mobileCountryCode: string;
+  mobileNumber: string;
+  whatsappNumber: string;
+}
+
+export interface BookingPricing {
+  lineId: string | null;
+  label: string;
+  costToUs: number | null;
+  baseCost: number | null;
+  slashedCost: number | null;
+  cost: number | null;
+}
+
+export interface BookingAddOn {
+  id: string;
+  service: BookingAddOnService;
+  travellers: number;
+  costToUsPerPerson: number | null;
+  sellingAmountPerPerson: number | null;
+  discountPerPerson: number | null;
+  notes: string;
+}
+
+export interface BookingDeductible {
+  id: string;
+  service: BookingDeductibleService;
+  travellers: number;
+  sellingPricePerPerson: number | null;
+  costToUsPerPerson: number | null;
+  notes: string;
+}
+
+export interface BookingPricingInput {
+  lineId?: string | null;
+  label: string;
+  costToUs?: number | null;
+  baseCost?: number | null;
+  slashedCost?: number | null;
+  cost?: number | null;
+}
+
+export interface BookingAddOnInput {
+  id: string;
+  service: BookingAddOnService;
+  travellers: number;
+  costToUsPerPerson?: number | null;
+  sellingAmountPerPerson?: number | null;
+  discountPerPerson?: number | null;
+  notes?: string;
+}
+
+export interface BookingDeductibleInput {
+  id: string;
+  service: BookingDeductibleService;
+  travellers: number;
+  sellingPricePerPerson?: number | null;
+  costToUsPerPerson?: number | null;
+  notes?: string;
+}
+
 export type LeadAgeStage = 'fresh' | 'warm' | 'aging' | 'stale' | 'cold';
 
 export interface LeadAgeInfo {
@@ -104,6 +181,11 @@ export interface LeadBooking {
   serviceDate: string | null;
   amount: number | null;
   notes: string;
+  primaryTraveller: BookingPrimaryTraveller | null;
+  pricing: BookingPricing | null;
+  discountPerPerson: number | null;
+  addOns: BookingAddOn[];
+  deductibles: BookingDeductible[];
   createdBy: { userId: string; name: string };
   createdAt: string;
 }
@@ -194,6 +276,11 @@ export interface AddLeadBookingInput {
   serviceDate?: string | null;
   amount?: number | null;
   notes?: string;
+  primaryTraveller?: BookingPrimaryTraveller | null;
+  pricing?: BookingPricingInput | null;
+  discountPerPerson?: number | null;
+  addOns?: BookingAddOnInput[];
+  deductibles?: BookingDeductibleInput[];
   createdBy: { userId: string; name: string };
   now?: Date;
 }
@@ -206,6 +293,8 @@ const MAX_REQUIREMENTS_LENGTH = 5_000;
 const MAX_ACTIVITY_LENGTH = 3_000;
 const MAX_NOTE_LENGTH = 5_000;
 const MAX_BOOKING_NOTES_LENGTH = 5_000;
+const MAX_BOOKING_LINE_NOTE_LENGTH = 1_000;
+const MAX_BOOKING_LINES = 20;
 
 export const EMPTY_SALES_PROFILE: SalesProfile = {
   budget: null,
@@ -286,6 +375,166 @@ function normalizeTravellers(value: number | null | undefined): number | null {
     throw new DomainError('Travellers must be an integer between 1 and 100.', 'INVALID_TRAVELLERS');
   }
   return value;
+}
+
+function normalizeBookingPrimaryTraveller(
+  input: BookingPrimaryTraveller | null | undefined,
+): BookingPrimaryTraveller | null {
+  if (!input) {
+    return null;
+  }
+
+  const name = normalizeText(input.name);
+  const email = normalizeText(input.email).toLowerCase();
+  const mobileCountryCode = normalizeText(input.mobileCountryCode);
+  const mobileNumber = normalizeText(input.mobileNumber);
+  const whatsappNumber = normalizeText(input.whatsappNumber);
+
+  if (name.length < 2 || name.length > MAX_NAME_LENGTH) {
+    throw new DomainError(
+      'Primary traveller name must be between 2 and 150 characters.',
+      'INVALID_BOOKING_TRAVELLER',
+    );
+  }
+  if (email && (email.length > MAX_EMAIL_LENGTH || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    throw new DomainError('Primary traveller email is invalid.', 'INVALID_BOOKING_TRAVELLER');
+  }
+  if (mobileCountryCode && !/^\+?[0-9]{1,4}$/.test(mobileCountryCode)) {
+    throw new DomainError('Mobile country code is invalid.', 'INVALID_BOOKING_TRAVELLER');
+  }
+  if (mobileNumber.length > MAX_PHONE_LENGTH || whatsappNumber.length > MAX_PHONE_LENGTH) {
+    throw new DomainError('Traveller phone numbers are too long.', 'INVALID_BOOKING_TRAVELLER');
+  }
+
+  return { name, email, mobileCountryCode, mobileNumber, whatsappNumber };
+}
+
+function normalizeBookingPricing(
+  input: BookingPricingInput | null | undefined,
+): BookingPricing | null {
+  if (!input) {
+    return null;
+  }
+  const label = normalizeText(input.label);
+  if (!label || label.length > MAX_NAME_LENGTH) {
+    throw new DomainError('Pricing option label is invalid.', 'INVALID_BOOKING_PRICING');
+  }
+
+  return {
+    lineId: normalizeText(input.lineId) || null,
+    label,
+    costToUs: normalizeOptionalNumber(input.costToUs, 'Pricing cost to us'),
+    baseCost: normalizeOptionalNumber(input.baseCost, 'Pricing base cost'),
+    slashedCost: normalizeOptionalNumber(input.slashedCost, 'Pricing slashed cost'),
+    cost: normalizeOptionalNumber(input.cost, 'Pricing cost'),
+  };
+}
+
+function normalizeBookingAddOns(input: BookingAddOnInput[] | undefined): BookingAddOn[] {
+  const addOns = input ?? [];
+  if (addOns.length > MAX_BOOKING_LINES) {
+    throw new DomainError(
+      `A booking can have at most ${MAX_BOOKING_LINES} add-ons.`,
+      'TOO_MANY_BOOKING_ADD_ONS',
+    );
+  }
+
+  const seen = new Set<string>();
+  return addOns.map((addOn) => {
+    const id = normalizeText(addOn.id);
+    if (!id || seen.has(id)) {
+      throw new DomainError('Add-on ids must be present and unique.', 'INVALID_BOOKING_ADD_ON');
+    }
+    seen.add(id);
+    if (!BOOKING_ADD_ON_SERVICES.includes(addOn.service)) {
+      throw new DomainError('Add-on service is invalid.', 'INVALID_BOOKING_ADD_ON');
+    }
+    if (!Number.isInteger(addOn.travellers) || addOn.travellers < 1 || addOn.travellers > 1_000) {
+      throw new DomainError(
+        'Add-on travellers must be between 1 and 1000.',
+        'INVALID_BOOKING_ADD_ON',
+      );
+    }
+    const notes = normalizeText(addOn.notes);
+    if (notes.length > MAX_BOOKING_LINE_NOTE_LENGTH) {
+      throw new DomainError('Add-on notes are too long.', 'INVALID_BOOKING_ADD_ON');
+    }
+
+    return {
+      id,
+      service: addOn.service,
+      travellers: addOn.travellers,
+      costToUsPerPerson: normalizeOptionalNumber(
+        addOn.costToUsPerPerson,
+        'Add-on cost to us per person',
+      ),
+      sellingAmountPerPerson: normalizeOptionalNumber(
+        addOn.sellingAmountPerPerson,
+        'Add-on selling amount per person',
+      ),
+      discountPerPerson: normalizeOptionalNumber(
+        addOn.discountPerPerson,
+        'Add-on discount per person',
+      ),
+      notes,
+    };
+  });
+}
+
+function normalizeBookingDeductibles(
+  input: BookingDeductibleInput[] | undefined,
+): BookingDeductible[] {
+  const deductibles = input ?? [];
+  if (deductibles.length > MAX_BOOKING_LINES) {
+    throw new DomainError(
+      `A booking can have at most ${MAX_BOOKING_LINES} deductibles.`,
+      'TOO_MANY_BOOKING_DEDUCTIBLES',
+    );
+  }
+
+  const seen = new Set<string>();
+  return deductibles.map((deductible) => {
+    const id = normalizeText(deductible.id);
+    if (!id || seen.has(id)) {
+      throw new DomainError(
+        'Deductible ids must be present and unique.',
+        'INVALID_BOOKING_DEDUCTIBLE',
+      );
+    }
+    seen.add(id);
+    if (!BOOKING_DEDUCTIBLE_SERVICES.includes(deductible.service)) {
+      throw new DomainError('Deductible service is invalid.', 'INVALID_BOOKING_DEDUCTIBLE');
+    }
+    if (
+      !Number.isInteger(deductible.travellers) ||
+      deductible.travellers < 1 ||
+      deductible.travellers > 1_000
+    ) {
+      throw new DomainError(
+        'Deductible travellers must be between 1 and 1000.',
+        'INVALID_BOOKING_DEDUCTIBLE',
+      );
+    }
+    const notes = normalizeText(deductible.notes);
+    if (notes.length > MAX_BOOKING_LINE_NOTE_LENGTH) {
+      throw new DomainError('Deductible notes are too long.', 'INVALID_BOOKING_DEDUCTIBLE');
+    }
+
+    return {
+      id,
+      service: deductible.service,
+      travellers: deductible.travellers,
+      sellingPricePerPerson: normalizeOptionalNumber(
+        deductible.sellingPricePerPerson,
+        'Deductible selling price per person',
+      ),
+      costToUsPerPerson: normalizeOptionalNumber(
+        deductible.costToUsPerPerson,
+        'Deductible cost to us per person',
+      ),
+      notes,
+    };
+  });
 }
 
 function normalizeSource(value: string | undefined | null, maxLength: number): string {
@@ -581,6 +830,17 @@ export class FreshLead {
       throw new DomainError('Mapped trip code is too long.', 'INVALID_BOOKING_TRIP');
     }
 
+    const isTrip = input.kind === 'trip';
+    const primaryTraveller = isTrip
+      ? normalizeBookingPrimaryTraveller(input.primaryTraveller)
+      : null;
+    const pricing = isTrip ? normalizeBookingPricing(input.pricing) : null;
+    const discountPerPerson = isTrip
+      ? normalizeOptionalNumber(input.discountPerPerson, 'Discount per person')
+      : null;
+    const addOns = isTrip ? normalizeBookingAddOns(input.addOns) : [];
+    const deductibles = isTrip ? normalizeBookingDeductibles(input.deductibles) : [];
+
     return new FreshLead({
       ...this.props,
       bookings: [
@@ -600,6 +860,11 @@ export class FreshLead {
           serviceDate: normalizeOptionalDate(input.serviceDate, 'Service date'),
           amount: normalizeOptionalNumber(input.amount, 'Booking amount'),
           notes,
+          primaryTraveller,
+          pricing,
+          discountPerPerson,
+          addOns,
+          deductibles,
           createdBy: input.createdBy,
           createdAt: now.toISOString(),
         },

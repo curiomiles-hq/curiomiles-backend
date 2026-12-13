@@ -5,7 +5,9 @@ import {
   TRIP_DAY_KINDS,
   TRIP_ITINERARY_MODES,
   TRIP_LIFECYCLES,
+  TRIP_MEALS,
   TRIP_OPERATED_BY,
+  TRIP_TRANSFER_MODES,
   TRIP_TYPES,
   TRIP_VISIBILITIES,
 } from '../../../domain/entities/trip.entity.js';
@@ -22,6 +24,43 @@ const destinationInputSchema = z.object({
   isPrimary: z.boolean().optional(),
 });
 
+const stayComponentInputSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional(),
+  type: z.literal('stay'),
+  serviceId: z.string().trim().max(100).nullable().optional(),
+  name: z.string().trim().min(1).max(200),
+});
+
+const transferComponentInputSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional(),
+  type: z.literal('transfer'),
+  fromDestinationId: z.string().trim().min(1).max(100),
+  toDestinationId: z.string().trim().min(1).max(100),
+  travelTimeMinutes: z.number().int().min(1).max(10_080),
+  mode: z.enum(TRIP_TRANSFER_MODES),
+});
+
+const activityComponentInputSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional(),
+  type: z.literal('activity'),
+  serviceId: z.string().trim().max(100).nullable().optional(),
+  name: z.string().trim().min(1).max(200),
+});
+
+const mealComponentInputSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional(),
+  type: z.literal('meal'),
+  meal: z.enum(TRIP_MEALS),
+  title: z.string().trim().max(200).default(''),
+});
+
+const dayComponentInputSchema = z.discriminatedUnion('type', [
+  stayComponentInputSchema,
+  transferComponentInputSchema,
+  activityComponentInputSchema,
+  mealComponentInputSchema,
+]);
+
 const itineraryDayInputSchema = z.object({
   id: z.string().trim().min(1).max(100).optional(),
   kind: z.enum(TRIP_DAY_KINDS),
@@ -29,6 +68,7 @@ const itineraryDayInputSchema = z.object({
   title: optionalText(150),
   overnightIn: optionalText(200),
   description: optionalText(5_000),
+  components: z.array(dayComponentInputSchema).max(30).optional(),
 });
 
 const heroMediaSchema = z.object({

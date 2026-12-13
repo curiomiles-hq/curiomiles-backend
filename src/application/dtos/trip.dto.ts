@@ -1,5 +1,6 @@
 import type {
   TripCaptain,
+  TripDayComponent,
   TripDayKind,
   TripDepartureMode,
   TripDestination,
@@ -22,6 +23,7 @@ export interface TripItineraryDayDTO {
   title: string;
   overnightIn: string;
   description: string;
+  components: TripDayComponent[];
 }
 
 export interface TripDTO {

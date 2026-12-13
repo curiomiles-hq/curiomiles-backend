@@ -1,5 +1,36 @@
-import { Trip, type TripProps } from '../../../../domain/entities/trip.entity.js';
+import {
+  Trip,
+  type TripDayComponent,
+  type TripProps,
+} from '../../../../domain/entities/trip.entity.js';
 import type { TripDocument } from '../models/trip.models.js';
+
+function toDomainDayComponent(component: TripDayComponent): TripDayComponent {
+  if (component.type === 'stay' || component.type === 'activity') {
+    return {
+      id: component.id,
+      type: component.type,
+      serviceId: component.serviceId,
+      name: component.name,
+    };
+  }
+  if (component.type === 'transfer') {
+    return {
+      id: component.id,
+      type: 'transfer',
+      fromDestinationId: component.fromDestinationId,
+      toDestinationId: component.toDestinationId,
+      travelTimeMinutes: component.travelTimeMinutes,
+      mode: component.mode,
+    };
+  }
+  return {
+    id: component.id,
+    type: 'meal',
+    meal: component.meal,
+    title: component.title,
+  };
+}
 
 export function toDomainTrip(document: TripDocument): Trip {
   const props: TripProps = {
@@ -37,6 +68,7 @@ export function toDomainTrip(document: TripDocument): Trip {
       title: day.title,
       overnightIn: day.overnightIn,
       description: day.description,
+      components: (day.components ?? []).map(toDomainDayComponent),
     })),
     inclusions: [...document.inclusions],
     exclusions: [...document.exclusions],

@@ -142,7 +142,33 @@ describe('Trip catalogue API', () => {
         durationDays: 3,
         itinerary: [
           { kind: 'start', title: 'Overnight departure', dayNumber: null },
-          { kind: 'day', dayNumber: 1, title: 'Arrive in Paris', overnightIn: 'Paris' },
+          {
+            kind: 'day',
+            dayNumber: 1,
+            title: 'Arrive in Paris',
+            overnightIn: 'Paris',
+            components: [
+              {
+                type: 'stay',
+                serviceId: 'stay_paris_riverside',
+                name: 'Paris Riverside Hotel',
+              },
+              {
+                type: 'transfer',
+                fromDestinationId: 'city_paris',
+                toDestinationId: 'city_lyon',
+                travelTimeMinutes: 240,
+                mode: 'roadways',
+              },
+              {
+                type: 'activity',
+                serviceId: 'activity_versailles',
+                name: 'Versailles Skip-the-Line Tour',
+              },
+              { type: 'meal', meal: 'dinner', title: 'Seine dinner cruise' },
+              { type: 'meal', meal: 'breakfast', title: 'Hotel breakfast' },
+            ],
+          },
           {
             kind: 'day',
             dayNumber: 2,
@@ -161,6 +187,45 @@ describe('Trip catalogue API', () => {
       'Day 2',
       'Day 3',
     ]);
+
+    const dayOne = itinerary.body.data.itinerary[1];
+    expect(dayOne.components.map((component: { type: string }) => component.type)).toEqual([
+      'stay',
+      'transfer',
+      'activity',
+      'meal',
+      'meal',
+    ]);
+    expect(dayOne.components[0]).toMatchObject({
+      type: 'stay',
+      serviceId: 'stay_paris_riverside',
+      name: 'Paris Riverside Hotel',
+    });
+    expect(dayOne.components[1]).toMatchObject({
+      type: 'transfer',
+      fromDestinationId: 'city_paris',
+      toDestinationId: 'city_lyon',
+      travelTimeMinutes: 240,
+      mode: 'roadways',
+    });
+    expect(dayOne.components[3]).toMatchObject({
+      type: 'meal',
+      meal: 'dinner',
+      title: 'Seine dinner cruise',
+    });
+    expect(dayOne.components.every((component: { id?: string }) => Boolean(component.id))).toBe(
+      true,
+    );
+
+    const fetched = await request(context.app)
+      .get(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(fetched.status).toBe(200);
+    expect(
+      fetched.body.data.itinerary[1].components.map(
+        (component: { type: string }) => component.type,
+      ),
+    ).toEqual(['stay', 'transfer', 'activity', 'meal', 'meal']);
 
     const completed = await request(context.app)
       .patch(`/api/v1/internal/trips/${created.productId}`)
@@ -257,6 +322,127 @@ describe('Trip catalogue API', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(detail.status).toBe(200);
     expect(detail.body.data.tripCode).toBe('TRIP-PARIS-001');
+  });
+
+  it('validates day components and keeps the requested order', async () => {
+    const created = await createTrip({
+      title: 'Component Validation Trip',
+      slug: 'component-validation-trip',
+    });
+
+    const setup = await request(context.app)
+      .patch(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        destinations: [{ cityId: 'city_paris', isPrimary: true }, { cityId: 'city_lyon' }],
+        startDestinationId: 'city_paris',
+        endDestinationId: 'city_lyon',
+      });
+    expect(setup.status).toBe(200);
+
+    const invalidTransferDestination = await request(context.app)
+      .patch(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        itinerary: [
+          {
+            kind: 'day',
+            dayNumber: 1,
+            title: 'Bad transfer',
+            components: [
+              {
+                type: 'transfer',
+                fromDestinationId: 'city_paris',
+                toDestinationId: 'city_missing',
+                travelTimeMinutes: 60,
+                mode: 'roadways',
+              },
+            ],
+          },
+        ],
+      });
+    expect(invalidTransferDestination.status).toBe(400);
+    expect(invalidTransferDestination.body.error.code).toBe('INVALID_TRIP_TRANSFER');
+
+    const sameEndpoint = await request(context.app)
+      .patch(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        itinerary: [
+          {
+            kind: 'day',
+            dayNumber: 1,
+            title: 'Same endpoint',
+            components: [
+              {
+                type: 'transfer',
+                fromDestinationId: 'city_paris',
+                toDestinationId: 'city_paris',
+                travelTimeMinutes: 60,
+                mode: 'waterways',
+              },
+            ],
+          },
+        ],
+      });
+    expect(sameEndpoint.status).toBe(400);
+    expect(sameEndpoint.body.error.code).toBe('INVALID_TRIP_TRANSFER');
+
+    const duplicateIds = await request(context.app)
+      .patch(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        itinerary: [
+          {
+            kind: 'day',
+            dayNumber: 1,
+            title: 'Duplicate components',
+            components: [
+              { id: 'component-1', type: 'stay', name: 'Paris Riverside Hotel' },
+              { id: 'component-1', type: 'activity', name: 'Seine cruise' },
+            ],
+          },
+        ],
+      });
+    expect(duplicateIds.status).toBe(400);
+    expect(duplicateIds.body.error.code).toBe('INVALID_TRIP_COMPONENT');
+
+    const ordered = await request(context.app)
+      .patch(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        itinerary: [
+          {
+            kind: 'day',
+            dayNumber: 1,
+            title: 'Ordered components',
+            components: [
+              { type: 'meal', meal: 'breakfast', title: 'Hotel breakfast' },
+              {
+                type: 'transfer',
+                fromDestinationId: 'city_paris',
+                toDestinationId: 'city_lyon',
+                travelTimeMinutes: 90,
+                mode: 'airways',
+              },
+              { type: 'activity', name: 'Seine cruise' },
+              { type: 'stay', name: 'Lyon Riverside Hotel' },
+            ],
+          },
+        ],
+      });
+    expect(ordered.status).toBe(200);
+    expect(
+      ordered.body.data.itinerary[0].components.map(
+        (component: { type: string }) => component.type,
+      ),
+    ).toEqual(['meal', 'transfer', 'activity', 'stay']);
+    expect(ordered.body.data.itinerary[0].components[1]).toMatchObject({
+      fromDestinationId: 'city_paris',
+      toDestinationId: 'city_lyon',
+      travelTimeMinutes: 90,
+      mode: 'airways',
+    });
   });
 
   it('saves drafts without later-step data and validates slugs, codes, and DMS cities', async () => {

@@ -560,7 +560,32 @@ Save the itinerary:
   "durationDays": 3,
   "itinerary": [
     { "kind": "start", "dayNumber": null, "title": "Overnight departure" },
-    { "kind": "day", "dayNumber": 1, "title": "Arrive in Paris", "overnightIn": "Paris" },
+    {
+      "kind": "day",
+      "dayNumber": 1,
+      "title": "Arrive in Paris",
+      "overnightIn": "Paris",
+      "components": [
+        {
+          "type": "stay",
+          "serviceId": "<stay inventory id>",
+          "name": "Paris Riverside Hotel"
+        },
+        {
+          "type": "transfer",
+          "fromDestinationId": "<city-id>",
+          "toDestinationId": "<city-id>",
+          "travelTimeMinutes": 240,
+          "mode": "roadways"
+        },
+        {
+          "type": "activity",
+          "serviceId": "<activity inventory id>",
+          "name": "Versailles Skip-the-Line Tour"
+        },
+        { "type": "meal", "meal": "dinner", "title": "Seine dinner cruise" }
+      ]
+    },
     { "kind": "day", "dayNumber": 2, "title": "Versailles excursion", "overnightIn": "Paris" },
     { "kind": "day", "dayNumber": 3, "title": "Lyon", "overnightIn": "Lyon" }
   ]
@@ -571,7 +596,21 @@ Itinerary modes are `starts_on_day_1`, `starts_with_overnight_journey`, and
 `ends_with_overnight_journey`. Day kinds are `start`, `day`, and `end`; regular
 days need a positive `dayNumber`. Day inputs may include server-generated ids on
 later saves. Each returned day includes a computed `label` such as `Day 1`,
-`Start Day`, or `End Day`.
+`Start Day`, or `End Day`, plus its ordered `components`.
+
+Day components are ordered by array position; the first item renders first in
+the day. Component types are `stay`, `transfer`, `activity`, and `meal`:
+
+| Type       | Fields                                                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `stay`     | `name` (required), optional Service Inventory `serviceId`                                                      |
+| `transfer` | `fromDestinationId` and `toDestinationId` (distinct trip destinations), `travelTimeMinutes` (1–10,080), `mode` |
+| `activity` | `name` (required), optional Service Inventory `serviceId`                                                      |
+| `meal`     | `meal` (`breakfast`, `lunch`, `dinner`), optional `title`                                                      |
+
+Transfer modes are `roadways`, `waterways`, and `airways`. Each day allows up to
+30 components; component ids are generated when omitted and must be unique
+within the day.
 
 Inclusions and exclusions are string arrays:
 

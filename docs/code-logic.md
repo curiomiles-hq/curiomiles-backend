@@ -359,7 +359,10 @@ totalPages}`.
     description/summary limits, destination structure, start/end destination
     consistency, itinerary days, and inclusion/exclusion lists;
   - stores destination snapshots (`cityId`, name, country, region), the
-    day-by-day itinerary, and UUID product id;
+    day-by-day itinerary, hero media, vibe/FOMO fields, reviews, optional trip
+    captain snapshot, FAQs, and UUID product id;
+  - validates media URLs, 0–5 vibe rating, FOMO count bounds, review ratings and
+    limits, captain contact data, and FAQ limits;
   - `tripDayLabel` derives `Start Day` / `Day N` / `End Day`;
   - `updateDetails` merges partial updates and preserves omitted fields.
 - `repositories/trip.repository.ts` — save/update/find/list, slug/code uniqueness
@@ -379,11 +382,13 @@ totalPages}`.
 
 ### Infrastructure
 
-- `models/trip.models.ts` — `trips` collection with nested destination and
-  itinerary-day schemas, unique slug index, partial unique trip-code index,
-  updated-at index, and lifecycle/visibility index.
-- `mappers/trip.mapper.ts` — explicit nested field mapping so Mongoose
-  subdocument internals never leak into API responses.
+- `models/trip.models.ts` — `trips` collection with nested destination,
+  itinerary-day, hero-media, vibe/FOMO, review, captain, and FAQ schemas, unique
+  slug index, partial unique trip-code index, updated-at index, and
+  lifecycle/visibility index.
+- `mappers/trip.mapper.ts` — explicit nested field mapping plus fallbacks for
+  older trip documents created before media/vibe/social fields existed, so
+  Mongoose subdocument internals never leak into API responses.
 - `repositories/mongoose-trip.repository.ts` — CRUD/read operations, escaped
   regex search across title/slug/code/destination fields, duplicate-key
   mapping, and uniqueness helpers.
@@ -395,10 +400,12 @@ totalPages}`.
 - `controllers/trip.controller.ts` — list, detail, create, and update handlers.
 - `routes/internal.routes.ts` — `/internal/trips` routes guarded by
   `internal.trips.read` / `internal.trips.manage`.
-- Frontend `TripEditorPage` and `DestinationStep`/`ItineraryStep` implement the
-  four-step product, setup/destination, itinerary, and inclusion/exclusion
-  workflow; stay/transfer/activity/meal component editors are placeholders until
-  their schemas are supplied.
+- Frontend `TripEditorPage` orchestrates eight steps: product, setup/destinations,
+  itinerary, inclusions/exclusions, media, vibe/FOMO, reviews/captain/FAQ, and
+  preview/publish. `MediaStep`, `VibeMeterStep`, `ReviewsFaqStep`, and
+  `TripPreviewStep` are standalone components. Stay/transfer/activity/meal
+  component editors remain placeholders until their schemas are supplied; media,
+  review, and captain service integrations are likewise pending.
 
 ## Internal access management
 

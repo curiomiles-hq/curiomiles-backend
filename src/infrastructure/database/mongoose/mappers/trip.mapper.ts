@@ -40,6 +40,41 @@ export function toDomainTrip(document: TripDocument): Trip {
     })),
     inclusions: [...document.inclusions],
     exclusions: [...document.exclusions],
+    heroMedia: {
+      desktopImageUrl: document.heroMedia?.desktopImageUrl ?? '',
+      desktopImageAlt: document.heroMedia?.desktopImageAlt ?? '',
+      mobileImageUrl: document.heroMedia?.mobileImageUrl ?? '',
+      mobileImageAlt: document.heroMedia?.mobileImageAlt ?? '',
+    },
+    vibeMeter: {
+      rating: document.vibeMeter?.rating ?? 0,
+      description: document.vibeMeter?.description ?? '',
+      fomo: {
+        womenTravellersInterested: document.vibeMeter?.fomo?.womenTravellersInterested ?? false,
+        seatsLeft: document.vibeMeter?.fomo?.seatsLeft ?? null,
+        peopleInterested: document.vibeMeter?.fomo?.peopleInterested ?? null,
+        almostBooked: document.vibeMeter?.fomo?.almostBooked ?? false,
+      },
+    },
+    reviews: (document.reviews ?? []).map((review) => ({
+      id: review.id,
+      reviewerName: review.reviewerName,
+      rating: review.rating,
+      title: review.title,
+      comment: review.comment,
+    })),
+    tripCaptain: document.tripCaptain
+      ? {
+          name: document.tripCaptain.name,
+          phone: document.tripCaptain.phone,
+          email: document.tripCaptain.email,
+        }
+      : null,
+    faqs: (document.faqs ?? []).map((faq) => ({
+      id: faq.id,
+      question: faq.question,
+      answer: faq.answer,
+    })),
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
   };
@@ -72,6 +107,11 @@ export function toPersistenceTrip(trip: Trip): TripDocument {
     itinerary: props.itinerary,
     inclusions: props.inclusions,
     exclusions: props.exclusions,
+    heroMedia: props.heroMedia,
+    vibeMeter: props.vibeMeter,
+    reviews: props.reviews,
+    tripCaptain: props.tripCaptain,
+    faqs: props.faqs,
     createdAt: props.createdAt,
     updatedAt: props.updatedAt,
   };

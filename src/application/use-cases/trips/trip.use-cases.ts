@@ -3,7 +3,9 @@ import {
   type CreateTripInput,
   type TripDayKind,
   type TripDestination,
+  type TripFaq,
   type TripItineraryDay,
+  type TripReview,
   type UpdateTripInput,
 } from '../../../domain/entities/trip.entity.js';
 import type { CityRepository } from '../../../domain/repositories/city.repository.js';
@@ -30,17 +32,27 @@ export interface TripItineraryDayInput {
   description?: string;
 }
 
+export type TripReviewInput = Omit<TripReview, 'id'> & { id?: string };
+export type TripFaqInput = Omit<TripFaq, 'id'> & { id?: string };
+
 export type CreateTripUseCaseInput = Omit<
   CreateTripInput,
-  'id' | 'now' | 'destinations' | 'itinerary'
+  'id' | 'now' | 'destinations' | 'itinerary' | 'reviews' | 'faqs'
 > & {
   destinations?: TripDestinationInput[];
   itinerary?: TripItineraryDayInput[];
+  reviews?: TripReviewInput[];
+  faqs?: TripFaqInput[];
 };
 
-export type UpdateTripUseCaseInput = Omit<UpdateTripInput, 'now' | 'destinations' | 'itinerary'> & {
+export type UpdateTripUseCaseInput = Omit<
+  UpdateTripInput,
+  'now' | 'destinations' | 'itinerary' | 'reviews' | 'faqs'
+> & {
   destinations?: TripDestinationInput[];
   itinerary?: TripItineraryDayInput[];
+  reviews?: TripReviewInput[];
+  faqs?: TripFaqInput[];
 };
 
 export class CreateTripUseCase {
@@ -65,6 +77,8 @@ export class CreateTripUseCase {
         this.regions,
       ),
       itinerary: this.resolveDayIds(input.itinerary),
+      reviews: this.resolveReviewIds(input.reviews),
+      faqs: this.resolveFaqIds(input.faqs),
     });
 
     await this.trips.save(trip);
@@ -97,6 +111,21 @@ export class CreateTripUseCase {
       title: day.title ?? '',
       overnightIn: day.overnightIn ?? '',
       description: day.description ?? '',
+    }));
+  }
+
+  private resolveReviewIds(reviews: TripReviewInput[] | undefined): TripReview[] | undefined {
+    return reviews?.map((review) => ({
+      ...review,
+      id: review.id?.trim() || this.idGenerator.generate(),
+      title: review.title ?? '',
+    }));
+  }
+
+  private resolveFaqIds(faqs: TripFaqInput[] | undefined): TripFaq[] | undefined {
+    return faqs?.map((faq) => ({
+      ...faq,
+      id: faq.id?.trim() || this.idGenerator.generate(),
     }));
   }
 }
@@ -151,11 +180,28 @@ export class UpdateTripUseCase {
             description: day.description ?? '',
           }))
         : undefined;
+    const reviews =
+      input.reviews !== undefined
+        ? input.reviews.map((review) => ({
+            ...review,
+            id: review.id?.trim() || this.idGenerator.generate(),
+            title: review.title ?? '',
+          }))
+        : undefined;
+    const faqs =
+      input.faqs !== undefined
+        ? input.faqs.map((faq) => ({
+            ...faq,
+            id: faq.id?.trim() || this.idGenerator.generate(),
+          }))
+        : undefined;
 
     const updated = trip.updateDetails({
       ...input,
       destinations,
       itinerary,
+      reviews,
+      faqs,
       now: new Date(),
     });
 

@@ -338,13 +338,18 @@ flowchart LR
   snapshot its name, country, and region into the trip, so historical trip data
   stays readable without extra joins.
 - The domain validates primary/start/end destination consistency, enum fields,
-  day structure, and inclusion/exclusion limits.
+  day structure, inclusion/exclusion limits, hero-media URLs, vibe/FOMO ranges,
+  review/FAQ limits, and the optional trip-captain snapshot.
+- Hero media is currently entered as direct http(s) image URLs; the Media Library
+  picker will replace that input. Reviews and trip captains are manually entered
+  snapshots until Review Management and Trip Captain services exist.
 - Stay, transfer, activity, and meal component definitions are intentionally not
   persisted yet; the itinerary UI reserves a placeholder until their schemas are
   specified.
 - The trip editor saves the full current form to the same API for draft and
   continue actions. Step completeness is enforced in the UI; the API allows
-  drafts with later-step data omitted.
+  drafts with later-step data omitted. Step 8 previews the assembled trip and
+  offers Publish or Save as Draft.
 
 ## Internal access management (RBAC)
 

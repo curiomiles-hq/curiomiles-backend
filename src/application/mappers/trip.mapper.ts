@@ -29,6 +29,11 @@ export function toTripDTO(trip: Trip): TripDTO {
     })),
     inclusions: trip.inclusions,
     exclusions: trip.exclusions,
+    heroMedia: trip.heroMedia,
+    vibeMeter: trip.vibeMeter,
+    reviews: trip.reviews,
+    tripCaptain: trip.tripCaptain,
+    faqs: trip.faqs,
     createdAt: trip.createdAt.toISOString(),
     updatedAt: trip.updatedAt.toISOString(),
   };

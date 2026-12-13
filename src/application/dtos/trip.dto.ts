@@ -1,11 +1,16 @@
 import type {
+  TripCaptain,
   TripDayKind,
   TripDepartureMode,
   TripDestination,
+  TripFaq,
+  TripHeroMedia,
   TripItineraryMode,
   TripLifecycle,
   TripOperatedBy,
+  TripReview,
   TripType,
+  TripVibeMeter,
   TripVisibility,
 } from '../../domain/entities/trip.entity.js';
 
@@ -42,6 +47,11 @@ export interface TripDTO {
   itinerary: TripItineraryDayDTO[];
   inclusions: string[];
   exclusions: string[];
+  heroMedia: TripHeroMedia;
+  vibeMeter: TripVibeMeter;
+  reviews: TripReview[];
+  tripCaptain: TripCaptain | null;
+  faqs: TripFaq[];
   createdAt: string;
   updatedAt: string;
 }

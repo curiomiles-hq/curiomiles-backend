@@ -582,8 +582,61 @@ Inclusions and exclusions are string arrays:
 }
 ```
 
-Attachments for stays, transfers, activities, and meals are reserved for the next
-trip-build iteration.
+Save media, vibe, reviews, trip captain, and FAQ content:
+
+```json
+{
+  "heroMedia": {
+    "desktopImageUrl": "https://cdn.curiomiles.com/trips/paris-desktop.jpg",
+    "desktopImageAlt": "Paris skyline",
+    "mobileImageUrl": "https://cdn.curiomiles.com/trips/paris-mobile.jpg",
+    "mobileImageAlt": "Paris street"
+  },
+  "vibeMeter": {
+    "rating": 5,
+    "description": "For travellers who love art, food, and slow city days.",
+    "fomo": {
+      "womenTravellersInterested": true,
+      "seatsLeft": 10,
+      "peopleInterested": 24,
+      "almostBooked": true
+    }
+  },
+  "reviews": [
+    {
+      "reviewerName": "Ananya Rao",
+      "rating": 5,
+      "title": "Beautifully paced",
+      "comment": "The Paris and Lyon handover was seamless."
+    }
+  ],
+  "tripCaptain": {
+    "name": "Rahul Nair",
+    "phone": "+91 90000 12345",
+    "email": "rahul.nair@curiomiles.com"
+  },
+  "faqs": [
+    {
+      "question": "Is airport pickup included?",
+      "answer": "Yes, arrival and departure transfers are included."
+    }
+  ]
+}
+```
+
+- Hero image URLs must be http(s) when supplied. The Media Library picker is not
+  connected yet; direct URLs are accepted for now.
+- Vibe rating is 0–5, with 0 representing an unrated draft. FOMO counts are
+  optional whole numbers.
+- Reviews are manually seeded until the Review Management Service is available;
+  each review is rated 1–5.
+- The trip captain is optionally attached manually until the Trip Captain service
+  is available.
+- FAQ items require both a question and answer.
+
+Publishing is a normal update with `"lifecycle": "published"`; saving a draft
+uses `"lifecycle": "draft"`. Attachments for stays, transfers, activities, and
+meals remain reserved for the next trip-build iteration.
 
 ## Internal tools access
 

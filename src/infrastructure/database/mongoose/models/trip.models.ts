@@ -8,13 +8,19 @@ import {
   TRIP_OPERATED_BY,
   TRIP_TYPES,
   TRIP_VISIBILITIES,
+  type TripCaptain,
   type TripDepartureMode,
   type TripDestination,
+  type TripFaq,
+  type TripFomoBadges,
+  type TripHeroMedia,
   type TripItineraryDay,
   type TripItineraryMode,
   type TripLifecycle,
   type TripOperatedBy,
+  type TripReview,
   type TripType,
+  type TripVibeMeter,
   type TripVisibility,
 } from '../../../../domain/entities/trip.entity.js';
 
@@ -41,6 +47,11 @@ export interface TripDocument {
   itinerary: TripItineraryDay[];
   inclusions: string[];
   exclusions: string[];
+  heroMedia: TripHeroMedia;
+  vibeMeter: TripVibeMeter;
+  reviews: TripReview[];
+  tripCaptain: TripCaptain | null;
+  faqs: TripFaq[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -69,6 +80,72 @@ const itineraryDaySchema = new Schema<TripItineraryDay>(
     title: { type: String, default: '', trim: true },
     overnightIn: { type: String, default: '', trim: true },
     description: { type: String, default: '', trim: true },
+  },
+  nestedOptions,
+);
+
+const heroMediaSchema = new Schema<TripHeroMedia>(
+  {
+    desktopImageUrl: { type: String, default: '', trim: true },
+    desktopImageAlt: { type: String, default: '', trim: true },
+    mobileImageUrl: { type: String, default: '', trim: true },
+    mobileImageAlt: { type: String, default: '', trim: true },
+  },
+  nestedOptions,
+);
+
+const fomoSchema = new Schema<TripFomoBadges>(
+  {
+    womenTravellersInterested: { type: Boolean, default: false },
+    seatsLeft: { type: Number, default: null },
+    peopleInterested: { type: Number, default: null },
+    almostBooked: { type: Boolean, default: false },
+  },
+  nestedOptions,
+);
+
+const vibeMeterSchema = new Schema<TripVibeMeter>(
+  {
+    rating: { type: Number, default: 0, min: 0, max: 5 },
+    description: { type: String, default: '', trim: true },
+    fomo: {
+      type: fomoSchema,
+      default: () => ({
+        womenTravellersInterested: false,
+        seatsLeft: null,
+        peopleInterested: null,
+        almostBooked: false,
+      }),
+    },
+  },
+  nestedOptions,
+);
+
+const reviewSchema = new Schema<TripReview>(
+  {
+    id: { type: String, required: true },
+    reviewerName: { type: String, required: true, trim: true },
+    rating: { type: Number, required: true, min: 1, max: 5 },
+    title: { type: String, default: '', trim: true },
+    comment: { type: String, required: true, trim: true },
+  },
+  nestedOptions,
+);
+
+const captainSchema = new Schema<TripCaptain>(
+  {
+    name: { type: String, default: '', trim: true },
+    phone: { type: String, default: '', trim: true },
+    email: { type: String, default: '', trim: true, lowercase: true },
+  },
+  nestedOptions,
+);
+
+const faqSchema = new Schema<TripFaq>(
+  {
+    id: { type: String, required: true },
+    question: { type: String, required: true, trim: true },
+    answer: { type: String, required: true, trim: true },
   },
   nestedOptions,
 );
@@ -122,6 +199,31 @@ const tripSchema = new Schema<TripDocument>(
     itinerary: { type: [itineraryDaySchema], default: [] },
     inclusions: { type: [String], default: [] },
     exclusions: { type: [String], default: [] },
+    heroMedia: {
+      type: heroMediaSchema,
+      default: () => ({
+        desktopImageUrl: '',
+        desktopImageAlt: '',
+        mobileImageUrl: '',
+        mobileImageAlt: '',
+      }),
+    },
+    vibeMeter: {
+      type: vibeMeterSchema,
+      default: () => ({
+        rating: 0,
+        description: '',
+        fomo: {
+          womenTravellersInterested: false,
+          seatsLeft: null,
+          peopleInterested: null,
+          almostBooked: false,
+        },
+      }),
+    },
+    reviews: { type: [reviewSchema], default: [] },
+    tripCaptain: { type: captainSchema, default: null },
+    faqs: { type: [faqSchema], default: [] },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },

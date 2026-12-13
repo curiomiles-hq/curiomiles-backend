@@ -31,6 +31,51 @@ const itineraryDayInputSchema = z.object({
   description: optionalText(5_000),
 });
 
+const heroMediaSchema = z.object({
+  desktopImageUrl: z.string().trim().max(2_000).default(''),
+  desktopImageAlt: z.string().trim().max(250).default(''),
+  mobileImageUrl: z.string().trim().max(2_000).default(''),
+  mobileImageAlt: z.string().trim().max(250).default(''),
+});
+
+const fomoSchema = z.object({
+  womenTravellersInterested: z.boolean().default(false),
+  seatsLeft: z.number().int().min(0).max(100_000).nullable().default(null),
+  peopleInterested: z.number().int().min(0).max(1_000_000).nullable().default(null),
+  almostBooked: z.boolean().default(false),
+});
+
+const vibeMeterSchema = z.object({
+  rating: z.number().int().min(0).max(5).default(0),
+  description: z.string().trim().max(3_000).default(''),
+  fomo: fomoSchema.default({
+    womenTravellersInterested: false,
+    seatsLeft: null,
+    peopleInterested: null,
+    almostBooked: false,
+  }),
+});
+
+const reviewInputSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional(),
+  reviewerName: z.string().trim().min(2).max(100),
+  rating: z.number().int().min(1).max(5),
+  title: z.string().trim().max(150).default(''),
+  comment: z.string().trim().min(1).max(3_000),
+});
+
+const captainSchema = z.object({
+  name: z.string().trim().max(100).default(''),
+  phone: z.string().trim().max(40).default(''),
+  email: z.string().trim().max(254).default(''),
+});
+
+const faqInputSchema = z.object({
+  id: z.string().trim().min(1).max(100).optional(),
+  question: z.string().trim().min(3).max(300),
+  answer: z.string().trim().min(1).max(3_000),
+});
+
 const sharedTripShape = {
   operatedBy: z.enum(TRIP_OPERATED_BY).optional(),
   summary: optionalText(1_000),
@@ -51,6 +96,11 @@ const sharedTripShape = {
   itinerary: z.array(itineraryDayInputSchema).max(32).optional(),
   inclusions: z.array(z.string().trim().min(1).max(500)).max(50).optional(),
   exclusions: z.array(z.string().trim().min(1).max(500)).max(50).optional(),
+  heroMedia: heroMediaSchema.optional(),
+  vibeMeter: vibeMeterSchema.optional(),
+  reviews: z.array(reviewInputSchema).max(50).optional(),
+  tripCaptain: captainSchema.nullable().optional(),
+  faqs: z.array(faqInputSchema).max(50).optional(),
 };
 
 export const createTripSchema = z.object({

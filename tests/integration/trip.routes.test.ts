@@ -170,6 +170,41 @@ describe('Trip catalogue API', () => {
         visibility: 'public',
         inclusions: ['Accommodation', 'Daily breakfast'],
         exclusions: ['Visa fees', 'Travel insurance'],
+        heroMedia: {
+          desktopImageUrl: 'https://cdn.curiomiles.com/trips/paris-desktop.jpg',
+          desktopImageAlt: 'Paris skyline',
+          mobileImageUrl: 'https://cdn.curiomiles.com/trips/paris-mobile.jpg',
+          mobileImageAlt: 'Paris street',
+        },
+        vibeMeter: {
+          rating: 5,
+          description: 'For travellers who want art, food, and slow city days.',
+          fomo: {
+            womenTravellersInterested: true,
+            seatsLeft: 10,
+            peopleInterested: 24,
+            almostBooked: true,
+          },
+        },
+        reviews: [
+          {
+            reviewerName: 'Ananya Rao',
+            rating: 5,
+            title: 'Beautifully paced',
+            comment: 'The Paris and Lyon handover was seamless.',
+          },
+        ],
+        tripCaptain: {
+          name: 'Rahul Nair',
+          phone: '+91 90000 12345',
+          email: 'rahul.nair@curiomiles.com',
+        },
+        faqs: [
+          {
+            question: 'Is airport pickup included?',
+            answer: 'Yes, arrival and departure transfers are included.',
+          },
+        ],
       });
 
     expect(completed.status).toBe(200);
@@ -178,7 +213,35 @@ describe('Trip catalogue API', () => {
       visibility: 'public',
       inclusions: ['Accommodation', 'Daily breakfast'],
       exclusions: ['Visa fees', 'Travel insurance'],
+      heroMedia: {
+        desktopImageUrl: 'https://cdn.curiomiles.com/trips/paris-desktop.jpg',
+        mobileImageUrl: 'https://cdn.curiomiles.com/trips/paris-mobile.jpg',
+      },
+      vibeMeter: {
+        rating: 5,
+        fomo: {
+          womenTravellersInterested: true,
+          seatsLeft: 10,
+          peopleInterested: 24,
+          almostBooked: true,
+        },
+      },
+      tripCaptain: {
+        name: 'Rahul Nair',
+        email: 'rahul.nair@curiomiles.com',
+      },
     });
+    expect(completed.body.data.reviews).toHaveLength(1);
+    expect(completed.body.data.reviews[0]).toMatchObject({
+      reviewerName: 'Ananya Rao',
+      rating: 5,
+    });
+    expect(completed.body.data.reviews[0].id).toBeTruthy();
+    expect(completed.body.data.faqs).toHaveLength(1);
+    expect(completed.body.data.faqs[0]).toMatchObject({
+      question: 'Is airport pickup included?',
+    });
+    expect(completed.body.data.faqs[0].id).toBeTruthy();
 
     const list = await request(context.app)
       .get('/api/v1/internal/trips')
@@ -229,6 +292,20 @@ describe('Trip catalogue API', () => {
       .send({ destinations: [{ cityId: 'city_missing', isPrimary: true }] });
     expect(badDestination.status).toBe(400);
     expect(badDestination.body.error.code).toBe('TRIP_DESTINATION_NOT_FOUND');
+
+    const badMedia = await request(context.app)
+      .patch(`/api/v1/internal/trips/${first.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        heroMedia: {
+          desktopImageUrl: 'not-a-url',
+          desktopImageAlt: '',
+          mobileImageUrl: '',
+          mobileImageAlt: '',
+        },
+      });
+    expect(badMedia.status).toBe(400);
+    expect(badMedia.body.error.code).toBe('INVALID_TRIP_MEDIA_URL');
   });
 
   it('lets viewers read trips but not create or update them', async () => {

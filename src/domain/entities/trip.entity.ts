@@ -44,6 +44,46 @@ export interface TripItineraryDay {
   description: string;
 }
 
+export interface TripHeroMedia {
+  desktopImageUrl: string;
+  desktopImageAlt: string;
+  mobileImageUrl: string;
+  mobileImageAlt: string;
+}
+
+export interface TripFomoBadges {
+  womenTravellersInterested: boolean;
+  seatsLeft: number | null;
+  peopleInterested: number | null;
+  almostBooked: boolean;
+}
+
+export interface TripVibeMeter {
+  rating: number;
+  description: string;
+  fomo: TripFomoBadges;
+}
+
+export interface TripReview {
+  id: string;
+  reviewerName: string;
+  rating: number;
+  title: string;
+  comment: string;
+}
+
+export interface TripCaptain {
+  name: string;
+  phone: string;
+  email: string;
+}
+
+export interface TripFaq {
+  id: string;
+  question: string;
+  answer: string;
+}
+
 export interface TripProps {
   id: string;
   operatedBy: TripOperatedBy;
@@ -67,6 +107,11 @@ export interface TripProps {
   itinerary: TripItineraryDay[];
   inclusions: string[];
   exclusions: string[];
+  heroMedia: TripHeroMedia;
+  vibeMeter: TripVibeMeter;
+  reviews: TripReview[];
+  tripCaptain: TripCaptain | null;
+  faqs: TripFaq[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -94,6 +139,11 @@ export interface CreateTripInput {
   itinerary?: TripItineraryDay[];
   inclusions?: string[];
   exclusions?: string[];
+  heroMedia?: TripHeroMedia;
+  vibeMeter?: TripVibeMeter;
+  reviews?: TripReview[];
+  tripCaptain?: TripCaptain | null;
+  faqs?: TripFaq[];
   now?: Date;
 }
 
@@ -118,6 +168,18 @@ const LIST_ITEM_MAX = 500;
 const MAX_DESTINATIONS = 20;
 const MAX_DAYS = 32;
 const MAX_LIST_ITEMS = 50;
+const MEDIA_URL_MAX = 2_000;
+const MEDIA_ALT_MAX = 250;
+const VIBE_DESCRIPTION_MAX = 3_000;
+const REVIEW_TITLE_MAX = 150;
+const REVIEW_COMMENT_MAX = 3_000;
+const CAPTAIN_NAME_MAX = 100;
+const CAPTAIN_PHONE_MAX = 40;
+const CAPTAIN_EMAIL_MAX = 254;
+const FAQ_QUESTION_MAX = 300;
+const FAQ_ANSWER_MAX = 3_000;
+const MAX_REVIEWS = 50;
+const MAX_FAQS = 50;
 
 function normalizeText(value: string | null | undefined): string {
   return (value ?? '').trim();
@@ -317,6 +379,198 @@ function normalizeList(values: string[], label: string, code: string): string[] 
   });
 }
 
+function normalizeMediaUrl(value: string, label: string): string {
+  const normalized = normalizeText(value);
+  if (!normalized) {
+    return '';
+  }
+  if (normalized.length > MEDIA_URL_MAX || !/^https?:\/\//i.test(normalized)) {
+    throw new DomainError(
+      `${label} must be an http(s) URL of at most ${MEDIA_URL_MAX} characters.`,
+      'INVALID_TRIP_MEDIA_URL',
+    );
+  }
+  return normalized;
+}
+
+function normalizeHeroMedia(input: TripHeroMedia | undefined): TripHeroMedia {
+  return {
+    desktopImageUrl: normalizeMediaUrl(input?.desktopImageUrl ?? '', 'Desktop hero image'),
+    desktopImageAlt: normalizeOptionalText(
+      input?.desktopImageAlt,
+      'Desktop hero alt text',
+      MEDIA_ALT_MAX,
+      'INVALID_TRIP_MEDIA_ALT',
+    ),
+    mobileImageUrl: normalizeMediaUrl(input?.mobileImageUrl ?? '', 'Mobile hero image'),
+    mobileImageAlt: normalizeOptionalText(
+      input?.mobileImageAlt,
+      'Mobile hero alt text',
+      MEDIA_ALT_MAX,
+      'INVALID_TRIP_MEDIA_ALT',
+    ),
+  };
+}
+
+function normalizeFomoCount(
+  value: number | null | undefined,
+  label: string,
+  max: number,
+): number | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (!Number.isInteger(value) || value < 0 || value > max) {
+    throw new DomainError(
+      `${label} must be a whole number between 0 and ${max}.`,
+      'INVALID_TRIP_FOMO',
+    );
+  }
+  return value;
+}
+
+function normalizeVibeMeter(input: TripVibeMeter | undefined): TripVibeMeter {
+  if (
+    input?.rating !== undefined &&
+    (!Number.isInteger(input.rating) || input.rating < 0 || input.rating > 5)
+  ) {
+    throw new DomainError(
+      'Vibe rating must be a whole number from 0 to 5.',
+      'INVALID_TRIP_VIBE_RATING',
+    );
+  }
+
+  return {
+    rating: input?.rating ?? 0,
+    description: normalizeOptionalText(
+      input?.description,
+      'Vibe description',
+      VIBE_DESCRIPTION_MAX,
+      'INVALID_TRIP_VIBE_DESCRIPTION',
+    ),
+    fomo: {
+      womenTravellersInterested: Boolean(input?.fomo?.womenTravellersInterested),
+      seatsLeft: normalizeFomoCount(input?.fomo?.seatsLeft, 'Seats left', 100_000),
+      peopleInterested: normalizeFomoCount(
+        input?.fomo?.peopleInterested,
+        'People interested',
+        1_000_000,
+      ),
+      almostBooked: Boolean(input?.fomo?.almostBooked),
+    },
+  };
+}
+
+function normalizeReviews(reviews: TripReview[]): TripReview[] {
+  if (reviews.length > MAX_REVIEWS) {
+    throw new DomainError(
+      `A trip can have at most ${MAX_REVIEWS} reviews.`,
+      'TOO_MANY_TRIP_REVIEWS',
+    );
+  }
+
+  const seen = new Set<string>();
+  return reviews.map((review) => {
+    const id = normalizeText(review.id);
+    if (!id || seen.has(id)) {
+      throw new DomainError('Review ids must be present and unique.', 'INVALID_TRIP_REVIEW');
+    }
+    seen.add(id);
+    if (!Number.isInteger(review.rating) || review.rating < 1 || review.rating > 5) {
+      throw new DomainError(
+        'Review rating must be a whole number from 1 to 5.',
+        'INVALID_TRIP_REVIEW_RATING',
+      );
+    }
+
+    return {
+      id,
+      reviewerName: normalizeRequiredText(
+        review.reviewerName,
+        'Reviewer name',
+        2,
+        100,
+        'INVALID_TRIP_REVIEW',
+      ),
+      rating: review.rating,
+      title: normalizeOptionalText(
+        review.title,
+        'Review title',
+        REVIEW_TITLE_MAX,
+        'INVALID_TRIP_REVIEW',
+      ),
+      comment: normalizeRequiredText(
+        review.comment,
+        'Review comment',
+        1,
+        REVIEW_COMMENT_MAX,
+        'INVALID_TRIP_REVIEW',
+      ),
+    };
+  });
+}
+
+function normalizeCaptain(input: TripCaptain | null | undefined): TripCaptain | null {
+  if (input === null || input === undefined) {
+    return null;
+  }
+  const name = normalizeText(input.name);
+  const phone = normalizeText(input.phone);
+  const email = normalizeText(input.email);
+  if (!name && !phone && !email) {
+    return null;
+  }
+  if (name.length < 1 || name.length > CAPTAIN_NAME_MAX) {
+    throw new DomainError(
+      `Captain name must be between 1 and ${CAPTAIN_NAME_MAX} characters.`,
+      'INVALID_TRIP_CAPTAIN',
+    );
+  }
+  if (phone.length > CAPTAIN_PHONE_MAX) {
+    throw new DomainError(
+      `Captain phone must be at most ${CAPTAIN_PHONE_MAX} characters.`,
+      'INVALID_TRIP_CAPTAIN',
+    );
+  }
+  if (email.length > CAPTAIN_EMAIL_MAX || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    throw new DomainError('Captain email is invalid.', 'INVALID_TRIP_CAPTAIN');
+  }
+  return { name, phone, email };
+}
+
+function normalizeFaqs(faqs: TripFaq[]): TripFaq[] {
+  if (faqs.length > MAX_FAQS) {
+    throw new DomainError(`A trip can have at most ${MAX_FAQS} FAQs.`, 'TOO_MANY_TRIP_FAQS');
+  }
+
+  const seen = new Set<string>();
+  return faqs.map((faq) => {
+    const id = normalizeText(faq.id);
+    if (!id || seen.has(id)) {
+      throw new DomainError('FAQ ids must be present and unique.', 'INVALID_TRIP_FAQ');
+    }
+    seen.add(id);
+
+    return {
+      id,
+      question: normalizeRequiredText(
+        faq.question,
+        'FAQ question',
+        3,
+        FAQ_QUESTION_MAX,
+        'INVALID_TRIP_FAQ',
+      ),
+      answer: normalizeRequiredText(
+        faq.answer,
+        'FAQ answer',
+        1,
+        FAQ_ANSWER_MAX,
+        'INVALID_TRIP_FAQ',
+      ),
+    };
+  });
+}
+
 export function tripDayLabel(day: Pick<TripItineraryDay, 'kind' | 'dayNumber'>): string {
   if (day.kind === 'start') {
     return 'Start Day';
@@ -439,6 +693,11 @@ export class Trip {
       itinerary,
       inclusions: normalizeList(input.inclusions ?? [], 'Inclusions', 'INVALID_TRIP_INCLUSIONS'),
       exclusions: normalizeList(input.exclusions ?? [], 'Exclusions', 'INVALID_TRIP_EXCLUSIONS'),
+      heroMedia: normalizeHeroMedia(input.heroMedia),
+      vibeMeter: normalizeVibeMeter(input.vibeMeter),
+      reviews: normalizeReviews(input.reviews ?? []),
+      tripCaptain: normalizeCaptain(input.tripCaptain),
+      faqs: normalizeFaqs(input.faqs ?? []),
       createdAt: now,
       updatedAt: now,
     });
@@ -590,6 +849,16 @@ export class Trip {
         input.exclusions !== undefined
           ? normalizeList(input.exclusions, 'Exclusions', 'INVALID_TRIP_EXCLUSIONS')
           : this.props.exclusions,
+      heroMedia:
+        input.heroMedia !== undefined ? normalizeHeroMedia(input.heroMedia) : this.props.heroMedia,
+      vibeMeter:
+        input.vibeMeter !== undefined ? normalizeVibeMeter(input.vibeMeter) : this.props.vibeMeter,
+      reviews: input.reviews !== undefined ? normalizeReviews(input.reviews) : this.props.reviews,
+      tripCaptain:
+        input.tripCaptain !== undefined
+          ? normalizeCaptain(input.tripCaptain)
+          : this.props.tripCaptain,
+      faqs: input.faqs !== undefined ? normalizeFaqs(input.faqs) : this.props.faqs,
       updatedAt: now,
     });
   }
@@ -660,6 +929,24 @@ export class Trip {
   get exclusions(): string[] {
     return [...this.props.exclusions];
   }
+  get heroMedia(): TripHeroMedia {
+    return { ...this.props.heroMedia };
+  }
+  get vibeMeter(): TripVibeMeter {
+    return {
+      ...this.props.vibeMeter,
+      fomo: { ...this.props.vibeMeter.fomo },
+    };
+  }
+  get reviews(): TripReview[] {
+    return this.props.reviews.map((review) => ({ ...review }));
+  }
+  get tripCaptain(): TripCaptain | null {
+    return this.props.tripCaptain ? { ...this.props.tripCaptain } : null;
+  }
+  get faqs(): TripFaq[] {
+    return this.props.faqs.map((faq) => ({ ...faq }));
+  }
   get createdAt(): Date {
     return this.props.createdAt;
   }
@@ -673,6 +960,11 @@ export class Trip {
       itinerary: this.itinerary,
       inclusions: [...this.props.inclusions],
       exclusions: [...this.props.exclusions],
+      heroMedia: this.heroMedia,
+      vibeMeter: this.vibeMeter,
+      reviews: this.reviews,
+      tripCaptain: this.tripCaptain,
+      faqs: this.faqs,
     };
   }
 }

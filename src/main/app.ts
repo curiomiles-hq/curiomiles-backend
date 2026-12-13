@@ -1,6 +1,6 @@
 import cors from 'cors';
 import express, { type Express, type RequestHandler } from 'express';
-import helmet from 'helmet';
+import helmetModule from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { Env } from '../infrastructure/config/env.js';
@@ -8,6 +8,12 @@ import { createErrorHandler } from '../presentation/http/middlewares/error-handl
 import { notFoundHandler } from '../presentation/http/middlewares/not-found.middleware.js';
 import { createApiRouter } from '../presentation/http/routes/api.routes.js';
 import type { Container } from './container.js';
+
+// Helmet ships hybrid CJS/ESM declarations. Some build toolchains (including
+// Vercel's) resolve the CJS declaration, where the default import is typed as
+// the module namespace instead of the callable middleware factory. Cast it
+// back so type-checking does not depend on the resolver.
+const helmet = helmetModule as unknown as () => RequestHandler;
 
 export interface AppDependencies {
   env: Env;

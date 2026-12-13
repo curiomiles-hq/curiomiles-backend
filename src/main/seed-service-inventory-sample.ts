@@ -30,9 +30,6 @@ const SAMPLE_SERVICES: Array<
     name: 'Ocean Pearl Maldives Resort',
     supplierName: 'Ocean Pearl Hospitality',
     description: 'Overwater villas with house reef access and airport speedboat transfer.',
-    basePrice: 52000,
-    currency: 'INR',
-    rateUnit: 'per_night',
     status: 'active',
     stayDetails: {
       propertyType: 'resort',
@@ -54,9 +51,6 @@ const SAMPLE_SERVICES: Array<
     name: 'Paris Riverside Boutique Hotel',
     supplierName: 'Riverside Collection',
     description: 'Boutique stay in central Paris with breakfast and metro access.',
-    basePrice: 21000,
-    currency: 'INR',
-    rateUnit: 'per_night',
     status: 'active',
     stayDetails: {
       propertyType: 'hotel',
@@ -78,17 +72,17 @@ const SAMPLE_SERVICES: Array<
     name: 'Maldives Private Island Van',
     supplierName: 'Ocean Pearl Hospitality',
     description: 'Air-conditioned van for island transfers and local excursions.',
-    basePrice: 6500,
-    currency: 'INR',
-    rateUnit: 'per_day',
     status: 'active',
     vehicleDetails: {
       vehicleType: 'van',
       model: 'Toyota HiAce',
-      registrationNumber: 'MV-2027-014',
       seatCapacity: 8,
       driverIncluded: true,
       airConditioned: true,
+      images: [
+        'https://picsum.photos/seed/maldives-van-1/1200/800',
+        'https://picsum.photos/seed/maldives-van-2/1200/800',
+      ],
     },
   },
   {
@@ -98,17 +92,14 @@ const SAMPLE_SERVICES: Array<
     name: 'Jaipur Heritage Coach',
     supplierName: 'Pink City Fleet',
     description: '24-seat air-conditioned coach for heritage city groups.',
-    basePrice: 18500,
-    currency: 'INR',
-    rateUnit: 'per_day',
     status: 'inactive',
     vehicleDetails: {
       vehicleType: 'coach',
       model: 'Volvo 9400',
-      registrationNumber: 'RJ-14-2027-88',
       seatCapacity: 24,
       driverIncluded: true,
       airConditioned: true,
+      images: ['https://picsum.photos/seed/jaipur-coach-1/1200/800'],
     },
   },
   {
@@ -118,9 +109,6 @@ const SAMPLE_SERVICES: Array<
     name: 'Ubud Rice Terrace Cycling',
     supplierName: 'Bali Slow Trails',
     description: 'Guided cycling through rice terraces, villages, and a local lunch stop.',
-    basePrice: 3800,
-    currency: 'INR',
-    rateUnit: 'per_person',
     status: 'active',
     activityDetails: {
       category: 'adventure',
@@ -129,6 +117,10 @@ const SAMPLE_SERVICES: Array<
       minParticipants: 2,
       maxParticipants: 12,
       inclusions: ['Bicycle', 'Guide', 'Lunch', 'Helmet'],
+      images: [
+        'https://picsum.photos/seed/ubud-cycling-1/1200/800',
+        'https://picsum.photos/seed/ubud-cycling-2/1200/800',
+      ],
     },
   },
   {
@@ -138,9 +130,6 @@ const SAMPLE_SERVICES: Array<
     name: 'Amber Fort Guided Experience',
     supplierName: 'Pink City Experiences',
     description: 'Guided Amber Fort visit with priority entry and storytelling.',
-    basePrice: 2600,
-    currency: 'INR',
-    rateUnit: 'per_person',
     status: 'active',
     activityDetails: {
       category: 'culture',
@@ -149,14 +138,15 @@ const SAMPLE_SERVICES: Array<
       minParticipants: 1,
       maxParticipants: 20,
       inclusions: ['Guide', 'Entry ticket'],
+      images: ['https://picsum.photos/seed/amber-fort-1/1200/800'],
     },
   },
 ];
 
-async function resolveDestination(cityId: string): Promise<ServiceDestination | null> {
+async function resolveDestination(cityId: string): Promise<ServiceDestination> {
   const city = await CityReferenceModel.findById(cityId).exec();
   if (!city) {
-    return null;
+    throw new Error(`Seed destination city "${cityId}" was not found.`);
   }
   const [country, region] = await Promise.all([
     CountryReferenceModel.findById(city.country).exec(),

@@ -41,16 +41,14 @@ const vehiclePayload = {
   type: 'vehicle',
   name: 'Tempo Traveller - 12 Seater',
   supplierName: 'Himalaya Fleet',
-  basePrice: 7500,
-  currency: 'INR',
-  rateUnit: 'per_day',
+  destination: { cityId: 'city_paris' },
   vehicleDetails: {
     vehicleType: 'van',
     model: 'Force Traveller',
-    registrationNumber: 'DL-01-AB-1234',
     seatCapacity: 12,
     driverIncluded: true,
     airConditioned: true,
+    images: ['https://cdn.curiomiles.com/vehicles/tempo-traveller-1.jpg'],
   },
 };
 
@@ -59,9 +57,6 @@ const activityPayload = {
   name: 'Versailles Skip-the-Line Tour',
   supplierName: 'Paris Experience Co.',
   destination: { cityId: 'city_versailles' },
-  basePrice: 4200,
-  currency: 'EUR',
-  rateUnit: 'per_person',
   activityDetails: {
     category: 'culture',
     durationHours: 3,
@@ -69,6 +64,7 @@ const activityPayload = {
     minParticipants: 1,
     maxParticipants: 15,
     inclusions: ['Entry ticket', 'Guide'],
+    images: ['https://cdn.curiomiles.com/activities/versailles-tour-1.jpg'],
   },
 };
 
@@ -129,9 +125,6 @@ describe('Service inventory API', () => {
     expect(stay).toMatchObject({
       type: 'stay',
       name: 'Paris Riverside Hotel',
-      basePrice: null,
-      currency: 'INR',
-      rateUnit: 'per_night',
       destination: {
         cityId: 'city_paris',
         name: 'Paris',
@@ -146,17 +139,22 @@ describe('Service inventory API', () => {
     });
     expect(stay.stayDetails.amenities).toContain('Breakfast');
     expect(stay.stayDetails.images).toHaveLength(2);
+    expect(stay).not.toHaveProperty('basePrice');
+    expect(stay).not.toHaveProperty('currency');
+    expect(stay).not.toHaveProperty('rateUnit');
 
     expect(vehicle.vehicleDetails).toMatchObject({
       vehicleType: 'van',
       seatCapacity: 12,
       driverIncluded: true,
     });
+    expect(vehicle.vehicleDetails.images).toHaveLength(1);
+    expect(vehicle.vehicleDetails).not.toHaveProperty('registrationNumber');
     expect(activity).toMatchObject({
       type: 'activity',
-      currency: 'EUR',
       activityDetails: { category: 'culture', difficulty: 'easy' },
     });
+    expect(activity.activityDetails.images).toHaveLength(1);
 
     const stayList = await request(context.app)
       .get('/api/v1/internal/service-inventory')
@@ -183,7 +181,6 @@ describe('Service inventory API', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         name: 'Paris Riverside Hotel & Spa',
-        basePrice: 21000,
         status: 'inactive',
         stayDetails: {
           ...stayPayload.stayDetails,
@@ -197,9 +194,6 @@ describe('Service inventory API', () => {
     expect(updated.status).toBe(200);
     expect(updated.body.data).toMatchObject({
       name: 'Paris Riverside Hotel & Spa',
-      basePrice: null,
-      currency: 'INR',
-      rateUnit: 'per_night',
       status: 'inactive',
       stayDetails: {
         starRating: 5,
@@ -216,6 +210,7 @@ describe('Service inventory API', () => {
         type: 'stay',
         name: 'Incomplete Stay',
         supplierName: 'Test Supplier',
+        destination: { cityId: 'city_paris' },
       });
     expect(missingDetails.status).toBe(400);
     expect(missingDetails.body.error.code).toBe('SERVICE_DETAILS_REQUIRED');
@@ -229,6 +224,69 @@ describe('Service inventory API', () => {
       });
     expect(badDestination.status).toBe(400);
     expect(badDestination.body.error.code).toBe('SERVICE_DESTINATION_NOT_FOUND');
+  });
+
+  it('requires a destination and supports bike vehicles with media', async () => {
+    const vehicleWithoutDestination: Record<string, unknown> = { ...vehiclePayload };
+    delete vehicleWithoutDestination.destination;
+
+    const missingDestination = await request(context.app)
+      .post('/api/v1/internal/service-inventory')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(vehicleWithoutDestination);
+    expect(missingDestination.status).toBe(400);
+    expect(missingDestination.body.error.code).toBe('VALIDATION_ERROR');
+
+    const nullDestination = await request(context.app)
+      .post('/api/v1/internal/service-inventory')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ...vehiclePayload, destination: null });
+    expect(nullDestination.status).toBe(400);
+    expect(nullDestination.body.error.code).toBe('VALIDATION_ERROR');
+
+    const bike = await createService({
+      ...vehiclePayload,
+      name: 'Himalayan Bike Rental',
+      vehicleDetails: {
+        ...vehiclePayload.vehicleDetails,
+        vehicleType: 'bike',
+        model: 'Royal Enfield Himalayan',
+        seatCapacity: 2,
+        images: ['https://cdn.curiomiles.com/vehicles/himalayan-1.jpg'],
+      },
+    });
+    expect(bike.vehicleDetails).toMatchObject({
+      vehicleType: 'bike',
+      model: 'Royal Enfield Himalayan',
+    });
+    expect(bike.vehicleDetails.images).toHaveLength(1);
+
+    const clearedDestination = await request(context.app)
+      .patch(`/api/v1/internal/service-inventory/${bike.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ destination: null });
+    expect(clearedDestination.status).toBe(400);
+    expect(clearedDestination.body.error.code).toBe('VALIDATION_ERROR');
+
+    const badVehicleImage = await request(context.app)
+      .post('/api/v1/internal/service-inventory')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        ...vehiclePayload,
+        vehicleDetails: { ...vehiclePayload.vehicleDetails, images: ['not-a-url'] },
+      });
+    expect(badVehicleImage.status).toBe(400);
+    expect(badVehicleImage.body.error.code).toBe('INVALID_VEHICLE_IMAGES');
+
+    const badActivityImage = await request(context.app)
+      .post('/api/v1/internal/service-inventory')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        ...activityPayload,
+        activityDetails: { ...activityPayload.activityDetails, images: ['not-a-url'] },
+      });
+    expect(badActivityImage.status).toBe(400);
+    expect(badActivityImage.body.error.code).toBe('INVALID_ACTIVITY_IMAGES');
   });
 
   it('lets viewers read service inventory but not onboard services', async () => {

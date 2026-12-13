@@ -5,7 +5,6 @@ import {
   ACTIVITY_DIFFICULTIES,
   SERVICE_INVENTORY_STATUSES,
   SERVICE_INVENTORY_TYPES,
-  SERVICE_RATE_UNITS,
   STAY_MEALS,
   STAY_PROPERTY_TYPES,
   VEHICLE_TYPES,
@@ -15,7 +14,6 @@ import {
   type ServiceDestination,
   type ServiceInventoryStatus,
   type ServiceInventoryType,
-  type ServiceRateUnit,
   type StayDetails,
   type StayPropertyType,
   type VehicleDetails,
@@ -29,9 +27,6 @@ export interface ServiceInventoryDocument {
   supplierName: string;
   destination: ServiceDestination | null;
   description: string;
-  basePrice: number | null;
-  currency: string;
-  rateUnit: ServiceRateUnit;
   status: ServiceInventoryStatus;
   stayDetails: StayDetails | null;
   vehicleDetails: VehicleDetails | null;
@@ -72,10 +67,10 @@ const vehicleDetailsSchema = new Schema<VehicleDetails>(
   {
     vehicleType: { type: String, enum: VEHICLE_TYPES, required: true },
     model: { type: String, default: '', trim: true },
-    registrationNumber: { type: String, default: '', trim: true },
     seatCapacity: { type: Number, default: null },
     driverIncluded: { type: Boolean, default: false },
     airConditioned: { type: Boolean, default: false },
+    images: { type: [String], default: [] },
   },
   nestedOptions,
 );
@@ -88,6 +83,7 @@ const activityDetailsSchema = new Schema<ActivityDetails>(
     minParticipants: { type: Number, default: 1 },
     maxParticipants: { type: Number, default: null },
     inclusions: { type: [String], default: [] },
+    images: { type: [String], default: [] },
   },
   nestedOptions,
 );
@@ -98,11 +94,8 @@ const serviceInventorySchema = new Schema<ServiceInventoryDocument>(
     type: { type: String, enum: SERVICE_INVENTORY_TYPES, required: true },
     name: { type: String, required: true, trim: true },
     supplierName: { type: String, required: true, trim: true },
-    destination: { type: destinationSchema, default: null },
+    destination: { type: destinationSchema, required: true },
     description: { type: String, default: '', trim: true },
-    basePrice: { type: Number, default: null, min: 0 },
-    currency: { type: String, required: true, uppercase: true, trim: true },
-    rateUnit: { type: String, enum: SERVICE_RATE_UNITS, required: true },
     status: {
       type: String,
       enum: SERVICE_INVENTORY_STATUSES,

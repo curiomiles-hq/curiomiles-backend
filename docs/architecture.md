@@ -369,9 +369,12 @@ flowchart LR
 ```
 
 - Records are discriminated by `type`: `stay`, `vehicle`, or `activity`, each
-  carrying a matching details object.
-- Common fields cover name, supplier, optional DMS destination snapshot,
-  description, nullable price, currency, rate unit, and active/inactive status.
+  carrying a matching details object. Vehicle types include `bike`.
+- Common fields cover name, supplier, a required DMS destination snapshot,
+  description, and active/inactive status. Service inventory does not store
+  price, currency, or rate unit.
+- Stays, vehicles, and activities each accept up to 20 http(s) picture URLs in
+  their details object; stays also carry meals and amenity chips.
 - Reads require `internal.services.read`; onboarding and edits require
   `internal.services.manage`.
 - Search covers name, supplier, destination, and type-specific identifiers.

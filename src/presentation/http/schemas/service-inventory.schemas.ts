@@ -5,7 +5,6 @@ import {
   ACTIVITY_DIFFICULTIES,
   SERVICE_INVENTORY_STATUSES,
   SERVICE_INVENTORY_TYPES,
-  SERVICE_RATE_UNITS,
   STAY_MEALS,
   STAY_PROPERTY_TYPES,
   VEHICLE_TYPES,
@@ -35,10 +34,10 @@ const stayDetailsSchema = z.object({
 const vehicleDetailsSchema = z.object({
   vehicleType: z.enum(VEHICLE_TYPES),
   model: z.string().trim().max(150).default(''),
-  registrationNumber: z.string().trim().max(40).default(''),
   seatCapacity: z.number().int().min(1).max(500).nullable().default(null),
   driverIncluded: z.boolean().default(false),
   airConditioned: z.boolean().default(false),
+  images: z.array(z.string().trim().min(1).max(2_000)).max(20).default([]),
 });
 
 const activityDetailsSchema = z.object({
@@ -48,20 +47,14 @@ const activityDetailsSchema = z.object({
   minParticipants: z.number().int().min(1).max(10_000).default(1),
   maxParticipants: z.number().int().min(1).max(10_000).nullable().default(null),
   inclusions: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
+  images: z.array(z.string().trim().min(1).max(2_000)).max(20).default([]),
 });
 
 const sharedShape = {
   name: z.string().trim().min(2).max(150).optional(),
   supplierName: z.string().trim().min(2).max(150).optional(),
-  destination: destinationInputSchema.nullable().optional(),
+  destination: destinationInputSchema.optional(),
   description: optionalText(5_000),
-  basePrice: z.number().min(0).max(1_000_000_000).nullable().optional(),
-  currency: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z]{3}$/)
-    .optional(),
-  rateUnit: z.enum(SERVICE_RATE_UNITS).optional(),
   status: z.enum(SERVICE_INVENTORY_STATUSES).optional(),
   stayDetails: stayDetailsSchema.optional(),
   vehicleDetails: vehicleDetailsSchema.optional(),
@@ -73,6 +66,7 @@ export const createServiceInventorySchema = z.object({
   type: z.enum(SERVICE_INVENTORY_TYPES),
   name: z.string().trim().min(2).max(150),
   supplierName: z.string().trim().min(2).max(150),
+  destination: destinationInputSchema,
 });
 
 export const updateServiceInventorySchema = z

@@ -21,9 +21,6 @@ export function toDomainServiceInventory(document: ServiceInventoryDocument): Se
         }
       : null,
     description: document.description,
-    basePrice: document.basePrice,
-    currency: document.currency,
-    rateUnit: document.rateUnit,
     status: document.status,
     stayDetails: document.stayDetails
       ? {
@@ -40,10 +37,10 @@ export function toDomainServiceInventory(document: ServiceInventoryDocument): Se
       ? {
           vehicleType: document.vehicleDetails.vehicleType,
           model: document.vehicleDetails.model,
-          registrationNumber: document.vehicleDetails.registrationNumber,
           seatCapacity: document.vehicleDetails.seatCapacity,
           driverIncluded: document.vehicleDetails.driverIncluded,
           airConditioned: document.vehicleDetails.airConditioned,
+          images: [...(document.vehicleDetails.images ?? [])],
         }
       : null,
     activityDetails: document.activityDetails
@@ -54,6 +51,7 @@ export function toDomainServiceInventory(document: ServiceInventoryDocument): Se
           minParticipants: document.activityDetails.minParticipants,
           maxParticipants: document.activityDetails.maxParticipants,
           inclusions: [...document.activityDetails.inclusions],
+          images: [...(document.activityDetails.images ?? [])],
         }
       : null,
     createdAt: document.createdAt,
@@ -72,9 +70,6 @@ export function toPersistenceServiceInventory(service: ServiceInventory): Servic
     supplierName: props.supplierName,
     destination: props.destination,
     description: props.description,
-    basePrice: props.basePrice,
-    currency: props.currency,
-    rateUnit: props.rateUnit,
     status: props.status,
     stayDetails: props.stayDetails,
     vehicleDetails: props.vehicleDetails,

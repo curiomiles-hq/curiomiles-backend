@@ -414,20 +414,20 @@ totalPages}`.
 - `entities/service-inventory.entity.ts` — `ServiceInventory` aggregate for
   stays, vehicles, and activities:
   - immutable `type` with a matching required details object;
-  - common name/supplier, optional DMS destination snapshot, description, and
-    active/inactive status; non-stay types add nullable price, three-letter
-    currency, and rate unit, while stays clear/ignore those pricing fields;
-  - validates type enums, stay times/amenity chips/meals/picture URLs, vehicle
-    registration/seats/flags, activity participant/difficulty bounds, and list
-    limits;
-  - `updateDetails` replaces provided fields and preserves omitted ones.
+  - common name/supplier, mandatory DMS destination snapshot, description, and
+    active/inactive status; no price/currency/rate-unit fields;
+  - validates type enums, stay times/amenity chips/meals, vehicle
+    seats/flags (types include `bike`), activity participant/difficulty bounds,
+    up to 20 http(s) picture URLs for each type, and list limits;
+  - `updateDetails` replaces provided fields and preserves omitted ones; a
+    destination cannot be cleared.
 - `repositories/service-inventory.repository.ts` — save/update/find and paginated
   search/filter port.
 
 ### Application
 
 - `use-cases/services/service-inventory.use-cases.ts`:
-  - create generates the UUID and resolves an optional DMS destination through
+  - create generates the UUID and resolves the required DMS destination through
     city/country/region repositories;
   - update loads the record, resolves a changed destination, and applies
     `updateDetails` while keeping type immutable;
@@ -438,7 +438,8 @@ totalPages}`.
 ### Infrastructure
 
 - `models/service-inventory.models.ts` — `service_inventory` collection with
-  type-specific nested schemas and type/status/updated-at/destination indexes.
+  type-specific nested schemas (including per-type `images`) and
+  type/status/updated-at/destination indexes.
 - `repositories/mongoose-service-inventory.repository.ts` — CRUD/read with regex
   search across names, suppliers, destinations, and type-specific fields.
 - `mappers/service-inventory.mapper.ts` — explicit nested mapping to prevent
@@ -446,16 +447,17 @@ totalPages}`.
 
 ### Presentation
 
-- `schemas/service-inventory.schemas.ts` — create/update/list validation for all
-  four service types.
+- `schemas/service-inventory.schemas.ts` — create/update/list validation for
+  stays, vehicles, and activities; create requires a destination.
 - `controllers/service-inventory.controller.ts` — list/detail/create/update.
 - `routes/internal.routes.ts` — `/internal/service-inventory` guarded by the
   `internal.services.*` permissions.
-- Frontend `ServiceInventoryPage` provides Stays/Vehicles/Activities tabs,
-  search/status filters, and an onboarding/edit modal with a temporary DMS
-  destination picker. Stay forms omit pricing, store amenities as Enter-created
-  chips, expose breakfast/lunch/dinner checkboxes, and allow multiple picture
-  URL previews.
+- Frontend `ServiceInventoryPage` (internal frontend repo) provides
+  Stays/Vehicles/Activities tabs, search/status filters, and an onboarding/edit
+  modal with a required DMS destination picker. All forms expose multiple
+  picture URL previews; stay forms store amenities as Enter-created chips and
+  expose breakfast/lunch/dinner checkboxes. No form collects price, currency,
+  rate unit, or vehicle registration.
 
 ## Internal access management
 

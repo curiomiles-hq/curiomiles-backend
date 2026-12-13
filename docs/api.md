@@ -676,22 +676,65 @@ Onboard a stay:
 }
 ```
 
-The server resolves the optional DMS city and snapshots its name, country, and
-region. The matching type-specific details object is required:
+Onboard a vehicle:
 
-| Type       | Required details object | Key fields                                                                 |
-| ---------- | ----------------------- | -------------------------------------------------------------------------- |
-| `stay`     | `stayDetails`           | `propertyType`, `starRating`, check-in/out, amenities, meals, picture URLs |
-| `vehicle`  | `vehicleDetails`        | `vehicleType`, model, registration number, seat capacity, driver/AC flags  |
-| `activity` | `activityDetails`       | `category`, duration, difficulty, participant limits, inclusions           |
+```json
+{
+  "type": "vehicle",
+  "name": "Himalayan Bike Rental",
+  "supplierName": "Himalaya Fleet",
+  "destination": { "cityId": "<DMS city id>" },
+  "description": "Royal Enfield bikes for mountain day rides.",
+  "status": "active",
+  "vehicleDetails": {
+    "vehicleType": "bike",
+    "model": "Royal Enfield Himalayan",
+    "seatCapacity": 2,
+    "driverIncluded": false,
+    "airConditioned": false,
+    "images": ["https://cdn.curiomiles.com/vehicles/himalayan-1.jpg"]
+  }
+}
+```
 
-Rate units are `per_night`, `per_day`, `per_person`, or `per_group`. Currency is
-a three-letter code. `basePrice` may be `null` for
-on-request pricing. Stays do not use base price, currency, or rate unit; those
-fields are cleared/ignored for stay records. Stay meals are `breakfast`,
-`lunch`, and/or `dinner`; each picture must be an http(s) URL. `PATCH` accepts
-partial common fields and a replacement details object; the inventory type is
-immutable.
+Onboard an activity:
+
+```json
+{
+  "type": "activity",
+  "name": "Versailles Skip-the-Line Tour",
+  "supplierName": "Paris Experience Co.",
+  "destination": { "cityId": "<DMS city id>" },
+  "description": "Guided tour with priority entry.",
+  "status": "active",
+  "activityDetails": {
+    "category": "culture",
+    "durationHours": 3,
+    "difficulty": "easy",
+    "minParticipants": 1,
+    "maxParticipants": 15,
+    "inclusions": ["Entry ticket", "Guide"],
+    "images": ["https://cdn.curiomiles.com/activities/versailles-tour-1.jpg"]
+  }
+}
+```
+
+The server requires and resolves the DMS city, then snapshots its name, country,
+and region. A `PATCH` cannot clear the destination. The matching type-specific
+details object is required:
+
+| Type       | Required details object | Key fields                                                                     |
+| ---------- | ----------------------- | ------------------------------------------------------------------------------ |
+| `stay`     | `stayDetails`           | `propertyType`, `starRating`, check-in/out, amenities, meals, picture URLs     |
+| `vehicle`  | `vehicleDetails`        | `vehicleType`, model, seat capacity, driver/AC flags, picture URLs             |
+| `activity` | `activityDetails`       | `category`, duration, difficulty, participant limits, inclusions, picture URLs |
+
+Vehicle types are `car`, `suv`, `van`, `coach`, `bus`, `bike`, and `other`.
+Service inventory does not store a base price, currency, or rate unit. Stay
+meals are `breakfast`, `lunch`, and/or `dinner`; stays, vehicles, and activities
+each accept up to 20 picture URLs, each an http(s) URL of at most 2,000
+characters. `PATCH` accepts partial common fields and a replacement details
+object; the inventory type is immutable.
 
 ## Internal tools access
 

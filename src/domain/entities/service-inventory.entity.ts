@@ -6,9 +6,6 @@ export type ServiceInventoryType = (typeof SERVICE_INVENTORY_TYPES)[number];
 export const SERVICE_INVENTORY_STATUSES = ['active', 'inactive'] as const;
 export type ServiceInventoryStatus = (typeof SERVICE_INVENTORY_STATUSES)[number];
 
-export const SERVICE_RATE_UNITS = ['per_night', 'per_day', 'per_person', 'per_group'] as const;
-export type ServiceRateUnit = (typeof SERVICE_RATE_UNITS)[number];
-
 export const STAY_PROPERTY_TYPES = [
   'hotel',
   'resort',
@@ -23,7 +20,7 @@ export type StayPropertyType = (typeof STAY_PROPERTY_TYPES)[number];
 export const STAY_MEALS = ['breakfast', 'lunch', 'dinner'] as const;
 export type StayMeal = (typeof STAY_MEALS)[number];
 
-export const VEHICLE_TYPES = ['car', 'suv', 'van', 'coach', 'bus', 'other'] as const;
+export const VEHICLE_TYPES = ['car', 'suv', 'van', 'coach', 'bus', 'bike', 'other'] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
 
 export const ACTIVITY_CATEGORIES = [
@@ -63,10 +60,10 @@ export interface StayDetails {
 export interface VehicleDetails {
   vehicleType: VehicleType;
   model: string;
-  registrationNumber: string;
   seatCapacity: number | null;
   driverIncluded: boolean;
   airConditioned: boolean;
+  images: string[];
 }
 
 export interface ActivityDetails {
@@ -76,6 +73,7 @@ export interface ActivityDetails {
   minParticipants: number;
   maxParticipants: number | null;
   inclusions: string[];
+  images: string[];
 }
 
 export interface ServiceInventoryProps {
@@ -85,9 +83,6 @@ export interface ServiceInventoryProps {
   supplierName: string;
   destination: ServiceDestination | null;
   description: string;
-  basePrice: number | null;
-  currency: string;
-  rateUnit: ServiceRateUnit;
   status: ServiceInventoryStatus;
   stayDetails: StayDetails | null;
   vehicleDetails: VehicleDetails | null;
@@ -101,11 +96,8 @@ export interface CreateServiceInventoryInput {
   type: ServiceInventoryType;
   name: string;
   supplierName: string;
-  destination?: ServiceDestination | null;
+  destination: ServiceDestination;
   description?: string;
-  basePrice?: number | null;
-  currency?: string;
-  rateUnit?: ServiceRateUnit;
   status?: ServiceInventoryStatus;
   stayDetails?: StayDetails;
   vehicleDetails?: VehicleDetails;
@@ -116,9 +108,17 @@ export interface CreateServiceInventoryInput {
 export type UpdateServiceInventoryInput = Partial<
   Omit<
     ServiceInventoryProps,
-    'id' | 'type' | 'createdAt' | 'updatedAt' | 'stayDetails' | 'vehicleDetails' | 'activityDetails'
+    | 'id'
+    | 'type'
+    | 'createdAt'
+    | 'updatedAt'
+    | 'destination'
+    | 'stayDetails'
+    | 'vehicleDetails'
+    | 'activityDetails'
   >
 > & {
+  destination?: ServiceDestination;
   stayDetails?: StayDetails;
   vehicleDetails?: VehicleDetails;
   activityDetails?: ActivityDetails;
@@ -129,18 +129,11 @@ const NAME_MAX = 150;
 const SUPPLIER_MAX = 150;
 const DESCRIPTION_MAX = 5_000;
 const MODEL_MAX = 150;
-const REGISTRATION_MAX = 40;
 const AMENITY_MAX = 100;
 const MAX_AMENITIES = 30;
 const MAX_INCLUSIONS = 30;
 const IMAGE_URL_MAX = 2_000;
-const MAX_STAY_IMAGES = 20;
-
-const DEFAULT_RATE_UNITS: Record<ServiceInventoryType, ServiceRateUnit> = {
-  stay: 'per_night',
-  vehicle: 'per_day',
-  activity: 'per_person',
-};
+const MAX_SERVICE_IMAGES = 20;
 
 function text(value: string | null | undefined): string {
   return (value ?? '').trim();
@@ -263,6 +256,16 @@ function normalizeDestination(
   };
 }
 
+function normalizeRequiredDestination(
+  input: ServiceDestination | null | undefined,
+): ServiceDestination {
+  const destination = normalizeDestination(input);
+  if (!destination) {
+    throw new DomainError('Destination is required.', 'SERVICE_DESTINATION_REQUIRED');
+  }
+  return destination;
+}
+
 function normalizeStayMeals(meals: StayMeal[] | undefined): StayMeal[] {
   return [
     ...new Set(
@@ -271,22 +274,19 @@ function normalizeStayMeals(meals: StayMeal[] | undefined): StayMeal[] {
   ];
 }
 
-function normalizeStayImages(images: string[] | undefined): string[] {
+function normalizeImages(images: string[] | undefined, code: string): string[] {
   if (!images?.length) {
     return [];
   }
-  if (images.length > MAX_STAY_IMAGES) {
-    throw new DomainError(
-      `A stay can have at most ${MAX_STAY_IMAGES} pictures.`,
-      'INVALID_STAY_IMAGES',
-    );
+  if (images.length > MAX_SERVICE_IMAGES) {
+    throw new DomainError(`A service can have at most ${MAX_SERVICE_IMAGES} pictures.`, code);
   }
   return images.map((image) => {
     const normalized = text(image);
     if (!normalized || normalized.length > IMAGE_URL_MAX || !/^https?:\/\//i.test(normalized)) {
       throw new DomainError(
-        `Each stay picture must be an http(s) URL of at most ${IMAGE_URL_MAX} characters.`,
-        'INVALID_STAY_IMAGES',
+        `Each service picture must be an http(s) URL of at most ${IMAGE_URL_MAX} characters.`,
+        code,
       );
     }
     return normalized;
@@ -309,7 +309,7 @@ function normalizeStayDetails(input: StayDetails): StayDetails {
     checkOutTime: normalizeTime(input.checkOutTime, 'Check-out time'),
     amenities: normalizeTextList(input.amenities, 'Amenity', MAX_AMENITIES, AMENITY_MAX),
     meals: normalizeStayMeals(input.meals),
-    images: normalizeStayImages(input.images),
+    images: normalizeImages(input.images, 'INVALID_STAY_IMAGES'),
   };
 }
 
@@ -322,12 +322,6 @@ function normalizeVehicleDetails(input: VehicleDetails): VehicleDetails {
       'INVALID_VEHICLE_TYPE',
     ),
     model: optionalText(input.model, 'Vehicle model', MODEL_MAX, 'INVALID_VEHICLE_MODEL'),
-    registrationNumber: optionalText(
-      input.registrationNumber,
-      'Registration number',
-      REGISTRATION_MAX,
-      'INVALID_VEHICLE_REGISTRATION',
-    ),
     seatCapacity: optionalNumber(
       input.seatCapacity,
       'Seat capacity',
@@ -338,6 +332,7 @@ function normalizeVehicleDetails(input: VehicleDetails): VehicleDetails {
     ),
     driverIncluded: Boolean(input.driverIncluded),
     airConditioned: Boolean(input.airConditioned),
+    images: normalizeImages(input.images, 'INVALID_VEHICLE_IMAGES'),
   };
 }
 
@@ -388,6 +383,7 @@ function normalizeActivityDetails(input: ActivityDetails): ActivityDetails {
     minParticipants: minParticipants ?? 1,
     maxParticipants,
     inclusions: normalizeTextList(input.inclusions, 'Inclusion', MAX_INCLUSIONS, 200),
+    images: normalizeImages(input.images, 'INVALID_ACTIVITY_IMAGES'),
   };
 }
 
@@ -436,11 +432,6 @@ export class ServiceInventory {
       'Service type',
       'INVALID_SERVICE_TYPE',
     );
-    const isStay = type === 'stay';
-    const currency = isStay ? 'INR' : text(input.currency).toUpperCase() || 'INR';
-    if (!isStay && !/^[A-Z]{3}$/.test(currency)) {
-      throw new DomainError('Currency must be a three-letter code.', 'INVALID_SERVICE_CURRENCY');
-    }
 
     return new ServiceInventory({
       id: input.id,
@@ -453,22 +444,13 @@ export class ServiceInventory {
         SUPPLIER_MAX,
         'INVALID_SERVICE_SUPPLIER',
       ),
-      destination: normalizeDestination(input.destination),
+      destination: normalizeRequiredDestination(input.destination),
       description: optionalText(
         input.description,
         'Description',
         DESCRIPTION_MAX,
         'INVALID_SERVICE_DESCRIPTION',
       ),
-      basePrice: isStay
-        ? null
-        : optionalNumber(input.basePrice, 'Base price', 0, 1_000_000_000, 'INVALID_SERVICE_PRICE'),
-      currency,
-      rateUnit: isStay
-        ? 'per_night'
-        : input.rateUnit !== undefined
-          ? enumValue(input.rateUnit, SERVICE_RATE_UNITS, 'Rate unit', 'INVALID_SERVICE_RATE_UNIT')
-          : DEFAULT_RATE_UNITS[type],
       status:
         input.status !== undefined
           ? enumValue(input.status, SERVICE_INVENTORY_STATUSES, 'Status', 'INVALID_SERVICE_STATUS')
@@ -485,15 +467,6 @@ export class ServiceInventory {
 
   updateDetails(input: UpdateServiceInventoryInput): ServiceInventory {
     const now = input.now ?? new Date();
-    const isStay = this.props.type === 'stay';
-    const currency = isStay
-      ? 'INR'
-      : input.currency !== undefined
-        ? text(input.currency).toUpperCase()
-        : this.props.currency;
-    if (!isStay && !/^[A-Z]{3}$/.test(currency)) {
-      throw new DomainError('Currency must be a three-letter code.', 'INVALID_SERVICE_CURRENCY');
-    }
 
     const nextDetails =
       input.stayDetails !== undefined ||
@@ -524,7 +497,7 @@ export class ServiceInventory {
           : this.props.supplierName,
       destination:
         input.destination !== undefined
-          ? normalizeDestination(input.destination)
+          ? normalizeRequiredDestination(input.destination)
           : this.props.destination,
       description:
         input.description !== undefined
@@ -535,17 +508,6 @@ export class ServiceInventory {
               'INVALID_SERVICE_DESCRIPTION',
             )
           : this.props.description,
-      basePrice: isStay
-        ? null
-        : input.basePrice !== undefined
-          ? optionalNumber(input.basePrice, 'Base price', 0, 1_000_000_000, 'INVALID_SERVICE_PRICE')
-          : this.props.basePrice,
-      currency,
-      rateUnit: isStay
-        ? 'per_night'
-        : input.rateUnit !== undefined
-          ? enumValue(input.rateUnit, SERVICE_RATE_UNITS, 'Rate unit', 'INVALID_SERVICE_RATE_UNIT')
-          : this.props.rateUnit,
       status:
         input.status !== undefined
           ? enumValue(input.status, SERVICE_INVENTORY_STATUSES, 'Status', 'INVALID_SERVICE_STATUS')
@@ -573,15 +535,6 @@ export class ServiceInventory {
   get description(): string {
     return this.props.description;
   }
-  get basePrice(): number | null {
-    return this.props.basePrice;
-  }
-  get currency(): string {
-    return this.props.currency;
-  }
-  get rateUnit(): ServiceRateUnit {
-    return this.props.rateUnit;
-  }
   get status(): ServiceInventoryStatus {
     return this.props.status;
   }
@@ -596,13 +549,16 @@ export class ServiceInventory {
       : null;
   }
   get vehicleDetails(): VehicleDetails | null {
-    return this.props.vehicleDetails ? { ...this.props.vehicleDetails } : null;
+    return this.props.vehicleDetails
+      ? { ...this.props.vehicleDetails, images: [...this.props.vehicleDetails.images] }
+      : null;
   }
   get activityDetails(): ActivityDetails | null {
     return this.props.activityDetails
       ? {
           ...this.props.activityDetails,
           inclusions: [...this.props.activityDetails.inclusions],
+          images: [...this.props.activityDetails.images],
         }
       : null;
   }

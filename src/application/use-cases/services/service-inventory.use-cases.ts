@@ -22,14 +22,14 @@ export type CreateServiceInventoryUseCaseInput = Omit<
   CreateServiceInventoryInput,
   'id' | 'now' | 'destination'
 > & {
-  destination?: ServiceDestinationInput | null;
+  destination: ServiceDestinationInput;
 };
 
 export type UpdateServiceInventoryUseCaseInput = Omit<
   UpdateServiceInventoryInput,
   'now' | 'destination'
 > & {
-  destination?: ServiceDestinationInput | null;
+  destination?: ServiceDestinationInput;
 };
 
 export class CreateServiceInventoryUseCase {
@@ -46,7 +46,7 @@ export class CreateServiceInventoryUseCase {
       ...input,
       id: this.idGenerator.generate(),
       destination: await resolveDestination(
-        input.destination ?? null,
+        input.destination,
         this.cities,
         this.countries,
         this.regions,
@@ -130,15 +130,11 @@ export class ListServiceInventoryUseCase {
 }
 
 async function resolveDestination(
-  destination: ServiceDestinationInput | null,
+  destination: ServiceDestinationInput,
   cities: CityRepository,
   countries: CountryRepository,
   regions: RegionRepository,
-): Promise<ServiceDestination | null> {
-  if (!destination) {
-    return null;
-  }
-
+): Promise<ServiceDestination> {
   const city = await cities.findById(destination.cityId);
   if (!city) {
     throw new ValidationError(

@@ -285,10 +285,13 @@ Environment variables are validated with Zod at startup (`src/infrastructure/con
 The API deploys as a single Vercel Function. Vercel detects Express from
 `src/server.ts` (zero-config entrypoint names are `server`, `app`, or `index`,
 at the repository root or in `src/`) and invokes the default-exported app per
-request. No `public/` output directory or `vercel.json` is required.
+request. The entrypoint must import `express` directly for detection to match.
+`vercel.json` pins the Express framework preset; no output directory, rewrites,
+or `public/` folder are needed.
 
-1. Import the repository into Vercel and keep the framework preset on
-   **Express**, or **Other** with the Output Directory override cleared.
+1. Import the repository into Vercel. Keep **Build Command** and **Output
+   Directory** empty in Project Settings so they do not override the Express
+   preset.
 2. Add the environment variables above in **Project Settings → Environment
    Variables**. `MONGODB_URL`, `MONGODB_DB_NAME`, and `JWT_SECRET` are required
    at runtime; set `CORS_ORIGIN` to the deployed frontend origin(s).

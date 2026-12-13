@@ -182,8 +182,10 @@ listening server.
 ### `src/server.ts`
 
 - Vercel serverless entrypoint. Vercel detects Express from a `server`, `app`,
-  or `index` file at the root or in `src/`, so this file must keep its name.
-- Default-exports the app created by `createApp`; it never calls `listen`.
+  or `index` file at the root or in `src/` **that imports `express` directly**,
+  so this file must keep its name and that import.
+- Creates an Express app (satisfying detection) and mounts the configured app
+  from `createApp`; it never calls `listen`.
 - Caches one MongoDB connection promise per function instance and retries after
   a failed attempt. A `beforeApiRoutes` middleware awaits it before `/api/v1`
   routes run, so requests do not race the cold-start connection.

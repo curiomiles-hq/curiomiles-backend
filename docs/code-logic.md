@@ -412,14 +412,14 @@ totalPages}`.
 ### Domain
 
 - `entities/service-inventory.entity.ts` — `ServiceInventory` aggregate for
-  stays, transport, vehicles, and activities:
+  stays, vehicles, and activities:
   - immutable `type` with a matching required details object;
   - common name/supplier, optional DMS destination snapshot, description, and
     active/inactive status; non-stay types add nullable price, three-letter
     currency, and rate unit, while stays clear/ignore those pricing fields;
-  - validates type enums, stay times/amenity chips/meals/picture URLs, transport
-    capacity/duration, vehicle registration/seats/flags, activity
-    participant/difficulty bounds, and list limits;
+  - validates type enums, stay times/amenity chips/meals/picture URLs, vehicle
+    registration/seats/flags, activity participant/difficulty bounds, and list
+    limits;
   - `updateDetails` replaces provided fields and preserves omitted ones.
 - `repositories/service-inventory.repository.ts` — save/update/find and paginated
   search/filter port.
@@ -451,8 +451,8 @@ totalPages}`.
 - `controllers/service-inventory.controller.ts` — list/detail/create/update.
 - `routes/internal.routes.ts` — `/internal/service-inventory` guarded by the
   `internal.services.*` permissions.
-- Frontend `ServiceInventoryPage` provides Stays/Transport/Vehicles/Activities
-  tabs, search/status filters, and an onboarding/edit modal with a temporary DMS
+- Frontend `ServiceInventoryPage` provides Stays/Vehicles/Activities tabs,
+  search/status filters, and an onboarding/edit modal with a temporary DMS
   destination picker. Stay forms omit pricing, store amenities as Enter-created
   chips, expose breakfast/lunch/dinner checkboxes, and allow multiple picture
   URL previews.

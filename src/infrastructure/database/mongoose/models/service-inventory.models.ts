@@ -8,7 +8,6 @@ import {
   SERVICE_RATE_UNITS,
   STAY_MEALS,
   STAY_PROPERTY_TYPES,
-  TRANSPORT_MODES,
   VEHICLE_TYPES,
   type ActivityCategory,
   type ActivityDetails,
@@ -19,8 +18,6 @@ import {
   type ServiceRateUnit,
   type StayDetails,
   type StayPropertyType,
-  type TransportDetails,
-  type TransportMode,
   type VehicleDetails,
   type VehicleType,
 } from '../../../../domain/entities/service-inventory.entity.js';
@@ -37,7 +34,6 @@ export interface ServiceInventoryDocument {
   rateUnit: ServiceRateUnit;
   status: ServiceInventoryStatus;
   stayDetails: StayDetails | null;
-  transportDetails: TransportDetails | null;
   vehicleDetails: VehicleDetails | null;
   activityDetails: ActivityDetails | null;
   createdAt: Date;
@@ -68,17 +64,6 @@ const stayDetailsSchema = new Schema<StayDetails>(
     amenities: { type: [String], default: [] },
     meals: { type: [String], enum: STAY_MEALS, default: [] },
     images: { type: [String], default: [] },
-  },
-  nestedOptions,
-);
-
-const transportDetailsSchema = new Schema<TransportDetails>(
-  {
-    mode: { type: String, enum: TRANSPORT_MODES, required: true },
-    origin: { type: String, default: '', trim: true },
-    destinationPoint: { type: String, default: '', trim: true },
-    durationHours: { type: Number, default: null },
-    capacity: { type: Number, default: null },
   },
   nestedOptions,
 );
@@ -125,7 +110,6 @@ const serviceInventorySchema = new Schema<ServiceInventoryDocument>(
       default: 'active',
     },
     stayDetails: { type: stayDetailsSchema, default: null },
-    transportDetails: { type: transportDetailsSchema, default: null },
     vehicleDetails: { type: vehicleDetailsSchema, default: null },
     activityDetails: { type: activityDetailsSchema, default: null },
     createdAt: { type: Date, required: true },
@@ -144,4 +128,4 @@ export const ServiceInventoryModel = mongoose.model<ServiceInventoryDocument>(
   serviceInventorySchema,
 );
 
-export type { ActivityCategory, ActivityDifficulty, StayPropertyType, TransportMode, VehicleType };
+export type { ActivityCategory, ActivityDifficulty, StayPropertyType, VehicleType };

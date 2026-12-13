@@ -36,15 +36,6 @@ export function toDomainServiceInventory(document: ServiceInventoryDocument): Se
           images: [...(document.stayDetails.images ?? [])],
         }
       : null,
-    transportDetails: document.transportDetails
-      ? {
-          mode: document.transportDetails.mode,
-          origin: document.transportDetails.origin,
-          destinationPoint: document.transportDetails.destinationPoint,
-          durationHours: document.transportDetails.durationHours,
-          capacity: document.transportDetails.capacity,
-        }
-      : null,
     vehicleDetails: document.vehicleDetails
       ? {
           vehicleType: document.vehicleDetails.vehicleType,
@@ -86,7 +77,6 @@ export function toPersistenceServiceInventory(service: ServiceInventory): Servic
     rateUnit: props.rateUnit,
     status: props.status,
     stayDetails: props.stayDetails,
-    transportDetails: props.transportDetails,
     vehicleDetails: props.vehicleDetails,
     activityDetails: props.activityDetails,
     createdAt: props.createdAt,

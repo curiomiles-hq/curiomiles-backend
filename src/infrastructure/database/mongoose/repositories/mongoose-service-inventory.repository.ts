@@ -33,7 +33,6 @@ function buildFilter(options: ListServiceInventoryOptions): QueryFilter<ServiceI
       { 'destination.name': pattern },
       { 'destination.countryName': pattern },
       { 'stayDetails.propertyType': pattern },
-      { 'transportDetails.mode': pattern },
       { 'vehicleDetails.model': pattern },
       { 'activityDetails.category': pattern },
     ];

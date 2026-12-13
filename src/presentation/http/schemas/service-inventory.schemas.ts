@@ -8,7 +8,6 @@ import {
   SERVICE_RATE_UNITS,
   STAY_MEALS,
   STAY_PROPERTY_TYPES,
-  TRANSPORT_MODES,
   VEHICLE_TYPES,
 } from '../../../domain/entities/service-inventory.entity.js';
 
@@ -31,14 +30,6 @@ const stayDetailsSchema = z.object({
   amenities: z.array(z.string().trim().min(1).max(100)).max(30).default([]),
   meals: z.array(z.enum(STAY_MEALS)).max(3).default([]),
   images: z.array(z.string().trim().min(1).max(2_000)).max(20).default([]),
-});
-
-const transportDetailsSchema = z.object({
-  mode: z.enum(TRANSPORT_MODES),
-  origin: z.string().trim().max(200).default(''),
-  destinationPoint: z.string().trim().max(200).default(''),
-  durationHours: z.number().min(0.1).max(500).nullable().default(null),
-  capacity: z.number().int().min(1).max(10_000).nullable().default(null),
 });
 
 const vehicleDetailsSchema = z.object({
@@ -73,7 +64,6 @@ const sharedShape = {
   rateUnit: z.enum(SERVICE_RATE_UNITS).optional(),
   status: z.enum(SERVICE_INVENTORY_STATUSES).optional(),
   stayDetails: stayDetailsSchema.optional(),
-  transportDetails: transportDetailsSchema.optional(),
   vehicleDetails: vehicleDetailsSchema.optional(),
   activityDetails: activityDetailsSchema.optional(),
 };

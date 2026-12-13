@@ -37,23 +37,6 @@ const stayPayload = {
   },
 };
 
-const transportPayload = {
-  type: 'transport',
-  name: 'Mumbai Airport Transfer',
-  supplierName: 'West Coast Mobility',
-  destination: { cityId: 'city_mumbai' },
-  basePrice: 2400,
-  currency: 'INR',
-  rateUnit: 'per_transfer',
-  transportDetails: {
-    mode: 'airport_transfer',
-    origin: 'Mumbai Airport',
-    destinationPoint: 'South Mumbai hotels',
-    durationHours: 1.5,
-    capacity: 3,
-  },
-};
-
 const vehiclePayload = {
   type: 'vehicle',
   name: 'Tempo Traveller - 12 Seater',
@@ -134,13 +117,12 @@ describe('Service inventory API', () => {
     return response.body.data;
   }
 
-  it('onboards stays, transports, vehicles, and activities with DMS snapshots', async () => {
+  it('onboards stays, vehicles, and activities with DMS snapshots', async () => {
     const stay = await createService(stayPayload);
-    const transport = await createService(transportPayload);
     const vehicle = await createService(vehiclePayload);
     const activity = await createService(activityPayload);
 
-    for (const service of [stay, transport, vehicle, activity]) {
+    for (const service of [stay, vehicle, activity]) {
       expect(service.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     }
 
@@ -165,10 +147,6 @@ describe('Service inventory API', () => {
     expect(stay.stayDetails.amenities).toContain('Breakfast');
     expect(stay.stayDetails.images).toHaveLength(2);
 
-    expect(transport.transportDetails).toMatchObject({
-      mode: 'airport_transfer',
-      capacity: 3,
-    });
     expect(vehicle.vehicleDetails).toMatchObject({
       vehicleType: 'van',
       seatCapacity: 12,

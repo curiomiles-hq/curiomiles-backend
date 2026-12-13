@@ -14,7 +14,6 @@ export function toServiceInventoryDTO(service: ServiceInventory): ServiceInvento
     rateUnit: service.rateUnit,
     status: service.status,
     stayDetails: service.stayDetails,
-    transportDetails: service.transportDetails,
     vehicleDetails: service.vehicleDetails,
     activityDetails: service.activityDetails,
     createdAt: service.createdAt.toISOString(),

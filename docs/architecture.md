@@ -101,7 +101,7 @@ src/
     ├── setup-indexes.ts                    # Sync app-owned indexes (not reference)
     ├── seed-crm-sample.ts                  # Optional CRM demo data
     ├── seed-spd-sample.ts                  # Optional sales-performance demo data
-    └── seed-service-inventory-sample.ts    # Optional stay/transport/vehicle/activity demo data
+    └── seed-service-inventory-sample.ts    # Optional stay/vehicle/activity demo data
 ```
 
 ## Runtime request flow
@@ -368,8 +368,8 @@ flowchart LR
     UC -->|destination lookup| DMS[(cities · custom_cities · countries · regions)]
 ```
 
-- Records are discriminated by `type`: `stay`, `transport`, `vehicle`, or
-  `activity`, each carrying a matching details object.
+- Records are discriminated by `type`: `stay`, `vehicle`, or `activity`, each
+  carrying a matching details object.
 - Common fields cover name, supplier, optional DMS destination snapshot,
   description, nullable price, currency, rate unit, and active/inactive status.
 - Reads require `internal.services.read`; onboarding and edits require

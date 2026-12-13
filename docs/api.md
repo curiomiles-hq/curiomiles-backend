@@ -648,7 +648,7 @@ meals remain reserved for the next trip-build iteration.
 | PATCH  | `/internal/service-inventory/:id` | `internal.services.manage` |
 
 `GET /internal/service-inventory` supports `q` (name, supplier, destination,
-and type-specific values), `type` (`stay`, `transport`, `vehicle`, `activity`),
+and type-specific values), `type` (`stay`, `vehicle`, `activity`),
 `status` (`active`, `inactive`), `page`, and `limit`.
 
 Onboard a stay:
@@ -679,15 +679,14 @@ Onboard a stay:
 The server resolves the optional DMS city and snapshots its name, country, and
 region. The matching type-specific details object is required:
 
-| Type        | Required details object | Key fields                                                                 |
-| ----------- | ----------------------- | -------------------------------------------------------------------------- |
-| `stay`      | `stayDetails`           | `propertyType`, `starRating`, check-in/out, amenities, meals, picture URLs |
-| `transport` | `transportDetails`      | `mode`, origin, destination point, duration hours, capacity                |
-| `vehicle`   | `vehicleDetails`        | `vehicleType`, model, registration number, seat capacity, driver/AC flags  |
-| `activity`  | `activityDetails`       | `category`, duration, difficulty, participant limits, inclusions           |
+| Type       | Required details object | Key fields                                                                 |
+| ---------- | ----------------------- | -------------------------------------------------------------------------- |
+| `stay`     | `stayDetails`           | `propertyType`, `starRating`, check-in/out, amenities, meals, picture URLs |
+| `vehicle`  | `vehicleDetails`        | `vehicleType`, model, registration number, seat capacity, driver/AC flags  |
+| `activity` | `activityDetails`       | `category`, duration, difficulty, participant limits, inclusions           |
 
-Rate units are `per_night`, `per_transfer`, `per_day`, `per_person`, or
-`per_group`. Currency is a three-letter code. `basePrice` may be `null` for
+Rate units are `per_night`, `per_day`, `per_person`, or `per_group`. Currency is
+a three-letter code. `basePrice` may be `null` for
 on-request pricing. Stays do not use base price, currency, or rate unit; those
 fields are cleared/ignored for stay records. Stay meals are `breakfast`,
 `lunch`, and/or `dinner`; each picture must be an http(s) URL. `PATCH` accepts

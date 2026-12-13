@@ -1,18 +1,12 @@
 import { DomainError } from '../errors/domain.error.js';
 
-export const SERVICE_INVENTORY_TYPES = ['stay', 'transport', 'vehicle', 'activity'] as const;
+export const SERVICE_INVENTORY_TYPES = ['stay', 'vehicle', 'activity'] as const;
 export type ServiceInventoryType = (typeof SERVICE_INVENTORY_TYPES)[number];
 
 export const SERVICE_INVENTORY_STATUSES = ['active', 'inactive'] as const;
 export type ServiceInventoryStatus = (typeof SERVICE_INVENTORY_STATUSES)[number];
 
-export const SERVICE_RATE_UNITS = [
-  'per_night',
-  'per_transfer',
-  'per_day',
-  'per_person',
-  'per_group',
-] as const;
+export const SERVICE_RATE_UNITS = ['per_night', 'per_day', 'per_person', 'per_group'] as const;
 export type ServiceRateUnit = (typeof SERVICE_RATE_UNITS)[number];
 
 export const STAY_PROPERTY_TYPES = [
@@ -28,16 +22,6 @@ export type StayPropertyType = (typeof STAY_PROPERTY_TYPES)[number];
 
 export const STAY_MEALS = ['breakfast', 'lunch', 'dinner'] as const;
 export type StayMeal = (typeof STAY_MEALS)[number];
-
-export const TRANSPORT_MODES = [
-  'airport_transfer',
-  'rail',
-  'bus',
-  'ferry',
-  'private_transfer',
-  'other',
-] as const;
-export type TransportMode = (typeof TRANSPORT_MODES)[number];
 
 export const VEHICLE_TYPES = ['car', 'suv', 'van', 'coach', 'bus', 'other'] as const;
 export type VehicleType = (typeof VEHICLE_TYPES)[number];
@@ -76,14 +60,6 @@ export interface StayDetails {
   images: string[];
 }
 
-export interface TransportDetails {
-  mode: TransportMode;
-  origin: string;
-  destinationPoint: string;
-  durationHours: number | null;
-  capacity: number | null;
-}
-
 export interface VehicleDetails {
   vehicleType: VehicleType;
   model: string;
@@ -114,7 +90,6 @@ export interface ServiceInventoryProps {
   rateUnit: ServiceRateUnit;
   status: ServiceInventoryStatus;
   stayDetails: StayDetails | null;
-  transportDetails: TransportDetails | null;
   vehicleDetails: VehicleDetails | null;
   activityDetails: ActivityDetails | null;
   createdAt: Date;
@@ -133,7 +108,6 @@ export interface CreateServiceInventoryInput {
   rateUnit?: ServiceRateUnit;
   status?: ServiceInventoryStatus;
   stayDetails?: StayDetails;
-  transportDetails?: TransportDetails;
   vehicleDetails?: VehicleDetails;
   activityDetails?: ActivityDetails;
   now?: Date;
@@ -142,18 +116,10 @@ export interface CreateServiceInventoryInput {
 export type UpdateServiceInventoryInput = Partial<
   Omit<
     ServiceInventoryProps,
-    | 'id'
-    | 'type'
-    | 'createdAt'
-    | 'updatedAt'
-    | 'stayDetails'
-    | 'transportDetails'
-    | 'vehicleDetails'
-    | 'activityDetails'
+    'id' | 'type' | 'createdAt' | 'updatedAt' | 'stayDetails' | 'vehicleDetails' | 'activityDetails'
   >
 > & {
   stayDetails?: StayDetails;
-  transportDetails?: TransportDetails;
   vehicleDetails?: VehicleDetails;
   activityDetails?: ActivityDetails;
   now?: Date;
@@ -162,7 +128,6 @@ export type UpdateServiceInventoryInput = Partial<
 const NAME_MAX = 150;
 const SUPPLIER_MAX = 150;
 const DESCRIPTION_MAX = 5_000;
-const POINT_MAX = 200;
 const MODEL_MAX = 150;
 const REGISTRATION_MAX = 40;
 const AMENITY_MAX = 100;
@@ -173,7 +138,6 @@ const MAX_STAY_IMAGES = 20;
 
 const DEFAULT_RATE_UNITS: Record<ServiceInventoryType, ServiceRateUnit> = {
   stay: 'per_night',
-  transport: 'per_transfer',
   vehicle: 'per_day',
   activity: 'per_person',
 };
@@ -349,34 +313,6 @@ function normalizeStayDetails(input: StayDetails): StayDetails {
   };
 }
 
-function normalizeTransportDetails(input: TransportDetails): TransportDetails {
-  return {
-    mode: enumValue(input.mode, TRANSPORT_MODES, 'Transport mode', 'INVALID_TRANSPORT_MODE'),
-    origin: optionalText(input.origin, 'Origin', POINT_MAX, 'INVALID_TRANSPORT_POINT'),
-    destinationPoint: optionalText(
-      input.destinationPoint,
-      'Destination point',
-      POINT_MAX,
-      'INVALID_TRANSPORT_POINT',
-    ),
-    durationHours: optionalNumber(
-      input.durationHours,
-      'Duration hours',
-      0.1,
-      500,
-      'INVALID_TRANSPORT_DURATION',
-    ),
-    capacity: optionalNumber(
-      input.capacity,
-      'Capacity',
-      1,
-      10_000,
-      'INVALID_TRANSPORT_CAPACITY',
-      true,
-    ),
-  };
-}
-
 function normalizeVehicleDetails(input: VehicleDetails): VehicleDetails {
   return {
     vehicleType: enumValue(
@@ -457,17 +393,10 @@ function normalizeActivityDetails(input: ActivityDetails): ActivityDetails {
 
 function serviceDetailsForType(
   type: ServiceInventoryType,
-  input: Pick<
-    CreateServiceInventoryInput,
-    'stayDetails' | 'transportDetails' | 'vehicleDetails' | 'activityDetails'
-  >,
-): Pick<
-  ServiceInventoryProps,
-  'stayDetails' | 'transportDetails' | 'vehicleDetails' | 'activityDetails'
-> {
+  input: Pick<CreateServiceInventoryInput, 'stayDetails' | 'vehicleDetails' | 'activityDetails'>,
+): Pick<ServiceInventoryProps, 'stayDetails' | 'vehicleDetails' | 'activityDetails'> {
   const empty = {
     stayDetails: null,
-    transportDetails: null,
     vehicleDetails: null,
     activityDetails: null,
   };
@@ -477,15 +406,6 @@ function serviceDetailsForType(
       throw new DomainError('Stay details are required for a stay.', 'SERVICE_DETAILS_REQUIRED');
     }
     return { ...empty, stayDetails: normalizeStayDetails(input.stayDetails) };
-  }
-  if (type === 'transport') {
-    if (!input.transportDetails) {
-      throw new DomainError(
-        'Transport details are required for a transport service.',
-        'SERVICE_DETAILS_REQUIRED',
-      );
-    }
-    return { ...empty, transportDetails: normalizeTransportDetails(input.transportDetails) };
   }
   if (type === 'vehicle') {
     if (!input.vehicleDetails) {
@@ -577,13 +497,11 @@ export class ServiceInventory {
 
     const nextDetails =
       input.stayDetails !== undefined ||
-      input.transportDetails !== undefined ||
       input.vehicleDetails !== undefined ||
       input.activityDetails !== undefined
         ? serviceDetailsForType(this.props.type, input)
         : {
             stayDetails: this.props.stayDetails,
-            transportDetails: this.props.transportDetails,
             vehicleDetails: this.props.vehicleDetails,
             activityDetails: this.props.activityDetails,
           };
@@ -677,9 +595,6 @@ export class ServiceInventory {
         }
       : null;
   }
-  get transportDetails(): TransportDetails | null {
-    return this.props.transportDetails ? { ...this.props.transportDetails } : null;
-  }
   get vehicleDetails(): VehicleDetails | null {
     return this.props.vehicleDetails ? { ...this.props.vehicleDetails } : null;
   }
@@ -702,7 +617,6 @@ export class ServiceInventory {
       ...this.props,
       destination: this.destination,
       stayDetails: this.stayDetails,
-      transportDetails: this.transportDetails,
       vehicleDetails: this.vehicleDetails,
       activityDetails: this.activityDetails,
     };

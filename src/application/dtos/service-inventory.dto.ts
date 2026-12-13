@@ -5,7 +5,6 @@ import type {
   ServiceInventoryType,
   ServiceRateUnit,
   StayDetails,
-  TransportDetails,
   VehicleDetails,
 } from '../../domain/entities/service-inventory.entity.js';
 
@@ -21,7 +20,6 @@ export interface ServiceInventoryDTO {
   rateUnit: ServiceRateUnit;
   status: ServiceInventoryStatus;
   stayDetails: StayDetails | null;
-  transportDetails: TransportDetails | null;
   vehicleDetails: VehicleDetails | null;
   activityDetails: ActivityDetails | null;
   createdAt: string;

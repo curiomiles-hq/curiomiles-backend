@@ -94,14 +94,15 @@ src/
 │   ├── routes/{api,user,reference,crm}.routes.ts · internal.routes.ts
 │   ├── schemas/{user,reference,crm,trip,service-inventory}.schemas.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
-└── main/
-    ├── container.ts                        # Ports → adapters → use cases
-    ├── app.ts                              # Express app factory (testable)
-    ├── server.ts                           # Bootstrap + graceful shutdown
-    ├── setup-indexes.ts                    # Sync app-owned indexes (not reference)
-    ├── seed-crm-sample.ts                  # Optional CRM demo data
-    ├── seed-spd-sample.ts                  # Optional sales-performance demo data
-    └── seed-service-inventory-sample.ts    # Optional stay/vehicle/activity demo data
+├── main/
+│   ├── container.ts                        # Ports → adapters → use cases
+│   ├── app.ts                              # Express app factory (testable)
+│   ├── server.ts                           # Bootstrap + graceful shutdown
+│   ├── setup-indexes.ts                    # Sync app-owned indexes (not reference)
+│   ├── seed-crm-sample.ts                  # Optional CRM demo data
+│   ├── seed-spd-sample.ts                  # Optional sales-performance demo data
+│   └── seed-service-inventory-sample.ts    # Optional stay/vehicle/activity demo data
+└── server.ts                               # Vercel serverless entrypoint
 ```
 
 ## Runtime request flow
@@ -565,6 +566,17 @@ lockout-recovery path. JWT settings come from `JWT_SECRET` and
 `src/main/container.ts` constructs adapters and injects them into use cases,
 then injects use cases into controllers. No other layer instantiates adapters.
 Adding a module means extending this container and the API router.
+
+## Entry points
+
+- `src/main/server.ts` — long-running process for local development and
+  container hosting: loads `.env` when present, connects MongoDB, listens on
+  `PORT`, and shuts down gracefully.
+- `src/server.ts` — Vercel serverless entrypoint. Vercel detects Express from a
+  `server`, `app`, or `index` file at the root or in `src/`, then invokes the
+  default-exported app as a single function. It caches one MongoDB connection
+  per warm instance and waits for it through `beforeApiRoutes` before serving
+  `/api/v1`; `/health` does not wait for the database.
 
 ## Configuration and observability
 

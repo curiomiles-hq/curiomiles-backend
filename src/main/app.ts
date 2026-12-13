@@ -1,5 +1,5 @@
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type RequestHandler } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
@@ -13,6 +13,11 @@ export interface AppDependencies {
   env: Env;
   logger: Logger;
   container: Container;
+  /**
+   * Optional middleware mounted at `/api/v1` before the API router. Serverless
+   * entrypoints use it to make sure the database connection is ready.
+   */
+  beforeApiRoutes?: RequestHandler;
 }
 
 function parseCorsOrigins(value: string): string | string[] {
@@ -27,7 +32,7 @@ function parseCorsOrigins(value: string): string | string[] {
     .filter(Boolean);
 }
 
-export function createApp({ env, logger, container }: AppDependencies): Express {
+export function createApp({ env, logger, container, beforeApiRoutes }: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -46,6 +51,10 @@ export function createApp({ env, logger, container }: AppDependencies): Express 
       uptime: process.uptime(),
     });
   });
+
+  if (beforeApiRoutes) {
+    app.use('/api/v1', beforeApiRoutes);
+  }
 
   app.use(
     '/api/v1',

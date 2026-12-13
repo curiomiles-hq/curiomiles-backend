@@ -14,6 +14,7 @@ import type {
 import type { InternalUserController } from '../controllers/internal-user.controller.js';
 import type { ServiceInventoryController } from '../controllers/service-inventory.controller.js';
 import type { TripController } from '../controllers/trip.controller.js';
+import type { TripDepartureController } from '../controllers/trip-departure.controller.js';
 import { requirePermission } from '../middlewares/internal-auth.middleware.js';
 
 export interface InternalAccessControllers {
@@ -25,6 +26,7 @@ export interface InternalAccessControllers {
   groups: InternalGroupController;
   crm: CrmInternalController;
   trips: TripController;
+  departures: TripDepartureController;
   serviceInventory: ServiceInventoryController;
 }
 
@@ -192,6 +194,42 @@ export function createInternalRouter(
   router.get('/trips/:id', requirePermission(PERMISSIONS.TRIPS_READ), controllers.trips.getById);
   router.post('/trips', requirePermission(PERMISSIONS.TRIPS_MANAGE), controllers.trips.create);
   router.patch('/trips/:id', requirePermission(PERMISSIONS.TRIPS_MANAGE), controllers.trips.update);
+
+  router.get(
+    '/trips/:tripId/costing',
+    requirePermission(PERMISSIONS.TRIPS_READ),
+    controllers.departures.getCosting,
+  );
+  router.put(
+    '/trips/:tripId/costing',
+    requirePermission(PERMISSIONS.TRIPS_MANAGE),
+    controllers.departures.updateCosting,
+  );
+  router.get(
+    '/trips/:tripId/departures',
+    requirePermission(PERMISSIONS.TRIPS_READ),
+    controllers.departures.listBatches,
+  );
+  router.post(
+    '/trips/:tripId/departures/replicate-costing',
+    requirePermission(PERMISSIONS.TRIPS_MANAGE),
+    controllers.departures.replicateCosting,
+  );
+  router.post(
+    '/trips/:tripId/departures',
+    requirePermission(PERMISSIONS.TRIPS_MANAGE),
+    controllers.departures.createBatch,
+  );
+  router.patch(
+    '/trips/:tripId/departures/:batchId',
+    requirePermission(PERMISSIONS.TRIPS_MANAGE),
+    controllers.departures.updateBatch,
+  );
+  router.delete(
+    '/trips/:tripId/departures/:batchId',
+    requirePermission(PERMISSIONS.TRIPS_MANAGE),
+    controllers.departures.deleteBatch,
+  );
 
   router.get(
     '/service-inventory',

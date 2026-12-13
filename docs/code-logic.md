@@ -421,6 +421,49 @@ totalPages}`.
   component, and each component can be reordered or moved first.
   Media, review, and captain service integrations are likewise pending.
 
+## Departures and costing
+
+### Domain
+
+- `entities/trip-departure.entity.ts` — `TripCosting` and `TripBatch` aggregates:
+  - costing lines are accommodation (sharing enum; a custom label for `other`)
+    or transport (Service Inventory vehicle id plus snapshotted name); a costing
+    uses one category only and mixing them is rejected;
+  - every line validates non-negative `costToUs`, `baseCost`, `slashedCost`, and
+    `cost`, unique line ids, and the 50-line cap;
+  - batches validate `YYYY-MM-DD` dates, forbid an end before the start, and
+    default timestamps.
+- `repositories/trip-costing.repository.ts` and
+  `repositories/trip-batch.repository.ts` define persistence ports.
+
+### Application
+
+- `use-cases/departures/trip-departure.use-cases.ts`:
+  - get/update general costing; update resolves transport lines against
+    `ServiceInventoryRepository` and rejects missing or non-vehicle ids;
+  - list/create/update/delete batches; create copies general costing when no
+    lines are supplied; duplicate start/end pairs are rejected;
+  - replicate copies general costing into every batch with fresh line ids.
+
+### Infrastructure
+
+- `models/trip-departure.models.ts` — `trip_costings` (`_id` = trip id) and
+  `trip_batches` (trip id, start/end dates, unique date pair per trip) with
+  nested costing-line schemas.
+- `mappers/trip-departure.mapper.ts` and Mongoose repositories map explicitly.
+- `main/setup-indexes.ts` and the integration harness initialize both models.
+
+### Presentation
+
+- `schemas/trip-departure.schemas.ts` — costing lines, batch create/update, ids.
+- `controllers/trip-departure.controller.ts` — costing and batch handlers.
+- `routes/internal.routes.ts` — `/internal/trips/:tripId/costing` and
+  `/internal/trips/:tripId/departures` guarded by `internal.trips.*`.
+- Frontend `DeparturesPage` lists trip products, shows trip details, and has
+  Costing and Departures tabs. Costing supports accommodation sharing options
+  and Service Inventory transport vehicles with the four cost fields; batches
+  support start/end dates, dynamic costing, and replicate-to-all.
+
 ## Service inventory
 
 ### Domain

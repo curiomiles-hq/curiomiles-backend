@@ -370,12 +370,14 @@ flowchart LR
     UI -->|Bearer + services.manage| SVC
     SVC --> UC[Create / Get / List / Update Service Inventory Use Cases]
     UC --> ENTITY[ServiceInventory]
-    ENTITY --> DB[(service_inventory)]
+    ENTITY --> DB[(service_inventory_stays · service_inventory_vehicles · service_inventory_activities)]
     UC -->|destination lookup| DMS[(cities · custom_cities · countries · regions)]
 ```
 
-- Records are discriminated by `type`: `stay`, `vehicle`, or `activity`, each
-  carrying a matching details object. Vehicle types include `bike`.
+- Records are split across per-type collections: `service_inventory_stays`,
+  `service_inventory_vehicles`, and `service_inventory_activities`. Each
+  document keeps a `type` discriminator and a matching details object. Vehicle
+  types include `bike`.
 - Common fields cover name, supplier, a required DMS destination snapshot,
   description, and active/inactive status. Service inventory does not store
   price, currency, or rate unit.
@@ -384,8 +386,12 @@ flowchart LR
 - Reads require `internal.services.read`; onboarding and edits require
   `internal.services.manage`.
 - Search covers name, supplier, destination, and type-specific identifiers.
-- The sample seeder is idempotent by fixed UUID and writes only to
-  `service_inventory`.
+  Type-scoped queries hit one collection; unfiltered lists merge the three and
+  sort by updated-at.
+- The sample seeder is idempotent by fixed UUID and writes each record to its
+  type-specific collection. The one-off migration command
+  `npm run migrate:service-inventory` copies legacy `service_inventory` records
+  into the new collections without deleting the source.
 
 ## Internal access management (RBAC)
 

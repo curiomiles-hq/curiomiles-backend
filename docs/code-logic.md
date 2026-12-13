@@ -451,13 +451,16 @@ totalPages}`.
 
 ### Infrastructure
 
-- `models/service-inventory.models.ts` — `service_inventory` collection with
-  type-specific nested schemas (including per-type `images`) and
-  type/status/updated-at/destination indexes.
-- `repositories/mongoose-service-inventory.repository.ts` — CRUD/read with regex
-  search across names, suppliers, destinations, and type-specific fields;
-  supplier, destination-id, type-detail, and media-presence filters; and a
-  distinct destination-options aggregation for the filter dropdown.
+- `models/service-inventory.models.ts` — three per-type collections
+  (`service_inventory_stays`, `service_inventory_vehicles`,
+  `service_inventory_activities`), each with type-specific nested schemas
+  (including per-type `images`) and type/status/updated-at/destination indexes;
+  a shared model map selects the collection by type.
+- `repositories/mongoose-service-inventory.repository.ts` — cross-collection
+  CRUD/read with regex search across names, suppliers, destinations, and
+  type-specific fields; destination-id, type-detail, and media-presence
+  filters; merged pagination for unfiltered lists; and a distinct
+  destination-options aggregation for the filter dropdown.
 - `mappers/service-inventory.mapper.ts` — explicit nested mapping to prevent
   Mongoose subdocument internals from leaking.
 

@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { ServiceInventoryModel } from '../../src/infrastructure/database/mongoose/models/service-inventory.models.js';
+import { serviceInventoryModelList } from '../../src/infrastructure/database/mongoose/models/service-inventory.models.js';
 import {
   ensureInternalAdmin,
   seedDefaultInternalRoles,
@@ -75,7 +75,7 @@ describe('Service inventory API', () => {
 
   beforeAll(async () => {
     context = await createIntegrationContext();
-    await ServiceInventoryModel.init();
+    await Promise.all(serviceInventoryModelList.map((model) => model.init()));
 
     seeded = await seedDefaultInternalRoles();
     await ensureInternalAdmin({
@@ -93,7 +93,7 @@ describe('Service inventory API', () => {
   });
 
   beforeEach(async () => {
-    await ServiceInventoryModel.deleteMany({});
+    await Promise.all(serviceInventoryModelList.map((model) => model.deleteMany({})));
   });
 
   async function login(email: string, password: string): Promise<string> {
@@ -343,6 +343,20 @@ describe('Service inventory API', () => {
     const withoutMedia = await list({ media: 'without_media' });
     expect(withoutMedia.meta.total).toBe(1);
     expect(withoutMedia.data[0].name).toBe('Coastal Bike Rental');
+
+    const allTypes = await list({});
+    expect(allTypes.meta.total).toBe(4);
+    expect(
+      [...new Set(allTypes.data.map((service: { type: string }) => service.type))].sort(),
+    ).toEqual(['activity', 'stay', 'vehicle']);
+
+    const firstPage = await list({ page: '1', limit: '3' });
+    expect(firstPage.meta.total).toBe(4);
+    expect(firstPage.data).toHaveLength(3);
+
+    const secondPage = await list({ page: '2', limit: '3' });
+    expect(secondPage.meta.total).toBe(4);
+    expect(secondPage.data).toHaveLength(1);
   });
 
   it('lets viewers read service inventory but not onboard services', async () => {

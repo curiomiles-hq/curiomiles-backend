@@ -232,24 +232,25 @@ with a `leadId` requires the lead to have an assigned salesperson first.
 
 ## Scripts
 
-| Script                           | Purpose                                            |
-| -------------------------------- | -------------------------------------------------- |
-| `npm run dev`                    | Watch mode with tsx                                |
-| `npm run build`                  | Compile to `dist/`                                 |
-| `npm start`                      | Run the compiled server                            |
-| `npm run typecheck`              | `tsc --noEmit` over source + tests                 |
-| `npm run lint`                   | ESLint (includes layer-boundary rules)             |
-| `npm run format`                 | Prettier write                                     |
-| `npm test`                       | All tests                                          |
-| `npm run test:unit`              | Unit tests only (fast, no DB)                      |
-| `npm run test:integration`       | HTTP tests with in-memory MongoDB                  |
-| `npm run test:coverage`          | Coverage report (V8)                               |
-| `npm run db:up` / `db:down`      | Start/stop local MongoDB via Docker                |
-| `npm run setup:indexes`          | Sync app-owned MongoDB indexes                     |
-| `npm run seed:crm-sample`        | Seed sample CRM leads and opportunities            |
-| `npm run seed:spd-sample`        | Enrich CRM samples for Sales Performance Dashboard |
-| `npm run seed:service-inventory` | Seed sample stays, vehicles, and activities        |
-| `npm run seed:internal-admin`    | Seed internal roles + bootstrap admin              |
+| Script                              | Purpose                                                        |
+| ----------------------------------- | -------------------------------------------------------------- |
+| `npm run dev`                       | Watch mode with tsx                                            |
+| `npm run build`                     | Compile to `dist/`                                             |
+| `npm start`                         | Run the compiled server                                        |
+| `npm run typecheck`                 | `tsc --noEmit` over source + tests                             |
+| `npm run lint`                      | ESLint (includes layer-boundary rules)                         |
+| `npm run format`                    | Prettier write                                                 |
+| `npm test`                          | All tests                                                      |
+| `npm run test:unit`                 | Unit tests only (fast, no DB)                                  |
+| `npm run test:integration`          | HTTP tests with in-memory MongoDB                              |
+| `npm run test:coverage`             | Coverage report (V8)                                           |
+| `npm run db:up` / `db:down`         | Start/stop local MongoDB via Docker                            |
+| `npm run setup:indexes`             | Sync app-owned MongoDB indexes                                 |
+| `npm run seed:crm-sample`           | Seed sample CRM leads and opportunities                        |
+| `npm run seed:spd-sample`           | Enrich CRM samples for Sales Performance Dashboard             |
+| `npm run seed:service-inventory`    | Seed sample stays, vehicles, and activities                    |
+| `npm run migrate:service-inventory` | Copy legacy `service_inventory` rows into per-type collections |
+| `npm run seed:internal-admin`       | Seed internal roles + bootstrap admin                          |
 
 The first integration run downloads a MongoDB binary for
 `mongodb-memory-server`; it is cached for subsequent runs.
@@ -291,7 +292,9 @@ The geographic reference dataset is imported into MongoDB ahead of the app:
 | `crm_fresh_leads`                                        | grows     | Public lead intake; internal read                           |
 | `crm_opportunities`                                      | grows     | Internal CRM opportunity creation and read                  |
 | `trips`                                                  | grows     | Internal trip catalogue products, destinations, itineraries |
-| `service_inventory`                                      | grows     | Stays, vehicles, and activities for trip building           |
+| `service_inventory_stays`                                | grows     | Stay inventory for trip building                            |
+| `service_inventory_vehicles`                             | grows     | Vehicle inventory (including bikes) for trip building       |
+| `service_inventory_activities`                           | grows     | Activity inventory for trip building                        |
 | `app_users`                                              | grows     | Website accounts (existing user API; website auth later)    |
 | `internal_users`                                         | grows     | Internal staff accounts managed through IAM                 |
 

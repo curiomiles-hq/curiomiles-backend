@@ -7,7 +7,7 @@ import {
   CrmFreshLeadModel,
   CrmOpportunityModel,
 } from '../../src/infrastructure/database/mongoose/models/crm.models.js';
-import { ServiceInventoryModel } from '../../src/infrastructure/database/mongoose/models/service-inventory.models.js';
+import { serviceInventoryModelList } from '../../src/infrastructure/database/mongoose/models/service-inventory.models.js';
 import { TripModel } from '../../src/infrastructure/database/mongoose/models/trip.models.js';
 import {
   connectToDatabase,
@@ -60,7 +60,7 @@ export async function createIntegrationContext(
     CrmFreshLeadModel.init(),
     CrmOpportunityModel.init(),
     TripModel.init(),
-    ServiceInventoryModel.init(),
+    ...serviceInventoryModelList.map((model) => model.init()),
   ]);
   await seedReferenceData();
   await resetAppData();
@@ -105,6 +105,6 @@ export async function resetAppData(): Promise<void> {
     CrmFreshLeadModel.deleteMany({}),
     CrmOpportunityModel.deleteMany({}),
     TripModel.deleteMany({}),
-    ServiceInventoryModel.deleteMany({}),
+    ...serviceInventoryModelList.map((model) => model.deleteMany({})),
   ]);
 }

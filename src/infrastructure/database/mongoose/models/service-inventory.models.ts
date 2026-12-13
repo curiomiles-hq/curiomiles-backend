@@ -1,10 +1,9 @@
-import mongoose, { Schema } from 'mongoose';
+import mongoose, { Schema, type Model } from 'mongoose';
 
 import {
   ACTIVITY_CATEGORIES,
   ACTIVITY_DIFFICULTIES,
   SERVICE_INVENTORY_STATUSES,
-  SERVICE_INVENTORY_TYPES,
   STAY_MEALS,
   STAY_PROPERTY_TYPES,
   VEHICLE_TYPES,
@@ -88,37 +87,69 @@ const activityDetailsSchema = new Schema<ActivityDetails>(
   nestedOptions,
 );
 
-const serviceInventorySchema = new Schema<ServiceInventoryDocument>(
-  {
-    _id: { type: String, required: true },
-    type: { type: String, enum: SERVICE_INVENTORY_TYPES, required: true },
-    name: { type: String, required: true, trim: true },
-    supplierName: { type: String, required: true, trim: true },
-    destination: { type: destinationSchema, required: true },
-    description: { type: String, default: '', trim: true },
-    status: {
-      type: String,
-      enum: SERVICE_INVENTORY_STATUSES,
-      required: true,
-      default: 'active',
+function createServiceInventorySchema(
+  type: ServiceInventoryType,
+  collection: string,
+): Schema<ServiceInventoryDocument> {
+  const schema = new Schema<ServiceInventoryDocument>(
+    {
+      _id: { type: String, required: true },
+      type: { type: String, enum: [type], required: true, default: type },
+      name: { type: String, required: true, trim: true },
+      supplierName: { type: String, required: true, trim: true },
+      destination: { type: destinationSchema, required: true },
+      description: { type: String, default: '', trim: true },
+      status: {
+        type: String,
+        enum: SERVICE_INVENTORY_STATUSES,
+        required: true,
+        default: 'active',
+      },
+      stayDetails: { type: stayDetailsSchema, default: null },
+      vehicleDetails: { type: vehicleDetailsSchema, default: null },
+      activityDetails: { type: activityDetailsSchema, default: null },
+      createdAt: { type: Date, required: true },
+      updatedAt: { type: Date, required: true },
     },
-    stayDetails: { type: stayDetailsSchema, default: null },
-    vehicleDetails: { type: vehicleDetailsSchema, default: null },
-    activityDetails: { type: activityDetailsSchema, default: null },
-    createdAt: { type: Date, required: true },
-    updatedAt: { type: Date, required: true },
-  },
-  { ...schemaOptions, collection: 'service_inventory' },
+    { ...schemaOptions, collection },
+  );
+
+  schema.index({ type: 1, status: 1, updatedAt: -1 });
+  schema.index({ updatedAt: -1, _id: -1 });
+  schema.index({ 'destination.cityId': 1 });
+  schema.index({ name: 1 });
+
+  return schema;
+}
+
+export const ServiceInventoryStayModel = mongoose.model<ServiceInventoryDocument>(
+  'ServiceInventoryStay',
+  createServiceInventorySchema('stay', 'service_inventory_stays'),
 );
 
-serviceInventorySchema.index({ type: 1, status: 1, updatedAt: -1 });
-serviceInventorySchema.index({ updatedAt: -1, _id: -1 });
-serviceInventorySchema.index({ 'destination.cityId': 1 });
-serviceInventorySchema.index({ name: 1 });
-
-export const ServiceInventoryModel = mongoose.model<ServiceInventoryDocument>(
-  'ServiceInventory',
-  serviceInventorySchema,
+export const ServiceInventoryVehicleModel = mongoose.model<ServiceInventoryDocument>(
+  'ServiceInventoryVehicle',
+  createServiceInventorySchema('vehicle', 'service_inventory_vehicles'),
 );
+
+export const ServiceInventoryActivityModel = mongoose.model<ServiceInventoryDocument>(
+  'ServiceInventoryActivity',
+  createServiceInventorySchema('activity', 'service_inventory_activities'),
+);
+
+export const serviceInventoryModels: Record<
+  ServiceInventoryType,
+  Model<ServiceInventoryDocument>
+> = {
+  stay: ServiceInventoryStayModel,
+  vehicle: ServiceInventoryVehicleModel,
+  activity: ServiceInventoryActivityModel,
+};
+
+export const serviceInventoryModelList = [
+  ServiceInventoryStayModel,
+  ServiceInventoryVehicleModel,
+  ServiceInventoryActivityModel,
+] as const;
 
 export type { ActivityCategory, ActivityDifficulty, StayPropertyType, VehicleType };

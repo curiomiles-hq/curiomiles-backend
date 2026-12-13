@@ -9,7 +9,10 @@ import {
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
 import { toPersistenceServiceInventory } from '../infrastructure/database/mongoose/mappers/service-inventory.mapper.js';
-import { ServiceInventoryModel } from '../infrastructure/database/mongoose/models/service-inventory.models.js';
+import {
+  serviceInventoryModelList,
+  serviceInventoryModels,
+} from '../infrastructure/database/mongoose/models/service-inventory.models.js';
 import {
   CityReferenceModel,
   CountryReferenceModel,
@@ -141,6 +144,59 @@ const SAMPLE_SERVICES: Array<
       images: ['https://picsum.photos/seed/amber-fort-1/1200/800'],
     },
   },
+  {
+    id: '0f6f0c2a-3d5f-4f1a-9b5e-100000000009',
+    cityId: 'city_98a8a6bd3507dacd',
+    type: 'stay',
+    name: 'Ubud Jungle Villa',
+    supplierName: 'Bali Slow Stays',
+    description: 'Private villa surrounded by rice terraces with a plunge pool.',
+    status: 'active',
+    stayDetails: {
+      propertyType: 'villa',
+      starRating: 4,
+      checkInTime: '15:00',
+      checkOutTime: '11:00',
+      amenities: ['Private pool', 'Breakfast', 'Airport transfer'],
+      meals: ['breakfast'],
+      images: ['https://picsum.photos/seed/ubud-villa-1/1200/800'],
+    },
+  },
+  {
+    id: '0f6f0c2a-3d5f-4f1a-9b5e-100000000010',
+    cityId: 'city_98a8a6bd3507dacd',
+    type: 'vehicle',
+    name: 'Bali Scooter Rental',
+    supplierName: 'Bali Slow Trails',
+    description: 'Scooter rental for short island hops and village rides.',
+    status: 'active',
+    vehicleDetails: {
+      vehicleType: 'bike',
+      model: 'Honda PCX',
+      seatCapacity: 2,
+      driverIncluded: false,
+      airConditioned: false,
+      images: [],
+    },
+  },
+  {
+    id: '0f6f0c2a-3d5f-4f1a-9b5e-100000000011',
+    cityId: 'city_bfda1ed7e3ec8768',
+    type: 'activity',
+    name: 'Jaipur Street Food Walk',
+    supplierName: 'Pink City Food Tours',
+    description: 'Evening food walk through Jaipur markets with local tastings.',
+    status: 'active',
+    activityDetails: {
+      category: 'food',
+      durationHours: 2.5,
+      difficulty: 'easy',
+      minParticipants: 2,
+      maxParticipants: 12,
+      inclusions: ['Local guide', 'Food tastings'],
+      images: ['https://picsum.photos/seed/jaipur-food-walk-1/1200/800'],
+    },
+  },
 ];
 
 async function resolveDestination(cityId: string): Promise<ServiceDestination> {
@@ -174,7 +230,7 @@ async function main(): Promise<void> {
   const now = new Date();
 
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
-  await ServiceInventoryModel.init();
+  await Promise.all(serviceInventoryModelList.map((model) => model.init()));
 
   try {
     let created = 0;
@@ -187,11 +243,13 @@ async function main(): Promise<void> {
         destination: await resolveDestination(cityId),
         now,
       });
-      const result = await ServiceInventoryModel.updateOne(
-        { _id: service.id },
-        { $setOnInsert: toPersistenceServiceInventory(service) },
-        { upsert: true },
-      ).exec();
+      const result = await serviceInventoryModels[service.type]
+        .updateOne(
+          { _id: service.id },
+          { $setOnInsert: toPersistenceServiceInventory(service) },
+          { upsert: true },
+        )
+        .exec();
 
       if (result.upsertedCount > 0) {
         created += 1;

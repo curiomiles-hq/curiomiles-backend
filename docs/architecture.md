@@ -393,6 +393,33 @@ flowchart LR
   `npm run migrate:service-inventory` copies legacy `service_inventory` records
   into the new collections without deleting the source.
 
+## Departures and costing context
+
+Departures & Costing turns a trip product into dated batches with priced
+accommodation and transport options.
+
+```mermaid
+flowchart LR
+    UI[Departures & Costing UI] -->|Bearer + trips.read| DEP[TripDepartureController]
+    UI -->|Bearer + trips.manage| DEP
+    DEP --> UC[Costing and Batch Use Cases]
+    UC --> TRIP[Trip]
+    UC --> COST[(trip_costings)]
+    UC --> BATCH[(trip_batches)]
+    UC -->|vehicle validation| INV[(service_inventory_vehicles)]
+```
+
+- `trip_costings` holds one general costing document per trip (`_id` = trip id)
+  with up to 50 accommodation/transport lines.
+- `trip_batches` holds departure date ranges per trip and each batch's own
+  costing lines. Creating a batch copies the general costing; batches can be
+  dynamically edited; replication overwrites every batch with the current
+  general lines.
+- Transport costing lines reference Service Inventory vehicles, validated by
+  the use cases through the service inventory repository.
+- Reads use `internal.trips.read`; writes use `internal.trips.manage`. There is
+  no separate permission code for departures.
+
 ## Internal access management (RBAC)
 
 Internal staff identities are separate from website users. See

@@ -24,6 +24,15 @@ import {
   UpdateServiceInventoryUseCase,
 } from '../application/use-cases/services/service-inventory.use-cases.js';
 import {
+  CreateTripBatchUseCase,
+  DeleteTripBatchUseCase,
+  GetTripCostingUseCase,
+  ListTripBatchesUseCase,
+  ReplicateTripCostingUseCase,
+  UpdateTripBatchUseCase,
+  UpdateTripCostingUseCase,
+} from '../application/use-cases/departures/trip-departure.use-cases.js';
+import {
   CreateTripUseCase,
   GetTripUseCase,
   ListTripsUseCase,
@@ -117,6 +126,8 @@ import { MongooseInternalRoleRepository } from '../infrastructure/database/mongo
 import { MongooseInternalUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-internal-user.repository.js';
 import { MongooseRegionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-region.repository.js';
 import { MongooseServiceInventoryRepository } from '../infrastructure/database/mongoose/repositories/mongoose-service-inventory.repository.js';
+import { MongooseTripBatchRepository } from '../infrastructure/database/mongoose/repositories/mongoose-trip-batch.repository.js';
+import { MongooseTripCostingRepository } from '../infrastructure/database/mongoose/repositories/mongoose-trip-costing.repository.js';
 import { MongooseTripRepository } from '../infrastructure/database/mongoose/repositories/mongoose-trip.repository.js';
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
 import { MongooseFreshLeadRepository } from '../infrastructure/database/mongoose/repositories/crm/mongoose-fresh-lead.repository.js';
@@ -139,6 +150,7 @@ import {
 import { InternalUserController } from '../presentation/http/controllers/internal-user.controller.js';
 import { ServiceInventoryController } from '../presentation/http/controllers/service-inventory.controller.js';
 import { TripController } from '../presentation/http/controllers/trip.controller.js';
+import { TripDepartureController } from '../presentation/http/controllers/trip-departure.controller.js';
 import {
   CityController,
   CountryController,
@@ -255,6 +267,8 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   );
 
   const tripRepository = new MongooseTripRepository();
+  const tripCostingRepository = new MongooseTripCostingRepository();
+  const tripBatchRepository = new MongooseTripBatchRepository();
   const tripController = new TripController(
     new ListTripsUseCase(tripRepository),
     new GetTripUseCase(tripRepository),
@@ -270,6 +284,36 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
       cityRepository,
       countryRepository,
       regionRepository,
+      idGenerator,
+    ),
+  );
+  const tripDepartureController = new TripDepartureController(
+    new GetTripCostingUseCase(tripRepository, tripCostingRepository),
+    new UpdateTripCostingUseCase(
+      tripRepository,
+      tripCostingRepository,
+      serviceInventoryRepository,
+      idGenerator,
+    ),
+    new ListTripBatchesUseCase(tripRepository, tripBatchRepository),
+    new CreateTripBatchUseCase(
+      tripRepository,
+      tripCostingRepository,
+      tripBatchRepository,
+      serviceInventoryRepository,
+      idGenerator,
+    ),
+    new UpdateTripBatchUseCase(
+      tripRepository,
+      tripBatchRepository,
+      serviceInventoryRepository,
+      idGenerator,
+    ),
+    new DeleteTripBatchUseCase(tripRepository, tripBatchRepository),
+    new ReplicateTripCostingUseCase(
+      tripRepository,
+      tripCostingRepository,
+      tripBatchRepository,
       idGenerator,
     ),
   );
@@ -399,6 +443,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
       groups: internalGroupController,
       crm: crmInternalController,
       trips: tripController,
+      departures: tripDepartureController,
       serviceInventory: serviceInventoryController,
     },
     internalAuthMiddleware,

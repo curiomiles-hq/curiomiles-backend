@@ -807,6 +807,70 @@ each accept up to 20 picture URLs, each an http(s) URL of at most 2,000
 characters. `PATCH` accepts partial common fields and a replacement details
 object; the inventory type is immutable.
 
+### Departures and costing endpoints
+
+| Method | Path                                                   | Permission              |
+| ------ | ------------------------------------------------------ | ----------------------- |
+| GET    | `/internal/trips/:tripId/costing`                      | `internal.trips.read`   |
+| PUT    | `/internal/trips/:tripId/costing`                      | `internal.trips.manage` |
+| GET    | `/internal/trips/:tripId/departures`                   | `internal.trips.read`   |
+| POST   | `/internal/trips/:tripId/departures`                   | `internal.trips.manage` |
+| POST   | `/internal/trips/:tripId/departures/replicate-costing` | `internal.trips.manage` |
+| PATCH  | `/internal/trips/:tripId/departures/:batchId`          | `internal.trips.manage` |
+| DELETE | `/internal/trips/:tripId/departures/:batchId`          | `internal.trips.manage` |
+
+Set the general costing (replaces all lines):
+
+```json
+{
+  "lines": [
+    {
+      "id": "line-accommodation",
+      "category": "accommodation",
+      "sharing": "double",
+      "label": "",
+      "costToUs": 5000,
+      "baseCost": 7000,
+      "slashedCost": 8000,
+      "cost": 6500
+    },
+    {
+      "id": "line-transport",
+      "category": "transport",
+      "vehicleId": "<service inventory vehicle id>",
+      "label": "Airport transfer",
+      "costToUs": 2000,
+      "baseCost": 3000,
+      "slashedCost": 3500,
+      "cost": 2800
+    }
+  ]
+}
+```
+
+- Accommodation sharing is `single`, `double`, `triple`, or `other`; `other`
+  requires a label.
+- A costing uses one basis: every line must be accommodation or every line must
+  be transport. Mixing them returns `400 MIXED_TRIP_COSTING_CATEGORIES`.
+- Transport lines must reference a Service Inventory vehicle; its name is
+  snapshotted and used as the default label.
+- Every line stores non-negative `costToUs`, `baseCost`, `slashedCost`, and
+  `cost`; a costing has at most 50 lines.
+- Missing or non-vehicle inventory ids return `400 TRIP_COSTING_VEHICLE_NOT_FOUND`.
+
+Create a departure batch. New batches copy the current general costing lines:
+
+```json
+{ "startDate": "2026-12-12", "endDate": "2026-12-16" }
+```
+
+Dates use `YYYY-MM-DD`; the end cannot precede the start, and the same start/end
+pair is unique per trip (`409 TRIP_BATCH_ALREADY_EXISTS`). To make a batch use
+dynamic costing, `PATCH` it with a replacement `lines` array. To copy the current
+general costing into every batch, call
+`POST /internal/trips/:tripId/departures/replicate-costing`. Deleting a batch
+returns `204`.
+
 ## Internal tools access
 
 Internal staff management lives under `/api/v1/internal`. The `app_users`

@@ -583,7 +583,11 @@ Save the itinerary:
           "serviceId": "<activity inventory id>",
           "name": "Versailles Skip-the-Line Tour"
         },
-        { "type": "meal", "meal": "dinner", "title": "Seine dinner cruise" }
+        {
+          "type": "meal",
+          "meals": ["breakfast", "lunch", "dinner"],
+          "title": "Seine dinner cruise"
+        }
       ]
     },
     { "kind": "day", "dayNumber": 2, "title": "Versailles excursion", "overnightIn": "Paris" },
@@ -606,7 +610,7 @@ the day. Component types are `stay`, `transfer`, `activity`, and `meal`:
 | `stay`     | `name` (required), optional Service Inventory `serviceId`                                                      |
 | `transfer` | `fromDestinationId` and `toDestinationId` (distinct trip destinations), `travelTimeMinutes` (1–10,080), `mode` |
 | `activity` | `name` (required), optional Service Inventory `serviceId`                                                      |
-| `meal`     | `meal` (`breakfast`, `lunch`, `dinner`), optional `title`                                                      |
+| `meal`     | `meals` (non-empty list of `breakfast`, `lunch`, `dinner`), optional `title`                                   |
 
 Transfer modes are `roadways`, `waterways`, and `airways`. Each day allows up to
 30 components; component ids are generated when omitted and must be unique

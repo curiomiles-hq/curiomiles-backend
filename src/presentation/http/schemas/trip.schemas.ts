@@ -50,7 +50,7 @@ const activityComponentInputSchema = z.object({
 const mealComponentInputSchema = z.object({
   id: z.string().trim().min(1).max(100).optional(),
   type: z.literal('meal'),
-  meal: z.enum(TRIP_MEALS),
+  meals: z.array(z.enum(TRIP_MEALS)).min(1).max(3),
   title: z.string().trim().max(200).default(''),
 });
 

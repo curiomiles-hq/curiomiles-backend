@@ -364,7 +364,7 @@ totalPages}`.
     captain snapshot, FAQs, and UUID product id;
   - validates day components: at most 30 per day with unique ids, stay/activity
     names, transfer endpoints among trip destinations with travel time and
-    mode, and meal enums with optional notes;
+    mode, and meal lists with optional notes;
   - validates media URLs, 0–5 vibe rating, FOMO count bounds, review ratings and
     limits, captain contact data, and FAQ limits;
   - `tripDayLabel` derives `Start Day` / `Day N` / `End Day`;
@@ -411,8 +411,9 @@ totalPages}`.
   preview/publish. `MediaStep`, `VibeMeterStep`, `ReviewsFaqStep`, and
   `TripPreviewStep` are standalone components. `ItineraryStep` exposes the
   day-by-day component builder: stay and activity options load from Service
-  Inventory, transfers use trip destinations with travel time and mode, meals
-  support multiple entries, and each component can be reordered or moved first.
+  Inventory, transfers use trip destinations with travel time and mode, the
+  Add meal form uses checkbox selection so any or all meals become one
+  component, and each component can be reordered or moved first.
   Media, review, and captain service integrations are likewise pending.
 
 ## Service inventory

@@ -1,6 +1,7 @@
 import {
   Trip,
   type TripDayComponent,
+  type TripMeal,
   type TripProps,
 } from '../../../../domain/entities/trip.entity.js';
 import type { TripDocument } from '../models/trip.models.js';
@@ -24,10 +25,11 @@ function toDomainDayComponent(component: TripDayComponent): TripDayComponent {
       mode: component.mode,
     };
   }
+  const legacyMeal = (component as unknown as { meal?: TripMeal }).meal;
   return {
     id: component.id,
     type: 'meal',
-    meal: component.meal,
+    meals: component.meals?.length ? [...component.meals] : legacyMeal ? [legacyMeal] : [],
     title: component.title,
   };
 }

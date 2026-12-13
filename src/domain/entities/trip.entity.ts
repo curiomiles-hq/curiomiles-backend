@@ -60,7 +60,7 @@ export interface TripActivityComponent {
 export interface TripMealComponent {
   id: string;
   type: 'meal';
-  meal: TripMeal;
+  meals: TripMeal[];
   title: string;
 }
 
@@ -78,7 +78,7 @@ export type TripDayComponentInput =
       mode: TripTransferMode;
     }
   | { id?: string; type: 'activity'; serviceId?: string | null; name: string }
-  | { id?: string; type: 'meal'; meal: TripMeal; title?: string };
+  | { id?: string; type: 'meal'; meals: TripMeal[]; title?: string };
 
 export interface TripDestination {
   cityId: string;
@@ -464,10 +464,21 @@ function normalizeDayComponents(
       };
     }
 
+    const meals = [
+      ...new Set(
+        (component.meals ?? []).map((meal) =>
+          normalizeEnum(meal, TRIP_MEALS, 'INVALID_TRIP_MEAL', 'Meal'),
+        ),
+      ),
+    ];
+    if (!meals.length) {
+      throw new DomainError('A meal component needs at least one meal.', 'INVALID_TRIP_MEAL');
+    }
+
     return {
       id,
       type: 'meal',
-      meal: normalizeEnum(component.meal, TRIP_MEALS, 'INVALID_TRIP_MEAL', 'Meal'),
+      meals,
       title: normalizeOptionalText(
         component.title,
         'Meal title',
@@ -1101,7 +1112,11 @@ export class Trip {
   get itinerary(): TripItineraryDay[] {
     return this.props.itinerary.map((day) => ({
       ...day,
-      components: day.components.map((component) => ({ ...component })),
+      components: day.components.map((component) =>
+        component.type === 'meal'
+          ? { ...component, meals: [...component.meals] }
+          : { ...component },
+      ),
     }));
   }
   get inclusions(): string[] {

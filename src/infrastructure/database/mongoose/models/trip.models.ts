@@ -86,7 +86,7 @@ const dayComponentSchema = new Schema(
     toDestinationId: { type: String, default: '' },
     travelTimeMinutes: { type: Number, default: null },
     mode: { type: String, enum: TRIP_TRANSFER_MODES, default: null },
-    meal: { type: String, enum: TRIP_MEALS, default: null },
+    meals: { type: [String], enum: TRIP_MEALS, default: [] },
     title: { type: String, default: '', trim: true },
   },
   nestedOptions,

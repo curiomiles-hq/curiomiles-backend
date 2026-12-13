@@ -165,8 +165,11 @@ describe('Trip catalogue API', () => {
                 serviceId: 'activity_versailles',
                 name: 'Versailles Skip-the-Line Tour',
               },
-              { type: 'meal', meal: 'dinner', title: 'Seine dinner cruise' },
-              { type: 'meal', meal: 'breakfast', title: 'Hotel breakfast' },
+              {
+                type: 'meal',
+                meals: ['breakfast', 'lunch', 'dinner'],
+                title: 'Seine dinner cruise',
+              },
             ],
           },
           {
@@ -194,7 +197,6 @@ describe('Trip catalogue API', () => {
       'transfer',
       'activity',
       'meal',
-      'meal',
     ]);
     expect(dayOne.components[0]).toMatchObject({
       type: 'stay',
@@ -210,7 +212,7 @@ describe('Trip catalogue API', () => {
     });
     expect(dayOne.components[3]).toMatchObject({
       type: 'meal',
-      meal: 'dinner',
+      meals: ['breakfast', 'lunch', 'dinner'],
       title: 'Seine dinner cruise',
     });
     expect(dayOne.components.every((component: { id?: string }) => Boolean(component.id))).toBe(
@@ -225,7 +227,7 @@ describe('Trip catalogue API', () => {
       fetched.body.data.itinerary[1].components.map(
         (component: { type: string }) => component.type,
       ),
-    ).toEqual(['stay', 'transfer', 'activity', 'meal', 'meal']);
+    ).toEqual(['stay', 'transfer', 'activity', 'meal']);
 
     const completed = await request(context.app)
       .patch(`/api/v1/internal/trips/${created.productId}`)
@@ -417,7 +419,7 @@ describe('Trip catalogue API', () => {
             dayNumber: 1,
             title: 'Ordered components',
             components: [
-              { type: 'meal', meal: 'breakfast', title: 'Hotel breakfast' },
+              { type: 'meal', meals: ['breakfast', 'lunch'], title: 'Hotel breakfast' },
               {
                 type: 'transfer',
                 fromDestinationId: 'city_paris',
@@ -443,6 +445,26 @@ describe('Trip catalogue API', () => {
       travelTimeMinutes: 90,
       mode: 'airways',
     });
+    expect(ordered.body.data.itinerary[0].components[0]).toMatchObject({
+      type: 'meal',
+      meals: ['breakfast', 'lunch'],
+    });
+
+    const emptyMeals = await request(context.app)
+      .patch(`/api/v1/internal/trips/${created.productId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        itinerary: [
+          {
+            kind: 'day',
+            dayNumber: 1,
+            title: 'Empty meals',
+            components: [{ type: 'meal', meals: [] }],
+          },
+        ],
+      });
+    expect(emptyMeals.status).toBe(400);
+    expect(emptyMeals.body.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('saves drafts without later-step data and validates slugs, codes, and DMS cities', async () => {

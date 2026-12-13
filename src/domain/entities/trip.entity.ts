@@ -25,6 +25,61 @@ export type TripItineraryMode = (typeof TRIP_ITINERARY_MODES)[number];
 export const TRIP_DAY_KINDS = ['start', 'day', 'end'] as const;
 export type TripDayKind = (typeof TRIP_DAY_KINDS)[number];
 
+export const TRIP_DAY_COMPONENT_TYPES = ['stay', 'transfer', 'activity', 'meal'] as const;
+export type TripDayComponentType = (typeof TRIP_DAY_COMPONENT_TYPES)[number];
+
+export const TRIP_TRANSFER_MODES = ['roadways', 'waterways', 'airways'] as const;
+export type TripTransferMode = (typeof TRIP_TRANSFER_MODES)[number];
+
+export const TRIP_MEALS = ['breakfast', 'lunch', 'dinner'] as const;
+export type TripMeal = (typeof TRIP_MEALS)[number];
+
+export interface TripStayComponent {
+  id: string;
+  type: 'stay';
+  serviceId: string | null;
+  name: string;
+}
+
+export interface TripTransferComponent {
+  id: string;
+  type: 'transfer';
+  fromDestinationId: string;
+  toDestinationId: string;
+  travelTimeMinutes: number;
+  mode: TripTransferMode;
+}
+
+export interface TripActivityComponent {
+  id: string;
+  type: 'activity';
+  serviceId: string | null;
+  name: string;
+}
+
+export interface TripMealComponent {
+  id: string;
+  type: 'meal';
+  meals: TripMeal[];
+  title: string;
+}
+
+export type TripDayComponent =
+  TripStayComponent | TripTransferComponent | TripActivityComponent | TripMealComponent;
+
+export type TripDayComponentInput =
+  | { id?: string; type: 'stay'; serviceId?: string | null; name: string }
+  | {
+      id?: string;
+      type: 'transfer';
+      fromDestinationId: string;
+      toDestinationId: string;
+      travelTimeMinutes: number;
+      mode: TripTransferMode;
+    }
+  | { id?: string; type: 'activity'; serviceId?: string | null; name: string }
+  | { id?: string; type: 'meal'; meals: TripMeal[]; title?: string };
+
 export interface TripDestination {
   cityId: string;
   name: string;
@@ -42,6 +97,17 @@ export interface TripItineraryDay {
   title: string;
   overnightIn: string;
   description: string;
+  components: TripDayComponent[];
+}
+
+export interface TripItineraryDayInput {
+  id?: string;
+  kind: TripDayKind;
+  dayNumber?: number | null;
+  title?: string;
+  overnightIn?: string;
+  description?: string;
+  components?: TripDayComponentInput[];
 }
 
 export interface TripHeroMedia {
@@ -84,6 +150,30 @@ export interface TripFaq {
   answer: string;
 }
 
+export interface TripContentBlock {
+  id: string;
+  type: string;
+  data: Record<string, unknown>;
+}
+
+export interface TripContent {
+  time: number | null;
+  version: string;
+  blocks: TripContentBlock[];
+}
+
+export interface TripContentBlockInput {
+  id: string;
+  type: string;
+  data: Record<string, unknown>;
+}
+
+export interface TripContentInput {
+  time?: number | null;
+  version?: string;
+  blocks?: TripContentBlockInput[];
+}
+
 export interface TripProps {
   id: string;
   operatedBy: TripOperatedBy;
@@ -112,6 +202,7 @@ export interface TripProps {
   reviews: TripReview[];
   tripCaptain: TripCaptain | null;
   faqs: TripFaq[];
+  content: TripContent;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -136,7 +227,7 @@ export interface CreateTripInput {
   endPoint?: string;
   itineraryMode?: TripItineraryMode;
   durationDays?: number;
-  itinerary?: TripItineraryDay[];
+  itinerary?: TripItineraryDayInput[];
   inclusions?: string[];
   exclusions?: string[];
   heroMedia?: TripHeroMedia;
@@ -144,10 +235,15 @@ export interface CreateTripInput {
   reviews?: TripReview[];
   tripCaptain?: TripCaptain | null;
   faqs?: TripFaq[];
+  content?: TripContentInput;
   now?: Date;
 }
 
-export type UpdateTripInput = Partial<Omit<TripProps, 'id' | 'createdAt' | 'updatedAt'>> & {
+export type UpdateTripInput = Partial<
+  Omit<TripProps, 'id' | 'createdAt' | 'updatedAt' | 'itinerary' | 'content'>
+> & {
+  itinerary?: TripItineraryDayInput[];
+  content?: TripContentInput;
   now?: Date;
 };
 
@@ -164,6 +260,11 @@ const REGION_NAME_MAX = 200;
 const DAY_TITLE_MAX = 150;
 const OVERNIGHT_MAX = 200;
 const DAY_DESCRIPTION_MAX = 5_000;
+const COMPONENT_NAME_MAX = 200;
+const COMPONENT_TITLE_MAX = 200;
+const MIN_TRANSFER_MINUTES = 1;
+const MAX_TRANSFER_MINUTES = 10_080;
+const MAX_DAY_COMPONENTS = 30;
 const LIST_ITEM_MAX = 500;
 const MAX_DESTINATIONS = 20;
 const MAX_DAYS = 32;
@@ -180,6 +281,11 @@ const FAQ_QUESTION_MAX = 300;
 const FAQ_ANSWER_MAX = 3_000;
 const MAX_REVIEWS = 50;
 const MAX_FAQS = 50;
+const MAX_CONTENT_BLOCKS = 200;
+const CONTENT_BLOCK_ID_MAX = 100;
+const CONTENT_BLOCK_TYPE_MAX = 50;
+const CONTENT_VERSION_MAX = 20;
+const CONTENT_JSON_MAX = 500_000;
 
 function normalizeText(value: string | null | undefined): string {
   return (value ?? '').trim();
@@ -312,7 +418,113 @@ function normalizeDestinations(destinations: TripDestination[]): TripDestination
   return normalized;
 }
 
-function normalizeItinerary(days: TripItineraryDay[]): TripItineraryDay[] {
+function normalizeDayComponents(
+  components: TripDayComponentInput[] | undefined,
+  destinationIds: Set<string>,
+): TripDayComponent[] {
+  const list = components ?? [];
+  if (list.length > MAX_DAY_COMPONENTS) {
+    throw new DomainError(
+      `A day can have at most ${MAX_DAY_COMPONENTS} components.`,
+      'TOO_MANY_TRIP_COMPONENTS',
+    );
+  }
+
+  const seen = new Set<string>();
+  return list.map((component) => {
+    const id = normalizeText(component.id);
+    if (!id || seen.has(id)) {
+      throw new DomainError(
+        'Day component ids must be present and unique within a day.',
+        'INVALID_TRIP_COMPONENT',
+      );
+    }
+    seen.add(id);
+
+    if (component.type === 'stay' || component.type === 'activity') {
+      return {
+        id,
+        type: component.type,
+        serviceId: normalizeText(component.serviceId) || null,
+        name: normalizeRequiredText(
+          component.name,
+          'Component name',
+          1,
+          COMPONENT_NAME_MAX,
+          'INVALID_TRIP_COMPONENT',
+        ),
+      };
+    }
+
+    if (component.type === 'transfer') {
+      const fromDestinationId = normalizeText(component.fromDestinationId);
+      const toDestinationId = normalizeText(component.toDestinationId);
+      if (!destinationIds.has(fromDestinationId) || !destinationIds.has(toDestinationId)) {
+        throw new DomainError(
+          'Transfer endpoints must be trip destinations.',
+          'INVALID_TRIP_TRANSFER',
+        );
+      }
+      if (fromDestinationId === toDestinationId) {
+        throw new DomainError(
+          'A transfer must start and end at different destinations.',
+          'INVALID_TRIP_TRANSFER',
+        );
+      }
+      if (
+        !Number.isInteger(component.travelTimeMinutes) ||
+        component.travelTimeMinutes < MIN_TRANSFER_MINUTES ||
+        component.travelTimeMinutes > MAX_TRANSFER_MINUTES
+      ) {
+        throw new DomainError(
+          `Transfer time must be between ${MIN_TRANSFER_MINUTES} and ${MAX_TRANSFER_MINUTES} minutes.`,
+          'INVALID_TRIP_TRANSFER',
+        );
+      }
+      return {
+        id,
+        type: 'transfer',
+        fromDestinationId,
+        toDestinationId,
+        travelTimeMinutes: component.travelTimeMinutes,
+        mode: normalizeEnum(
+          component.mode,
+          TRIP_TRANSFER_MODES,
+          'INVALID_TRIP_TRANSFER',
+          'Transfer mode',
+        ),
+      };
+    }
+
+    const meals = [
+      ...new Set(
+        (component.meals ?? []).map((meal) =>
+          normalizeEnum(meal, TRIP_MEALS, 'INVALID_TRIP_MEAL', 'Meal'),
+        ),
+      ),
+    ];
+    if (!meals.length) {
+      throw new DomainError('A meal component needs at least one meal.', 'INVALID_TRIP_MEAL');
+    }
+
+    return {
+      id,
+      type: 'meal',
+      meals,
+      title: normalizeOptionalText(
+        component.title,
+        'Meal title',
+        COMPONENT_TITLE_MAX,
+        'INVALID_TRIP_MEAL',
+      ),
+    };
+  });
+}
+
+function normalizeItinerary(
+  days: TripItineraryDayInput[],
+  destinationIds: Set<string>,
+): TripItineraryDay[] {
   if (days.length > MAX_DAYS) {
     throw new DomainError(`An itinerary can have at most ${MAX_DAYS} days.`, 'TOO_MANY_TRIP_DAYS');
   }
@@ -329,16 +541,22 @@ function normalizeItinerary(days: TripItineraryDay[]): TripItineraryDay[] {
     seen.add(id);
 
     const kind = normalizeEnum(day.kind, TRIP_DAY_KINDS, 'INVALID_TRIP_DAY_KIND', 'Day kind');
+    const rawDayNumber = day.dayNumber;
     const dayNumber =
       kind === 'day'
         ? (() => {
-            if (day.dayNumber === null || !Number.isInteger(day.dayNumber) || day.dayNumber < 1) {
+            if (
+              rawDayNumber === null ||
+              rawDayNumber === undefined ||
+              !Number.isInteger(rawDayNumber) ||
+              rawDayNumber < 1
+            ) {
               throw new DomainError(
                 'A regular itinerary day needs a positive day number.',
                 'INVALID_TRIP_DAY_NUMBER',
               );
             }
-            return day.dayNumber;
+            return rawDayNumber;
           })()
         : null;
 
@@ -359,6 +577,7 @@ function normalizeItinerary(days: TripItineraryDay[]): TripItineraryDay[] {
         DAY_DESCRIPTION_MAX,
         'INVALID_TRIP_DAY_DESCRIPTION',
       ),
+      components: normalizeDayComponents(day.components, destinationIds),
     };
   });
 }
@@ -571,6 +790,59 @@ function normalizeFaqs(faqs: TripFaq[]): TripFaq[] {
   });
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeContent(input: TripContentInput | null | undefined): TripContent {
+  const blocks = input?.blocks ?? [];
+  if (blocks.length > MAX_CONTENT_BLOCKS) {
+    throw new DomainError(
+      `A content block can have at most ${MAX_CONTENT_BLOCKS} editor blocks.`,
+      'INVALID_TRIP_CONTENT',
+    );
+  }
+
+  const seen = new Set<string>();
+  const normalizedBlocks = blocks.map((block) => {
+    const id = normalizeText(block.id);
+    if (!id || id.length > CONTENT_BLOCK_ID_MAX || seen.has(id)) {
+      throw new DomainError(
+        'Content block ids must be present and unique.',
+        'INVALID_TRIP_CONTENT',
+      );
+    }
+    seen.add(id);
+
+    const type = normalizeText(block.type);
+    if (!type || type.length > CONTENT_BLOCK_TYPE_MAX) {
+      throw new DomainError('Content block type is invalid.', 'INVALID_TRIP_CONTENT');
+    }
+    if (!isPlainObject(block.data)) {
+      throw new DomainError('Content block data must be an object.', 'INVALID_TRIP_CONTENT');
+    }
+
+    return { id, type, data: block.data };
+  });
+
+  const time = input?.time ?? null;
+  if (time !== null && (!Number.isFinite(time) || time < 0)) {
+    throw new DomainError('Content block timestamp is invalid.', 'INVALID_TRIP_CONTENT');
+  }
+  const version = normalizeOptionalText(
+    input?.version,
+    'Content block version',
+    CONTENT_VERSION_MAX,
+    'INVALID_TRIP_CONTENT',
+  );
+
+  const content: TripContent = { time, version, blocks: normalizedBlocks };
+  if (JSON.stringify(content).length > CONTENT_JSON_MAX) {
+    throw new DomainError('Content block is too large.', 'INVALID_TRIP_CONTENT');
+  }
+  return content;
+}
+
 export function tripDayLabel(day: Pick<TripItineraryDay, 'kind' | 'dayNumber'>): string {
   if (day.kind === 'start') {
     return 'Start Day';
@@ -623,8 +895,8 @@ export class Trip {
       'Itinerary mode',
     );
     const destinations = normalizeDestinations(input.destinations ?? []);
-    const itinerary = normalizeItinerary(input.itinerary ?? []);
     const destinationIds = new Set(destinations.map((destination) => destination.cityId));
+    const itinerary = normalizeItinerary(input.itinerary ?? [], destinationIds);
     const startDestinationId = normalizeText(input.startDestinationId) || null;
     const endDestinationId = normalizeText(input.endDestinationId) || null;
 
@@ -698,6 +970,7 @@ export class Trip {
       reviews: normalizeReviews(input.reviews ?? []),
       tripCaptain: normalizeCaptain(input.tripCaptain),
       faqs: normalizeFaqs(input.faqs ?? []),
+      content: normalizeContent(input.content),
       createdAt: now,
       updatedAt: now,
     });
@@ -840,7 +1113,9 @@ export class Trip {
           ? normalizeDuration(input.durationDays)
           : this.props.durationDays,
       itinerary:
-        input.itinerary !== undefined ? normalizeItinerary(input.itinerary) : this.props.itinerary,
+        input.itinerary !== undefined
+          ? normalizeItinerary(input.itinerary, destinationIds)
+          : this.props.itinerary,
       inclusions:
         input.inclusions !== undefined
           ? normalizeList(input.inclusions, 'Inclusions', 'INVALID_TRIP_INCLUSIONS')
@@ -859,6 +1134,7 @@ export class Trip {
           ? normalizeCaptain(input.tripCaptain)
           : this.props.tripCaptain,
       faqs: input.faqs !== undefined ? normalizeFaqs(input.faqs) : this.props.faqs,
+      content: input.content !== undefined ? normalizeContent(input.content) : this.props.content,
       updatedAt: now,
     });
   }
@@ -921,7 +1197,14 @@ export class Trip {
     return this.props.durationDays;
   }
   get itinerary(): TripItineraryDay[] {
-    return this.props.itinerary.map((day) => ({ ...day }));
+    return this.props.itinerary.map((day) => ({
+      ...day,
+      components: day.components.map((component) =>
+        component.type === 'meal'
+          ? { ...component, meals: [...component.meals] }
+          : { ...component },
+      ),
+    }));
   }
   get inclusions(): string[] {
     return [...this.props.inclusions];
@@ -947,6 +1230,15 @@ export class Trip {
   get faqs(): TripFaq[] {
     return this.props.faqs.map((faq) => ({ ...faq }));
   }
+  get content(): TripContent {
+    return {
+      ...this.props.content,
+      blocks: this.props.content.blocks.map((block) => ({
+        ...block,
+        data: { ...block.data },
+      })),
+    };
+  }
   get createdAt(): Date {
     return this.props.createdAt;
   }
@@ -965,6 +1257,7 @@ export class Trip {
       reviews: this.reviews,
       tripCaptain: this.tripCaptain,
       faqs: this.faqs,
+      content: this.content,
     };
   }
 }

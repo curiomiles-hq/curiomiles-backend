@@ -1,10 +1,9 @@
 import {
   Trip,
   type CreateTripInput,
-  type TripDayKind,
   type TripDestination,
   type TripFaq,
-  type TripItineraryDay,
+  type TripItineraryDayInput,
   type TripReview,
   type UpdateTripInput,
 } from '../../../domain/entities/trip.entity.js';
@@ -21,15 +20,6 @@ import { normalizePagination, toPaginated, type Paginated } from '../../utils/pa
 export interface TripDestinationInput {
   cityId: string;
   isPrimary?: boolean;
-}
-
-export interface TripItineraryDayInput {
-  id?: string;
-  kind: TripDayKind;
-  dayNumber?: number | null;
-  title?: string;
-  overnightIn?: string;
-  description?: string;
 }
 
 export type TripReviewInput = Omit<TripReview, 'id'> & { id?: string };
@@ -76,7 +66,7 @@ export class CreateTripUseCase {
         this.countries,
         this.regions,
       ),
-      itinerary: this.resolveDayIds(input.itinerary),
+      itinerary: resolveItineraryDays(input.itinerary, this.idGenerator),
       reviews: this.resolveReviewIds(input.reviews),
       faqs: this.resolveFaqIds(input.faqs),
     });
@@ -101,17 +91,6 @@ export class CreateTripUseCase {
         'TRIP_CODE_ALREADY_EXISTS',
       );
     }
-  }
-
-  private resolveDayIds(days: TripItineraryDayInput[] | undefined): TripItineraryDay[] | undefined {
-    return days?.map((day) => ({
-      ...day,
-      id: day.id?.trim() || this.idGenerator.generate(),
-      dayNumber: day.dayNumber ?? null,
-      title: day.title ?? '',
-      overnightIn: day.overnightIn ?? '',
-      description: day.description ?? '',
-    }));
   }
 
   private resolveReviewIds(reviews: TripReviewInput[] | undefined): TripReview[] | undefined {
@@ -171,14 +150,7 @@ export class UpdateTripUseCase {
         : undefined;
     const itinerary =
       input.itinerary !== undefined
-        ? input.itinerary.map((day) => ({
-            ...day,
-            id: day.id?.trim() || this.idGenerator.generate(),
-            dayNumber: day.dayNumber ?? null,
-            title: day.title ?? '',
-            overnightIn: day.overnightIn ?? '',
-            description: day.description ?? '',
-          }))
+        ? resolveItineraryDays(input.itinerary, this.idGenerator)
         : undefined;
     const reviews =
       input.reviews !== undefined
@@ -245,6 +217,24 @@ export class ListTripsUseCase {
 
     return toPaginated(items.map(toTripDTO), total, page, limit);
   }
+}
+
+function resolveItineraryDays(
+  days: TripItineraryDayInput[] | undefined,
+  idGenerator: IdGenerator,
+): TripItineraryDayInput[] | undefined {
+  return days?.map((day) => ({
+    ...day,
+    id: day.id?.trim() || idGenerator.generate(),
+    dayNumber: day.dayNumber ?? null,
+    title: day.title ?? '',
+    overnightIn: day.overnightIn ?? '',
+    description: day.description ?? '',
+    components: day.components?.map((component) => ({
+      ...component,
+      id: component.id?.trim() || idGenerator.generate(),
+    })),
+  }));
 }
 
 async function resolveDestinations(

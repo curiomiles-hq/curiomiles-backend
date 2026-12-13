@@ -14,6 +14,7 @@ import {
   CrmFreshLeadModel,
   CrmOpportunityModel,
 } from '../infrastructure/database/mongoose/models/crm.models.js';
+import { serviceInventoryModelList } from '../infrastructure/database/mongoose/models/service-inventory.models.js';
 import { TripModel } from '../infrastructure/database/mongoose/models/trip.models.js';
 import {
   CustomCityModel,
@@ -47,10 +48,11 @@ async function main(): Promise<void> {
       CrmFreshLeadModel.syncIndexes(),
       CrmOpportunityModel.syncIndexes(),
       TripModel.syncIndexes(),
+      ...serviceInventoryModelList.map((model) => model.syncIndexes()),
     ]);
 
     logger.info(
-      'Indexes synchronized for custom reference, internal access, CRM, and trip collections.',
+      'Indexes synchronized for custom reference, internal access, CRM, trips, and service inventory.',
     );
   } finally {
     await disconnectFromDatabase();

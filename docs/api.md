@@ -522,13 +522,33 @@ data may be omitted while saving a draft:
   "description": "Seven days across Paris and Lyon.",
   "visibility": "public",
   "lifecycle": "draft",
-  "publishVersion": "1.0"
+  "publishVersion": "1.0",
+  "content": {
+    "time": 1730000000000,
+    "version": "2.31.7",
+    "blocks": [
+      { "id": "block-1", "type": "header", "data": { "text": "Trip highlights", "level": 2 } },
+      {
+        "id": "block-2",
+        "type": "paragraph",
+        "data": { "text": "A slow journey through France." }
+      },
+      {
+        "id": "block-3",
+        "type": "checklist",
+        "data": { "items": [{ "text": "Seine dinner cruise", "checked": false }] }
+      }
+    ]
+  }
 }
 ```
 
 The server generates the UUID returned as `productId`. `operatedBy` is
 `in_house` or `partner`; `visibility` is `public` or `internal`; `lifecycle` is
-`draft`, `in_review`, or `published`.
+`draft`, `in_review`, or `published`. `content` stores the Notion-style
+Editor.js output from the Content Block editor: up to 200 blocks with unique ids,
+a `type`, and an object `data`, capped at 500,000 serialized characters. Send an
+empty `blocks` array to clear it.
 
 Save trip setup with destinations chosen from the DMS city catalogue:
 
@@ -560,7 +580,36 @@ Save the itinerary:
   "durationDays": 3,
   "itinerary": [
     { "kind": "start", "dayNumber": null, "title": "Overnight departure" },
-    { "kind": "day", "dayNumber": 1, "title": "Arrive in Paris", "overnightIn": "Paris" },
+    {
+      "kind": "day",
+      "dayNumber": 1,
+      "title": "Arrive in Paris",
+      "overnightIn": "Paris",
+      "components": [
+        {
+          "type": "stay",
+          "serviceId": "<stay inventory id>",
+          "name": "Paris Riverside Hotel"
+        },
+        {
+          "type": "transfer",
+          "fromDestinationId": "<city-id>",
+          "toDestinationId": "<city-id>",
+          "travelTimeMinutes": 240,
+          "mode": "roadways"
+        },
+        {
+          "type": "activity",
+          "serviceId": "<activity inventory id>",
+          "name": "Versailles Skip-the-Line Tour"
+        },
+        {
+          "type": "meal",
+          "meals": ["breakfast", "lunch", "dinner"],
+          "title": "Seine dinner cruise"
+        }
+      ]
+    },
     { "kind": "day", "dayNumber": 2, "title": "Versailles excursion", "overnightIn": "Paris" },
     { "kind": "day", "dayNumber": 3, "title": "Lyon", "overnightIn": "Lyon" }
   ]
@@ -571,7 +620,21 @@ Itinerary modes are `starts_on_day_1`, `starts_with_overnight_journey`, and
 `ends_with_overnight_journey`. Day kinds are `start`, `day`, and `end`; regular
 days need a positive `dayNumber`. Day inputs may include server-generated ids on
 later saves. Each returned day includes a computed `label` such as `Day 1`,
-`Start Day`, or `End Day`.
+`Start Day`, or `End Day`, plus its ordered `components`.
+
+Day components are ordered by array position; the first item renders first in
+the day. Component types are `stay`, `transfer`, `activity`, and `meal`:
+
+| Type       | Fields                                                                                                         |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| `stay`     | `name` (required), optional Service Inventory `serviceId`                                                      |
+| `transfer` | `fromDestinationId` and `toDestinationId` (distinct trip destinations), `travelTimeMinutes` (1–10,080), `mode` |
+| `activity` | `name` (required), optional Service Inventory `serviceId`                                                      |
+| `meal`     | `meals` (non-empty list of `breakfast`, `lunch`, `dinner`), optional `title`                                   |
+
+Transfer modes are `roadways`, `waterways`, and `airways`. Each day allows up to
+30 components; component ids are generated when omitted and must be unique
+within the day.
 
 Inclusions and exclusions are string arrays:
 
@@ -637,6 +700,112 @@ Save media, vibe, reviews, trip captain, and FAQ content:
 Publishing is a normal update with `"lifecycle": "published"`; saving a draft
 uses `"lifecycle": "draft"`. Attachments for stays, transfers, activities, and
 meals remain reserved for the next trip-build iteration.
+
+### Service inventory endpoints
+
+| Method | Path                                       | Permission                 |
+| ------ | ------------------------------------------ | -------------------------- |
+| GET    | `/internal/service-inventory`              | `internal.services.read`   |
+| GET    | `/internal/service-inventory/destinations` | `internal.services.read`   |
+| GET    | `/internal/service-inventory/:id`          | `internal.services.read`   |
+| POST   | `/internal/service-inventory`              | `internal.services.manage` |
+| PATCH  | `/internal/service-inventory/:id`          | `internal.services.manage` |
+
+`GET /internal/service-inventory` supports `q` (name, supplier, destination,
+and type-specific values), `type` (`stay`, `vehicle`, `activity`),
+`status` (`active`, `inactive`), `destinationId` (a city id returned by the
+destinations endpoint), type-specific `propertyType` / `vehicleType` /
+`activityCategory`, `media` (`with_media` or `without_media`), `page`, and
+`limit`.
+
+`GET /internal/service-inventory/destinations` returns the distinct destination
+snapshots used by inventory records as `{ cityId, name, countryName }`, sorted
+by name, for use in destination filter dropdowns.
+
+Onboard a stay:
+
+```json
+{
+  "type": "stay",
+  "name": "Ocean Pearl Maldives Resort",
+  "supplierName": "Ocean Pearl Hospitality",
+  "destination": { "cityId": "<DMS city id>" },
+  "description": "Overwater villas with house reef access.",
+  "status": "active",
+  "stayDetails": {
+    "propertyType": "resort",
+    "starRating": 5,
+    "checkInTime": "14:00",
+    "checkOutTime": "12:00",
+    "amenities": ["House reef", "Spa", "Speedboat transfer"],
+    "meals": ["breakfast", "dinner"],
+    "images": [
+      "https://cdn.curiomiles.com/stays/ocean-pearl-1.jpg",
+      "https://cdn.curiomiles.com/stays/ocean-pearl-2.jpg"
+    ]
+  }
+}
+```
+
+Onboard a vehicle:
+
+```json
+{
+  "type": "vehicle",
+  "name": "Himalayan Bike Rental",
+  "supplierName": "Himalaya Fleet",
+  "destination": { "cityId": "<DMS city id>" },
+  "description": "Royal Enfield bikes for mountain day rides.",
+  "status": "active",
+  "vehicleDetails": {
+    "vehicleType": "bike",
+    "model": "Royal Enfield Himalayan",
+    "seatCapacity": 2,
+    "driverIncluded": false,
+    "airConditioned": false,
+    "images": ["https://cdn.curiomiles.com/vehicles/himalayan-1.jpg"]
+  }
+}
+```
+
+Onboard an activity:
+
+```json
+{
+  "type": "activity",
+  "name": "Versailles Skip-the-Line Tour",
+  "supplierName": "Paris Experience Co.",
+  "destination": { "cityId": "<DMS city id>" },
+  "description": "Guided tour with priority entry.",
+  "status": "active",
+  "activityDetails": {
+    "category": "culture",
+    "durationHours": 3,
+    "difficulty": "easy",
+    "minParticipants": 1,
+    "maxParticipants": 15,
+    "inclusions": ["Entry ticket", "Guide"],
+    "images": ["https://cdn.curiomiles.com/activities/versailles-tour-1.jpg"]
+  }
+}
+```
+
+The server requires and resolves the DMS city, then snapshots its name, country,
+and region. A `PATCH` cannot clear the destination. The matching type-specific
+details object is required:
+
+| Type       | Required details object | Key fields                                                                     |
+| ---------- | ----------------------- | ------------------------------------------------------------------------------ |
+| `stay`     | `stayDetails`           | `propertyType`, `starRating`, check-in/out, amenities, meals, picture URLs     |
+| `vehicle`  | `vehicleDetails`        | `vehicleType`, model, seat capacity, driver/AC flags, picture URLs             |
+| `activity` | `activityDetails`       | `category`, duration, difficulty, participant limits, inclusions, picture URLs |
+
+Vehicle types are `car`, `suv`, `van`, `coach`, `bus`, `bike`, and `other`.
+Service inventory does not store a base price, currency, or rate unit. Stay
+meals are `breakfast`, `lunch`, and/or `dinner`; stays, vehicles, and activities
+each accept up to 20 picture URLs, each an http(s) URL of at most 2,000
+characters. `PATCH` accepts partial common fields and a replacement details
+object; the inventory type is immutable.
 
 ## Internal tools access
 
@@ -748,7 +917,7 @@ Password login remains available as a fallback for provisioned users.
 
 ### Permissions catalog
 
-`GET /internal/permissions` requires `internal.roles.read` and returns the 14
+`GET /internal/permissions` requires `internal.roles.read` and returns the 16
 assignable permission codes with descriptions.
 
 ### Roles

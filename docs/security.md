@@ -79,6 +79,8 @@ the wildcard permission `*`, which satisfies every check.
 | `internal.crm.manage`          | Create opportunities and update CRM records      |
 | `internal.trips.read`          | Read trip catalogue products                     |
 | `internal.trips.manage`        | Create and update trip catalogue products        |
+| `internal.services.read`       | Read service inventory records                   |
+| `internal.services.manage`     | Create and update service inventory records      |
 
 ### Guarded routes
 

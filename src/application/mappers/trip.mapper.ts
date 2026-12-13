@@ -34,6 +34,7 @@ export function toTripDTO(trip: Trip): TripDTO {
     reviews: trip.reviews,
     tripCaptain: trip.tripCaptain,
     faqs: trip.faqs,
+    content: trip.content,
     createdAt: trip.createdAt.toISOString(),
     updatedAt: trip.updatedAt.toISOString(),
   };

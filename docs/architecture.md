@@ -74,14 +74,15 @@ src/
 │   ├── use-cases/reference/                # region/country/city/currency queries + custom CRUD
 │   ├── use-cases/crm/                      # lead intake/list + opportunity create/list
 │   ├── use-cases/trips/                    # trip create/get/list/update
+│   ├── use-cases/services/                 # service inventory create/get/list/update
 │   ├── ports/                              # PasswordHasher, IdGenerator
-│   ├── dtos/ · mappers/                    # user, reference, CRM, trips
+│   ├── dtos/ · mappers/                    # user, reference, CRM, trips, services
 │   ├── utils/pagination.ts                 # page/limit normalization + meta
 │   └── errors/application.error.ts         # Validation/Conflict/NotFound/Forbidden
 ├── infrastructure/
 │   ├── database/mongoose/
-│   │   ├── models/reference.models.ts · crm.models.ts · trip.models.ts
-│   │   ├── repositories/                   # reference, custom reference, CRM, trip repositories
+│   │   ├── models/reference.models.ts · crm.models.ts · trip.models.ts · service-inventory.models.ts
+│   │   ├── repositories/                   # reference, custom reference, CRM, trip, service inventory repositories
 │   │   ├── mappers/ · utils/
 │   │   └── connection.ts
 │   ├── crypto/scrypt-password-hasher.ts    # PasswordHasher adapter
@@ -89,9 +90,9 @@ src/
 │   ├── config/env.ts                       # Zod-validated environment
 │   └── logging/logger.ts                   # pino factory
 ├── presentation/http/
-│   ├── controllers/{user,reference,crm,trip}.controller.ts
+│   ├── controllers/{user,reference,crm,trip,service-inventory}.controller.ts
 │   ├── routes/{api,user,reference,crm}.routes.ts · internal.routes.ts
-│   ├── schemas/{user,reference,crm,trip}.schemas.ts
+│   ├── schemas/{user,reference,crm,trip,service-inventory}.schemas.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 └── main/
     ├── container.ts                        # Ports → adapters → use cases
@@ -99,7 +100,8 @@ src/
     ├── server.ts                           # Bootstrap + graceful shutdown
     ├── setup-indexes.ts                    # Sync app-owned indexes (not reference)
     ├── seed-crm-sample.ts                  # Optional CRM demo data
-    └── seed-spd-sample.ts                  # Optional sales-performance demo data
+    ├── seed-spd-sample.ts                  # Optional sales-performance demo data
+    └── seed-service-inventory-sample.ts    # Optional stay/vehicle/activity demo data
 ```
 
 ## Runtime request flow
@@ -338,18 +340,58 @@ flowchart LR
   snapshot its name, country, and region into the trip, so historical trip data
   stays readable without extra joins.
 - The domain validates primary/start/end destination consistency, enum fields,
-  day structure, inclusion/exclusion limits, hero-media URLs, vibe/FOMO ranges,
-  review/FAQ limits, and the optional trip-captain snapshot.
+  day structure and ordered day components, inclusion/exclusion limits,
+  hero-media URLs, vibe/FOMO ranges, review/FAQ limits, and the optional
+  trip-captain snapshot.
 - Hero media is currently entered as direct http(s) image URLs; the Media Library
   picker will replace that input. Reviews and trip captains are manually entered
   snapshots until Review Management and Trip Captain services exist.
-- Stay, transfer, activity, and meal component definitions are intentionally not
-  persisted yet; the itinerary UI reserves a placeholder until their schemas are
-  specified.
+- Product Detail stores an Editor.js content block (paragraphs, headings, lists,
+  checklists, quotes, dividers) for Notion-style long-form trip copy. The block
+  ids, types, object data, count, and serialized size are validated by the
+  domain; the preview renders the blocks as read-only text.
+- Stay, transfer, activity, and meal components are persisted inside each
+  itinerary day in array order. Stays and activities may reference Service
+  Inventory ids, transfers connect two trip destinations with travel time and
+  mode, and meals record breakfast/lunch/dinner with an optional note.
 - The trip editor saves the full current form to the same API for draft and
   continue actions. Step completeness is enforced in the UI; the API allows
   drafts with later-step data omitted. Step 8 previews the assembled trip and
   offers Publish or Save as Draft.
+
+## Service inventory context
+
+The service inventory is an app-owned catalogue of bookable components used by
+trip building.
+
+```mermaid
+flowchart LR
+    UI[Service Inventory UI] -->|Bearer + services.read| SVC[ServiceInventoryController]
+    UI -->|Bearer + services.manage| SVC
+    SVC --> UC[Create / Get / List / Update Service Inventory Use Cases]
+    UC --> ENTITY[ServiceInventory]
+    ENTITY --> DB[(service_inventory_stays · service_inventory_vehicles · service_inventory_activities)]
+    UC -->|destination lookup| DMS[(cities · custom_cities · countries · regions)]
+```
+
+- Records are split across per-type collections: `service_inventory_stays`,
+  `service_inventory_vehicles`, and `service_inventory_activities`. Each
+  document keeps a `type` discriminator and a matching details object. Vehicle
+  types include `bike`.
+- Common fields cover name, supplier, a required DMS destination snapshot,
+  description, and active/inactive status. Service inventory does not store
+  price, currency, or rate unit.
+- Stays, vehicles, and activities each accept up to 20 http(s) picture URLs in
+  their details object; stays also carry meals and amenity chips.
+- Reads require `internal.services.read`; onboarding and edits require
+  `internal.services.manage`.
+- Search covers name, supplier, destination, and type-specific identifiers.
+  Type-scoped queries hit one collection; unfiltered lists merge the three and
+  sort by updated-at.
+- The sample seeder is idempotent by fixed UUID and writes each record to its
+  type-specific collection. The one-off migration command
+  `npm run migrate:service-inventory` copies legacy `service_inventory` records
+  into the new collections without deleting the source.
 
 ## Internal access management (RBAC)
 
@@ -512,14 +554,14 @@ Adding a module means extending this container and the API router.
 
 ## Quality strategy
 
-| Layer          | Test style                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Slug`)                                             |
-| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                                 |
-| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                                             |
-| presentation   | HTTP integration tests with Supertest for users, reference data, custom-city CRUD, CRM, trips, and internal access |
-| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                                |
-| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                                   |
+| Layer          | Test style                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| domain         | Pure unit tests for value objects/invariants (`User`, `Email`, `Slug`)                                                                |
+| application    | Unit tests with in-memory `UserRepository` and deterministic fakes                                                                    |
+| infrastructure | Covered through HTTP integration tests against `mongodb-memory-server`                                                                |
+| presentation   | HTTP integration tests with Supertest for users, reference data, custom-city CRUD, CRM, trips, service inventory, and internal access |
+| internal IAM   | Entity/unit tests; integration tests for login, permissions, CRUD, and denial paths                                                   |
+| architecture   | ESLint import boundaries; `tsc` strict mode; Prettier formatting                                                                      |
 
 ## Decisions
 

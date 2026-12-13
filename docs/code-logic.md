@@ -357,10 +357,16 @@ totalPages}`.
     itinerary mode, and day kind;
   - validates title, normalized slug, optional trip code, publish version,
     description/summary limits, destination structure, start/end destination
-    consistency, itinerary days, and inclusion/exclusion lists;
+    consistency, itinerary days and ordered day components, and
+    inclusion/exclusion lists;
   - stores destination snapshots (`cityId`, name, country, region), the
     day-by-day itinerary, hero media, vibe/FOMO fields, reviews, optional trip
-    captain snapshot, FAQs, and UUID product id;
+    captain snapshot, FAQs, an Editor.js content block, and UUID product id;
+  - validates day components: at most 30 per day with unique ids, stay/activity
+    names, transfer endpoints among trip destinations with travel time and
+    mode, and meal lists with optional notes;
+  - validates content blocks: unique ids, block type, object data, and the
+    block-count and serialized-size caps;
   - validates media URLs, 0–5 vibe rating, FOMO count bounds, review ratings and
     limits, captain contact data, and FAQ limits;
   - `tripDayLabel` derives `Start Day` / `Day N` / `End Day`;
@@ -373,7 +379,8 @@ totalPages}`.
 - `use-cases/trips/trip.use-cases.ts`:
   - `CreateTripUseCase` generates the UUID, checks slug/code uniqueness, resolves
     destination city ids through `CityRepository`, `CountryRepository`, and
-    `RegionRepository`, generates missing itinerary day ids, and saves;
+    `RegionRepository`, generates missing itinerary day and day-component ids,
+    and saves;
   - `UpdateTripUseCase` loads the trip, checks uniqueness, resolves changed
     destinations, applies `updateDetails`, and saves;
   - `GetTripUseCase` and `ListTripsUseCase` expose read models with pagination;
@@ -383,9 +390,9 @@ totalPages}`.
 ### Infrastructure
 
 - `models/trip.models.ts` — `trips` collection with nested destination,
-  itinerary-day, hero-media, vibe/FOMO, review, captain, and FAQ schemas, unique
-  slug index, partial unique trip-code index, updated-at index, and
-  lifecycle/visibility index.
+  itinerary-day and day-component, hero-media, vibe/FOMO, review, captain, and
+  FAQ schemas plus a Mixed Editor.js content field, unique slug index, partial
+  unique trip-code index, updated-at index, and lifecycle/visibility index.
 - `mappers/trip.mapper.ts` — explicit nested field mapping plus fallbacks for
   older trip documents created before media/vibe/social fields existed, so
   Mongoose subdocument internals never leak into API responses.
@@ -396,22 +403,87 @@ totalPages}`.
 ### Presentation
 
 - `schemas/trip.schemas.ts` — create/update/step payloads, destination ids,
-  itinerary day inputs, inclusion/exclusion arrays, and list query filters.
+  itinerary day and day-component inputs, Editor.js content blocks,
+  inclusion/exclusion arrays, and list query filters.
 - `controllers/trip.controller.ts` — list, detail, create, and update handlers.
 - `routes/internal.routes.ts` — `/internal/trips` routes guarded by
   `internal.trips.read` / `internal.trips.manage`.
 - Frontend `TripEditorPage` orchestrates eight steps: product, setup/destinations,
   itinerary, inclusions/exclusions, media, vibe/FOMO, reviews/captain/FAQ, and
   preview/publish. `MediaStep`, `VibeMeterStep`, `ReviewsFaqStep`, and
-  `TripPreviewStep` are standalone components. Stay/transfer/activity/meal
-  component editors remain placeholders until their schemas are supplied; media,
-  review, and captain service integrations are likewise pending.
+  `TripPreviewStep` are standalone components. Product Detail embeds
+  `ContentBlockEditor`, an Editor.js canvas with paragraph, heading, list,
+  checklist, quote, and divider tools; its JSON is saved with the trip and
+  rendered in the preview. `ItineraryStep` exposes the
+  day-by-day component builder: stay and activity options load from Service
+  Inventory, transfers use trip destinations with travel time and mode, the
+  Add meal form uses checkbox selection so any or all meals become one
+  component, and each component can be reordered or moved first.
+  Media, review, and captain service integrations are likewise pending.
+
+## Service inventory
+
+### Domain
+
+- `entities/service-inventory.entity.ts` — `ServiceInventory` aggregate for
+  stays, vehicles, and activities:
+  - immutable `type` with a matching required details object;
+  - common name/supplier, mandatory DMS destination snapshot, description, and
+    active/inactive status; no price/currency/rate-unit fields;
+  - validates type enums, stay times/amenity chips/meals, vehicle
+    seats/flags (types include `bike`), activity participant/difficulty bounds,
+    up to 20 http(s) picture URLs for each type, and list limits;
+  - `updateDetails` replaces provided fields and preserves omitted ones; a
+    destination cannot be cleared.
+- `repositories/service-inventory.repository.ts` — save/update/find and paginated
+  search/filter port.
+
+### Application
+
+- `use-cases/services/service-inventory.use-cases.ts`:
+  - create generates the UUID and resolves the required DMS destination through
+    city/country/region repositories;
+  - update loads the record, resolves a changed destination, and applies
+    `updateDetails` while keeping type immutable;
+  - get/list expose read models with type/status/search filters.
+- `dtos/service-inventory.dto.ts` and `mappers/service-inventory.mapper.ts` map
+  the domain record to its API representation.
+
+### Infrastructure
+
+- `models/service-inventory.models.ts` — three per-type collections
+  (`service_inventory_stays`, `service_inventory_vehicles`,
+  `service_inventory_activities`), each with type-specific nested schemas
+  (including per-type `images`) and type/status/updated-at/destination indexes;
+  a shared model map selects the collection by type.
+- `repositories/mongoose-service-inventory.repository.ts` — cross-collection
+  CRUD/read with regex search across names, suppliers, destinations, and
+  type-specific fields; destination-id, type-detail, and media-presence
+  filters; merged pagination for unfiltered lists; and a distinct
+  destination-options aggregation for the filter dropdown.
+- `mappers/service-inventory.mapper.ts` — explicit nested mapping to prevent
+  Mongoose subdocument internals from leaking.
+
+### Presentation
+
+- `schemas/service-inventory.schemas.ts` — create/update/list validation for
+  stays, vehicles, and activities; create requires a destination.
+- `controllers/service-inventory.controller.ts` — list/detail/create/update.
+- `routes/internal.routes.ts` — `/internal/service-inventory` guarded by the
+  `internal.services.*` permissions.
+- Frontend `ServiceInventoryPage` (internal frontend repo) provides
+  Stays/Vehicles/Activities tabs; a destination dropdown, type-detail, media,
+  and status filters; and an onboarding/edit modal with a required DMS
+  destination picker. All forms expose multiple picture URL previews; stay
+  forms store amenities as Enter-created chips and expose
+  breakfast/lunch/dinner checkboxes. No form collects price, currency, rate
+  unit, or vehicle registration.
 
 ## Internal access management
 
 ### Domain
 
-- `access-control/permissions.ts` — the 14 `internal.*` permission codes, their
+- `access-control/permissions.ts` — the 16 `internal.*` permission codes, their
   descriptions, `ALL_PERMISSIONS`, `isPermission`, and `hasPermission` (honours
   the `*` wildcard).
 - `value-objects/entity-code.ts` — trims, uppercases, converts whitespace to

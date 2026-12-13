@@ -2,13 +2,18 @@ import mongoose, { Schema } from 'mongoose';
 
 import {
   TRIP_DEPARTURE_MODES,
+  TRIP_DAY_COMPONENT_TYPES,
   TRIP_DAY_KINDS,
   TRIP_ITINERARY_MODES,
   TRIP_LIFECYCLES,
+  TRIP_MEALS,
   TRIP_OPERATED_BY,
+  TRIP_TRANSFER_MODES,
   TRIP_TYPES,
   TRIP_VISIBILITIES,
   type TripCaptain,
+  type TripContent,
+  type TripDayComponent,
   type TripDepartureMode,
   type TripDestination,
   type TripFaq,
@@ -52,6 +57,7 @@ export interface TripDocument {
   reviews: TripReview[];
   tripCaptain: TripCaptain | null;
   faqs: TripFaq[];
+  content: TripContent;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -72,6 +78,22 @@ const destinationSchema = new Schema<TripDestination>(
   nestedOptions,
 );
 
+const dayComponentSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    type: { type: String, enum: TRIP_DAY_COMPONENT_TYPES, required: true },
+    serviceId: { type: String, default: null },
+    name: { type: String, default: '', trim: true },
+    fromDestinationId: { type: String, default: '' },
+    toDestinationId: { type: String, default: '' },
+    travelTimeMinutes: { type: Number, default: null },
+    mode: { type: String, enum: TRIP_TRANSFER_MODES, default: null },
+    meals: { type: [String], enum: TRIP_MEALS, default: [] },
+    title: { type: String, default: '', trim: true },
+  },
+  nestedOptions,
+) as unknown as Schema<TripDayComponent>;
+
 const itineraryDaySchema = new Schema<TripItineraryDay>(
   {
     id: { type: String, required: true },
@@ -80,6 +102,7 @@ const itineraryDaySchema = new Schema<TripItineraryDay>(
     title: { type: String, default: '', trim: true },
     overnightIn: { type: String, default: '', trim: true },
     description: { type: String, default: '', trim: true },
+    components: { type: [dayComponentSchema], default: [] },
   },
   nestedOptions,
 );
@@ -224,6 +247,10 @@ const tripSchema = new Schema<TripDocument>(
     reviews: { type: [reviewSchema], default: [] },
     tripCaptain: { type: captainSchema, default: null },
     faqs: { type: [faqSchema], default: [] },
+    content: {
+      type: Schema.Types.Mixed,
+      default: () => ({ time: null, version: '', blocks: [] }),
+    },
     createdAt: { type: Date, required: true },
     updatedAt: { type: Date, required: true },
   },

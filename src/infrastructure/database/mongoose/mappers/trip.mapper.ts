@@ -1,5 +1,38 @@
-import { Trip, type TripProps } from '../../../../domain/entities/trip.entity.js';
+import {
+  Trip,
+  type TripDayComponent,
+  type TripMeal,
+  type TripProps,
+} from '../../../../domain/entities/trip.entity.js';
 import type { TripDocument } from '../models/trip.models.js';
+
+function toDomainDayComponent(component: TripDayComponent): TripDayComponent {
+  if (component.type === 'stay' || component.type === 'activity') {
+    return {
+      id: component.id,
+      type: component.type,
+      serviceId: component.serviceId,
+      name: component.name,
+    };
+  }
+  if (component.type === 'transfer') {
+    return {
+      id: component.id,
+      type: 'transfer',
+      fromDestinationId: component.fromDestinationId,
+      toDestinationId: component.toDestinationId,
+      travelTimeMinutes: component.travelTimeMinutes,
+      mode: component.mode,
+    };
+  }
+  const legacyMeal = (component as unknown as { meal?: TripMeal }).meal;
+  return {
+    id: component.id,
+    type: 'meal',
+    meals: component.meals?.length ? [...component.meals] : legacyMeal ? [legacyMeal] : [],
+    title: component.title,
+  };
+}
 
 export function toDomainTrip(document: TripDocument): Trip {
   const props: TripProps = {
@@ -37,6 +70,7 @@ export function toDomainTrip(document: TripDocument): Trip {
       title: day.title,
       overnightIn: day.overnightIn,
       description: day.description,
+      components: (day.components ?? []).map(toDomainDayComponent),
     })),
     inclusions: [...document.inclusions],
     exclusions: [...document.exclusions],
@@ -75,6 +109,15 @@ export function toDomainTrip(document: TripDocument): Trip {
       question: faq.question,
       answer: faq.answer,
     })),
+    content: {
+      time: document.content?.time ?? null,
+      version: document.content?.version ?? '',
+      blocks: (document.content?.blocks ?? []).map((block) => ({
+        id: block.id,
+        type: block.type,
+        data: block.data ?? {},
+      })),
+    },
     createdAt: document.createdAt,
     updatedAt: document.updatedAt,
   };
@@ -112,6 +155,7 @@ export function toPersistenceTrip(trip: Trip): TripDocument {
     reviews: props.reviews,
     tripCaptain: props.tripCaptain,
     faqs: props.faqs,
+    content: props.content,
     createdAt: props.createdAt,
     updatedAt: props.updatedAt,
   };

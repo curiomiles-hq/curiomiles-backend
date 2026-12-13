@@ -460,6 +460,7 @@ Create a booking:
 ```json
 {
   "kind": "trip",
+  "tripId": "<trip product id>",
   "title": "Maldives Anniversary Trip",
   "destination": "Maldives",
   "travellers": 2,
@@ -472,6 +473,9 @@ Create a booking:
 
 `kind` is `trip` or `service`. Service bookings may include `serviceType` and
 `serviceDate`; trip bookings use `travellers`, `startDate`, and `endDate`.
+`tripId` is optional for trip bookings; when supplied, the id must exist in the
+trip catalogue (`400 BOOKING_TRIP_NOT_FOUND` otherwise), and the server
+snapshots the trip title and code onto the booking.
 
 `GET /internal/crm/assignees` returns active internal users as
 `{ data: [{ id, name, email }] }` for the assignment dropdown.

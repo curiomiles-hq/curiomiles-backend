@@ -268,6 +268,7 @@ totalPages}`.
     profile, activities, notes, bookings, and timestamps;
   - `updateDetails` merges editable lead/source/UTM/status/hot/assignment/sales
     fields; `addActivity`, `addNote`, and `addBooking` append attributed records;
+    trip bookings may carry a `tripId` plus snapshotted title/code;
   - `getAgeInfo` derives Fresh/Warm/Aging/Stale/Cold from `createdAt`.
 - `entities/opportunity.entity.ts` — `Opportunity`:
   - validates the opportunity name, optional lead link, optional email,
@@ -290,8 +291,9 @@ totalPages}`.
   - `UpdateFreshLeadUseCase` resolves assignment through
     `InternalUserRepository` (active users only), then applies `updateDetails`;
   - `AddLeadActivityUseCase`, `AddLeadNoteUseCase`, and
-    `AddLeadBookingUseCase` generate UUIDs, append records with the authenticated
-    actor, and save;
+    `AddLeadBookingUseCase` generate UUIDs and append records with the
+    authenticated author; the booking use case also resolves an optional mapped
+    trip id through `TripRepository` before saving;
   - `ListCrmAssigneesUseCase` returns active internal users for the assignment
     dropdown.
 - `use-cases/crm/opportunity.use-cases.ts`:

@@ -175,6 +175,7 @@ export const addLeadNoteSchema = z.object({
 
 export const addLeadBookingSchema = z.object({
   kind: z.enum(LEAD_BOOKING_KINDS),
+  tripId: z.string().trim().min(1).max(100).nullable().optional(),
   title: z.string().trim().min(2).max(150),
   destination: optionalText(200),
   travellers: z.number().int().min(1).max(100).nullable().optional(),

@@ -228,6 +228,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   const freshLeadRepository = new MongooseFreshLeadRepository();
   const opportunityRepository = new MongooseOpportunityRepository();
   const salesPerformanceRepository = new MongooseSalesPerformanceRepository();
+  const tripRepository = new MongooseTripRepository();
 
   const crmLeadIntakeController = new CrmLeadIntakeController(
     new CreateFreshLeadUseCase(freshLeadRepository, idGenerator),
@@ -239,7 +240,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     new UpdateFreshLeadUseCase(freshLeadRepository, internalUserRepository),
     new AddLeadActivityUseCase(freshLeadRepository, idGenerator),
     new AddLeadNoteUseCase(freshLeadRepository, idGenerator),
-    new AddLeadBookingUseCase(freshLeadRepository, idGenerator),
+    new AddLeadBookingUseCase(freshLeadRepository, tripRepository, idGenerator),
     new ListCrmAssigneesUseCase(internalUserRepository),
     new CreateOpportunityUseCase(opportunityRepository, freshLeadRepository, idGenerator),
     new ListOpportunitiesUseCase(opportunityRepository),
@@ -266,7 +267,6 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     ),
   );
 
-  const tripRepository = new MongooseTripRepository();
   const tripCostingRepository = new MongooseTripCostingRepository();
   const tripBatchRepository = new MongooseTripBatchRepository();
   const tripController = new TripController(

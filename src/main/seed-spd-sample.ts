@@ -261,6 +261,9 @@ function buildBooking(plan: DemoBookingPlan, owner: DemoOwner, createdAt: Date):
   return {
     id: plan.id,
     kind: plan.kind,
+    tripId: null,
+    tripTitle: null,
+    tripCode: null,
     title: plan.title,
     destination: plan.destination,
     travellers: plan.travellers ?? null,

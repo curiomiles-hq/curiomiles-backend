@@ -157,6 +157,9 @@ const bookingSchema = new Schema<LeadBooking>(
   {
     id: { type: String, required: true },
     kind: { type: String, enum: LEAD_BOOKING_KINDS, required: true },
+    tripId: { type: String, default: null },
+    tripTitle: { type: String, default: null },
+    tripCode: { type: String, default: null },
     title: { type: String, required: true, trim: true },
     destination: { type: String, default: '', trim: true },
     travellers: { type: Number, default: null },

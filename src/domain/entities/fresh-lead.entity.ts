@@ -92,6 +92,9 @@ export interface LeadNote {
 export interface LeadBooking {
   id: string;
   kind: LeadBookingKind;
+  tripId: string | null;
+  tripTitle: string | null;
+  tripCode: string | null;
   title: string;
   destination: string;
   travellers: number | null;
@@ -179,6 +182,9 @@ export interface AddLeadNoteInput {
 export interface AddLeadBookingInput {
   id: string;
   kind: LeadBookingKind;
+  tripId?: string | null;
+  tripTitle?: string | null;
+  tripCode?: string | null;
   title: string;
   destination?: string;
   travellers?: number | null;
@@ -562,6 +568,19 @@ export class FreshLead {
       throw new DomainError('Booking notes are too long.', 'INVALID_BOOKING_NOTES');
     }
 
+    const tripId = input.kind === 'trip' ? normalizeText(input.tripId) || null : null;
+    const tripTitle = tripId ? normalizeText(input.tripTitle) : '';
+    const tripCode = tripId ? normalizeText(input.tripCode) : '';
+    if (tripId && (tripTitle.length < 2 || tripTitle.length > MAX_NAME_LENGTH)) {
+      throw new DomainError(
+        'Mapped trip title must be between 2 and 150 characters.',
+        'INVALID_BOOKING_TRIP',
+      );
+    }
+    if (tripCode.length > 50) {
+      throw new DomainError('Mapped trip code is too long.', 'INVALID_BOOKING_TRIP');
+    }
+
     return new FreshLead({
       ...this.props,
       bookings: [
@@ -569,6 +588,9 @@ export class FreshLead {
         {
           id: input.id,
           kind: input.kind,
+          tripId,
+          tripTitle: tripId ? tripTitle : null,
+          tripCode: tripId && tripCode ? tripCode : null,
           title,
           destination,
           travellers: normalizeTravellers(input.travellers),

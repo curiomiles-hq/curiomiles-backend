@@ -310,6 +310,7 @@ flowchart LR
   author, count, and revenue.
 - The workspace stores assigned-salesperson snapshots, sales profile data,
   activity entries, notes, and trip/service bookings inside the lead document.
+  Trip bookings may map a catalogue product and snapshot its title and code.
 - `CreateOpportunityUseCase` accepts an optional `leadId`; when present, the lead
   must be assigned before an opportunity can be created.
 - The CRM sample seeder is idempotent by fixed UUID and writes only to

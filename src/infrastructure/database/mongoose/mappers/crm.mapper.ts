@@ -61,6 +61,9 @@ export function toDomainFreshLead(document: FreshLeadDocument): FreshLead {
     bookings: (document.bookings ?? []).map((booking) => ({
       id: booking.id,
       kind: booking.kind,
+      tripId: booking.tripId ?? null,
+      tripTitle: booking.tripTitle ?? null,
+      tripCode: booking.tripCode ?? null,
       title: booking.title,
       destination: booking.destination,
       travellers: booking.travellers,

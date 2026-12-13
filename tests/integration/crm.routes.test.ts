@@ -406,11 +406,22 @@ describe('CRM API', () => {
     expect(note.status).toBe(201);
     expect(note.body.data.notes[0].text).toBe('Customer prefers a morning flight.');
 
+    const trip = await request(context.app)
+      .post('/api/v1/internal/trips')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Maldives Anniversary Escape',
+        slug: 'maldives-anniversary-escape',
+        tripCode: 'TRIP-MALD-ANNIV',
+      });
+    expect(trip.status).toBe(201);
+
     const booking = await request(context.app)
       .post(`/api/v1/internal/crm/leads/${lead.id}/bookings`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({
         kind: 'trip',
+        tripId: trip.body.data.productId,
         title: 'Maldives anniversary trip',
         destination: 'Maldives',
         travellers: 2,
@@ -421,6 +432,9 @@ describe('CRM API', () => {
     expect(booking.status).toBe(201);
     expect(booking.body.data.bookings[0]).toMatchObject({
       kind: 'trip',
+      tripId: trip.body.data.productId,
+      tripTitle: 'Maldives Anniversary Escape',
+      tripCode: 'TRIP-MALD-ANNIV',
       title: 'Maldives anniversary trip',
       travellers: 2,
     });
@@ -439,9 +453,23 @@ describe('CRM API', () => {
     expect(serviceBooking.status).toBe(201);
     expect(serviceBooking.body.data.bookings[1]).toMatchObject({
       kind: 'service',
+      tripId: null,
+      tripTitle: null,
+      tripCode: null,
       title: 'Airport transfer',
       serviceType: 'transfer',
     });
+
+    const missingTrip = await request(context.app)
+      .post(`/api/v1/internal/crm/leads/${lead.id}/bookings`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        kind: 'trip',
+        tripId: 'trip_missing',
+        title: 'Missing trip booking',
+      });
+    expect(missingTrip.status).toBe(400);
+    expect(missingTrip.body.error.code).toBe('BOOKING_TRIP_NOT_FOUND');
 
     const detail = await request(context.app)
       .get(`/api/v1/internal/crm/leads/${lead.id}`)

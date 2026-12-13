@@ -16,6 +16,7 @@ import type {
   FreshLeadUtmOptions,
 } from '../../../domain/repositories/fresh-lead.repository.js';
 import type { InternalUserRepository } from '../../../domain/repositories/internal-user.repository.js';
+import type { TripRepository } from '../../../domain/repositories/trip.repository.js';
 import type { IdGenerator } from '../../ports/id-generator.port.js';
 import type { CrmAssigneeDTO, FreshLeadDTO } from '../../dtos/crm.dto.js';
 import { NotFoundError, ValidationError } from '../../errors/application.error.js';
@@ -259,6 +260,7 @@ export class AddLeadNoteUseCase {
 
 export interface AddLeadBookingUseCaseInput {
   kind: LeadBookingKind;
+  tripId?: string | null;
   title: string;
   destination?: string;
   travellers?: number | null;
@@ -274,6 +276,7 @@ export interface AddLeadBookingUseCaseInput {
 export class AddLeadBookingUseCase {
   constructor(
     private readonly leads: FreshLeadRepository,
+    private readonly trips: TripRepository,
     private readonly idGenerator: IdGenerator,
   ) {}
 
@@ -283,9 +286,23 @@ export class AddLeadBookingUseCase {
       throw new NotFoundError(`Lead with id "${leadId}" was not found.`, 'LEAD_NOT_FOUND');
     }
 
+    let trip: Awaited<ReturnType<TripRepository['findById']>> = null;
+    if (input.kind === 'trip' && input.tripId?.trim()) {
+      trip = await this.trips.findById(input.tripId.trim());
+      if (!trip) {
+        throw new ValidationError(
+          `Trip "${input.tripId}" was not found in the trip catalogue.`,
+          'BOOKING_TRIP_NOT_FOUND',
+        );
+      }
+    }
+
     const updated = lead.addBooking({
       id: this.idGenerator.generate(),
       kind: input.kind,
+      tripId: trip?.id ?? null,
+      tripTitle: trip?.title ?? null,
+      tripCode: trip?.tripCode ?? null,
       title: input.title,
       destination: input.destination,
       travellers: input.travellers,

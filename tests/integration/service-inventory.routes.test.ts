@@ -289,6 +289,62 @@ describe('Service inventory API', () => {
     expect(badActivityImage.body.error.code).toBe('INVALID_ACTIVITY_IMAGES');
   });
 
+  it('filters service inventory by destination, type details, and media', async () => {
+    await createService(stayPayload);
+    await createService(vehiclePayload);
+    await createService(activityPayload);
+    await createService({
+      ...vehiclePayload,
+      name: 'Coastal Bike Rental',
+      supplierName: 'Coastal Cycles',
+      vehicleDetails: {
+        ...vehiclePayload.vehicleDetails,
+        vehicleType: 'bike',
+        images: [],
+      },
+    });
+
+    const list = async (query: Record<string, string>) => {
+      const response = await request(context.app)
+        .get('/api/v1/internal/service-inventory')
+        .query(query)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(response.status).toBe(200);
+      return response.body;
+    };
+
+    const byDestination = await list({ destinationId: 'city_paris' });
+    expect(byDestination.meta.total).toBe(3);
+    expect(
+      byDestination.data.every(
+        (service: { destination: { cityId: string } }) =>
+          service.destination.cityId === 'city_paris',
+      ),
+    ).toBe(true);
+
+    const destinationOptions = await request(context.app)
+      .get('/api/v1/internal/service-inventory/destinations')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(destinationOptions.status).toBe(200);
+    expect(
+      destinationOptions.body.data.map((destination: { name: string }) => destination.name),
+    ).toEqual(['Paris', 'Versailles']);
+
+    const byVehicleType = await list({ type: 'vehicle', vehicleType: 'bike' });
+    expect(byVehicleType.meta.total).toBe(1);
+    expect(byVehicleType.data[0].vehicleDetails.vehicleType).toBe('bike');
+
+    const byActivityCategory = await list({ type: 'activity', activityCategory: 'culture' });
+    expect(byActivityCategory.meta.total).toBe(1);
+
+    const withMedia = await list({ media: 'with_media' });
+    expect(withMedia.meta.total).toBe(3);
+
+    const withoutMedia = await list({ media: 'without_media' });
+    expect(withoutMedia.meta.total).toBe(1);
+    expect(withoutMedia.data[0].name).toBe('Coastal Bike Rental');
+  });
+
   it('lets viewers read service inventory but not onboard services', async () => {
     const viewerRole = seeded.roles.find((role) => role.code === 'VIEWER');
     expect(viewerRole).toBeDefined();

@@ -19,6 +19,7 @@ import { GetSalesPerformanceUseCase } from '../application/use-cases/crm/sales-p
 import {
   CreateServiceInventoryUseCase,
   GetServiceInventoryUseCase,
+  ListServiceInventoryDestinationsUseCase,
   ListServiceInventoryUseCase,
   UpdateServiceInventoryUseCase,
 } from '../application/use-cases/services/service-inventory.use-cases.js';
@@ -236,6 +237,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   const serviceInventoryRepository = new MongooseServiceInventoryRepository();
   const serviceInventoryController = new ServiceInventoryController(
     new ListServiceInventoryUseCase(serviceInventoryRepository),
+    new ListServiceInventoryDestinationsUseCase(serviceInventoryRepository),
     new GetServiceInventoryUseCase(serviceInventoryRepository),
     new CreateServiceInventoryUseCase(
       serviceInventoryRepository,

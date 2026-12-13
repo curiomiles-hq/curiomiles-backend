@@ -455,7 +455,9 @@ totalPages}`.
   type-specific nested schemas (including per-type `images`) and
   type/status/updated-at/destination indexes.
 - `repositories/mongoose-service-inventory.repository.ts` — CRUD/read with regex
-  search across names, suppliers, destinations, and type-specific fields.
+  search across names, suppliers, destinations, and type-specific fields;
+  supplier, destination-id, type-detail, and media-presence filters; and a
+  distinct destination-options aggregation for the filter dropdown.
 - `mappers/service-inventory.mapper.ts` — explicit nested mapping to prevent
   Mongoose subdocument internals from leaking.
 
@@ -467,11 +469,12 @@ totalPages}`.
 - `routes/internal.routes.ts` — `/internal/service-inventory` guarded by the
   `internal.services.*` permissions.
 - Frontend `ServiceInventoryPage` (internal frontend repo) provides
-  Stays/Vehicles/Activities tabs, search/status filters, and an onboarding/edit
-  modal with a required DMS destination picker. All forms expose multiple
-  picture URL previews; stay forms store amenities as Enter-created chips and
-  expose breakfast/lunch/dinner checkboxes. No form collects price, currency,
-  rate unit, or vehicle registration.
+  Stays/Vehicles/Activities tabs; a destination dropdown, type-detail, media,
+  and status filters; and an onboarding/edit modal with a required DMS
+  destination picker. All forms expose multiple picture URL previews; stay
+  forms store amenities as Enter-created chips and expose
+  breakfast/lunch/dinner checkboxes. No form collects price, currency, rate
+  unit, or vehicle registration.
 
 ## Internal access management
 

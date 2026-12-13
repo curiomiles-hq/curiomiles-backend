@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import type {
   CreateServiceInventoryUseCase,
   GetServiceInventoryUseCase,
+  ListServiceInventoryDestinationsUseCase,
   ListServiceInventoryUseCase,
   UpdateServiceInventoryUseCase,
 } from '../../../application/use-cases/services/service-inventory.use-cases.js';
@@ -16,6 +17,7 @@ import {
 export class ServiceInventoryController {
   constructor(
     private readonly listServices: ListServiceInventoryUseCase,
+    private readonly listDestinationOptions: ListServiceInventoryDestinationsUseCase,
     private readonly getService: GetServiceInventoryUseCase,
     private readonly createService: CreateServiceInventoryUseCase,
     private readonly updateService: UpdateServiceInventoryUseCase,
@@ -27,11 +29,22 @@ export class ServiceInventoryController {
       search: query.q,
       type: query.type,
       status: query.status,
+      destinationId: query.destinationId,
+      propertyType: query.propertyType,
+      vehicleType: query.vehicleType,
+      activityCategory: query.activityCategory,
+      media: query.media,
       page: query.page,
       limit: query.limit,
     });
 
     response.status(200).json(result);
+  };
+
+  listDestinations = async (_request: Request, response: Response): Promise<void> => {
+    const destinations = await this.listDestinationOptions.execute();
+
+    response.status(200).json({ data: destinations });
   };
 
   getById = async (request: Request, response: Response): Promise<void> => {

@@ -81,4 +81,9 @@ export const listServiceInventoryQuerySchema = z.object({
   q: z.string().trim().max(200).optional(),
   type: z.enum(SERVICE_INVENTORY_TYPES).optional(),
   status: z.enum(SERVICE_INVENTORY_STATUSES).optional(),
+  destinationId: z.string().trim().max(100).optional(),
+  propertyType: z.enum(STAY_PROPERTY_TYPES).optional(),
+  vehicleType: z.enum(VEHICLE_TYPES).optional(),
+  activityCategory: z.enum(ACTIVITY_CATEGORIES).optional(),
+  media: z.enum(['with_media', 'without_media']).optional(),
 });

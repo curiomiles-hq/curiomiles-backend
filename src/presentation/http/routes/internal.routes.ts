@@ -199,6 +199,11 @@ export function createInternalRouter(
     controllers.serviceInventory.list,
   );
   router.get(
+    '/service-inventory/destinations',
+    requirePermission(PERMISSIONS.SERVICES_READ),
+    controllers.serviceInventory.listDestinations,
+  );
+  router.get(
     '/service-inventory/:id',
     requirePermission(PERMISSIONS.SERVICES_READ),
     controllers.serviceInventory.getById,

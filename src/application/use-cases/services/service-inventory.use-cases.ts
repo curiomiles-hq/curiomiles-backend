@@ -1,9 +1,17 @@
 import {
   ServiceInventory,
+  type ActivityCategory,
   type CreateServiceInventoryInput,
   type ServiceDestination,
+  type ServiceInventoryType,
+  type StayPropertyType,
   type UpdateServiceInventoryInput,
+  type VehicleType,
 } from '../../../domain/entities/service-inventory.entity.js';
+import type {
+  ServiceInventoryDestinationOption,
+  ServiceInventoryMediaFilter,
+} from '../../../domain/repositories/service-inventory.repository.js';
 import type { CityRepository } from '../../../domain/repositories/city.repository.js';
 import type { CountryRepository } from '../../../domain/repositories/country.repository.js';
 import type { RegionRepository } from '../../../domain/repositories/region.repository.js';
@@ -106,8 +114,13 @@ export class GetServiceInventoryUseCase {
 
 export interface ListServiceInventoryInput {
   search?: string;
-  type?: ServiceInventoryDTO['type'];
+  type?: ServiceInventoryType;
   status?: ServiceInventoryDTO['status'];
+  destinationId?: string;
+  propertyType?: StayPropertyType;
+  vehicleType?: VehicleType;
+  activityCategory?: ActivityCategory;
+  media?: ServiceInventoryMediaFilter;
   page?: number;
   limit?: number;
 }
@@ -121,11 +134,24 @@ export class ListServiceInventoryUseCase {
       search: input.search,
       type: input.type,
       status: input.status,
+      destinationId: input.destinationId,
+      propertyType: input.propertyType,
+      vehicleType: input.vehicleType,
+      activityCategory: input.activityCategory,
+      media: input.media,
       page,
       limit,
     });
 
     return toPaginated(items.map(toServiceInventoryDTO), total, page, limit);
+  }
+}
+
+export class ListServiceInventoryDestinationsUseCase {
+  constructor(private readonly services: ServiceInventoryRepository) {}
+
+  async execute(): Promise<ServiceInventoryDestinationOption[]> {
+    return this.services.listDestinations();
   }
 }
 

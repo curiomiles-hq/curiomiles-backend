@@ -703,16 +703,24 @@ meals remain reserved for the next trip-build iteration.
 
 ### Service inventory endpoints
 
-| Method | Path                              | Permission                 |
-| ------ | --------------------------------- | -------------------------- |
-| GET    | `/internal/service-inventory`     | `internal.services.read`   |
-| GET    | `/internal/service-inventory/:id` | `internal.services.read`   |
-| POST   | `/internal/service-inventory`     | `internal.services.manage` |
-| PATCH  | `/internal/service-inventory/:id` | `internal.services.manage` |
+| Method | Path                                       | Permission                 |
+| ------ | ------------------------------------------ | -------------------------- |
+| GET    | `/internal/service-inventory`              | `internal.services.read`   |
+| GET    | `/internal/service-inventory/destinations` | `internal.services.read`   |
+| GET    | `/internal/service-inventory/:id`          | `internal.services.read`   |
+| POST   | `/internal/service-inventory`              | `internal.services.manage` |
+| PATCH  | `/internal/service-inventory/:id`          | `internal.services.manage` |
 
 `GET /internal/service-inventory` supports `q` (name, supplier, destination,
 and type-specific values), `type` (`stay`, `vehicle`, `activity`),
-`status` (`active`, `inactive`), `page`, and `limit`.
+`status` (`active`, `inactive`), `destinationId` (a city id returned by the
+destinations endpoint), type-specific `propertyType` / `vehicleType` /
+`activityCategory`, `media` (`with_media` or `without_media`), `page`, and
+`limit`.
+
+`GET /internal/service-inventory/destinations` returns the distinct destination
+snapshots used by inventory records as `{ cityId, name, countryName }`, sorted
+by name, for use in destination filter dropdowns.
 
 Onboard a stay:
 

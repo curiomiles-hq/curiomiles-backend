@@ -1,6 +1,6 @@
 # Code Logic
 
-How each base module works. Feature modules should add their own sections here.
+How each module works.
 
 ## Configuration
 
@@ -29,13 +29,129 @@ How each base module works. Feature modules should add their own sections here.
   `dbName`.
 - `disconnectFromDatabase()` closes the connection for graceful shutdown.
 
+## Stays supply catalogue
+
+### Domain
+
+- `src/domain/entities/stay.entity.ts`
+  - Constants/types: `PHOTO_TAGS`, `STAY_STATUSES`, `StayProps`, `StayInput`,
+    `StayPhoto`.
+  - `Stay.create(input, id)`, `Stay.update(existingProps, input)`,
+    `Stay.restore(props)`, `toProps()`.
+  - `normalizeStayInput` trims strings, validates the optional location (max
+    120 chars), requires non-empty `typeId` / `hotelCategoryId`, deduplicates
+    `roomOptionIds` and `amenityIds` (ids up to 100 chars), validates star
+    rating 1–5, requires at least one room option, validates map pin URL (empty
+    or http(s)), validates each photo URL/tag, and validates vendor POC country
+    code + number with `libphonenumber-js` (stored as national digits).
+    Failures throw `DomainError` with `STAY_*` codes.
+- `src/domain/entities/stay-option.entity.ts` — `StayOption` master record for
+  categories `stay_type`, `hotel_category`, `room_option`, `amenity`; name 1–60
+  chars, id required.
+- `src/domain/repositories/stay.repository.ts` — `StayRepository` port
+  (`list(query)`, `findById(id)`, `save(stay)`); `StayListQuery` carries
+  pagination, `typeId`, `hotelCategoryId`, `roomOptionIds`, `amenityIds` and
+  other filters; `StayListPage` returns items, total, and destination/location
+  facets.
+- `src/domain/repositories/stay-option.repository.ts` — `StayOptionRepository`
+  (`listAll`, `listByCategory`, `findByIds`, `findByName`, `save`).
+
+### Application
+
+- `src/application/dtos/stay.dto.ts` — `StayDTO` (with `StayOptionRefDTO`
+  objects for type/hotelCategory/roomOptions/amenities), `StayPhotoDTO`,
+  `StayListMeta` (page, limit, total, totalPages, facets destinations/locations).
+- `src/application/dtos/stay-option.dto.ts` — `StayOptionDTO`, `StayOptionsDTO`.
+- `src/application/mappers/stay.mapper.ts` — `toStayDTO(stay, optionsById)`
+  resolves option ids to `{ id, name }` references.
+- `src/application/mappers/stay-option.mapper.ts` — `toStayOptionDTO`.
+- `src/application/ports/id-generator.port.ts` — `IdGenerator`; implemented by
+  `CryptoIdGenerator` (`randomUUID`) in `src/infrastructure/id/`.
+- `src/application/services/stay-option-validator.ts` — `resolveStayOptions`
+  loads referenced option ids and verifies each belongs to the right category
+  (`STAY_TYPE_INVALID`, `STAY_HOTEL_CATEGORY_INVALID`,
+  `STAY_ROOM_OPTION_INVALID`, `STAY_AMENITY_INVALID`), returning a map for DTO
+  resolution.
+- `src/application/use-cases/stays/list-stays.use-case.ts` — lists stays and
+  options in parallel, maps DTOs with resolved names, computes `totalPages` and
+  sorted destination/location facets.
+- `src/application/use-cases/stays/create-stay.use-case.ts` — `Stay.create` with
+  generated id, validates option ids via `resolveStayOptions`, saves, returns
+  DTO.
+- `src/application/use-cases/stays/update-stay.use-case.ts` — loads stay
+  (`STAY_NOT_FOUND` if missing), `Stay.update`, validates option ids, saves,
+  returns DTO.
+- `src/application/use-cases/stays/list-stay-options.use-case.ts` — groups
+  `supply_options` into types, hotelCategories, roomOptions, amenities.
+- `src/application/use-cases/stays/create-amenity.use-case.ts` — trims name
+  (1–60 chars, `STAY_AMENITY_INVALID` on failure); returns case-insensitive
+  existing amenity or creates a new `amenity` option and saves it.
+
+### Infrastructure
+
+- `src/infrastructure/database/mongoose/models/stay.model.ts` — collection
+  `supply_stays`; stores `typeId`, `hotelCategoryId`, `roomOptionIds`,
+  `amenityIds`, embedded `photos` (`_id: false`), location, vendor fields;
+  timestamps enabled.
+- `src/infrastructure/database/mongoose/models/stay-option.model.ts` —
+  collection `supply_options`; fields `id`, `category`, `name`, `nameKey`;
+  unique index on `{ category, nameKey }`.
+- `src/infrastructure/database/mongoose/mappers/stay.mapper.ts` — restores a
+  domain `Stay` from a record (nullable `alt`, optional arrays and fields).
+- `src/infrastructure/database/mongoose/mappers/stay-option.mapper.ts` —
+  restores `StayOption`.
+- `src/infrastructure/database/mongoose/repositories/mongoose-stay.repository.ts`
+  - `list(query)` filters by `q` (escaped case-insensitive name regex),
+    destination, location, `typeId`, `hotelCategoryId`, star rating, status,
+    `roomOptionIds`/`amenityIds` (`$in`), sorts by `{ name: 1, id: 1 }`,
+    applies skip/limit, and computes total plus destination/location facets.
+  - `findById(id)`; `save(stay)` upserts by `id`.
+- `src/infrastructure/database/mongoose/repositories/mongoose-stay-option.repository.ts`
+  — lists/sorts options, finds by ids, case-insensitive `findByName` via
+  `nameKey`, and upserts by `id`.
+
+### Presentation
+
+- `src/presentation/http/schemas/stay.schemas.ts`
+  - `stayBodySchema` validates create/update payloads (Zod): option id fields,
+    star rating, http(s) URL checks, photo tags/limits, vendor phone fields.
+  - `listStaysQuerySchema` defaults `page=1`, `limit=9`; query filters use
+    `typeId`, `hotelCategoryId`, `roomOptionIds`, `amenityIds` (repeatable or
+    comma-separated) plus `q`, destination, location, starRating, status.
+  - `createAmenityBodySchema` validates custom amenity names.
+  - `stayIdParamSchema` validates `:id`.
+- `src/presentation/http/controllers/stay.controller.ts` — `list` (`GET` →
+  `{ data, meta }`), `create` (`POST` → `201 { data }`), `update`
+  (`PATCH /:id` → `200 { data }`), `listOptions` (`GET /options` → `{ data }`),
+  `createAmenity` (`POST /amenities` → `201 { data }`).
+- `src/presentation/http/routes/stay.routes.ts` — `GET /`, `POST /`,
+  `GET /options`, `POST /amenities`, `PATCH /:id`.
+- `src/presentation/http/routes/api.routes.ts` — mounts stays at
+  `/supply/stays` under `/api/v1`.
+
+### Wiring and seed
+
+- `src/main/container.ts` — constructs `MongooseStayRepository`,
+  `MongooseStayOptionRepository`, `CryptoIdGenerator`, stay and option use
+  cases, and `StayController`.
+- `src/main/stay-option-seed.ts` — standard option seeds (types, hotel
+  categories, room options, amenities) and `ensureStayOption` helper.
+- `src/main/seed-stays-sample.ts` (`npm run seed:stays-sample`) — seeds option
+  masters (preserving existing ids by name) and upserts 12 sample stays with
+  option ids, then disconnects.
+- `src/main/migrate-stays-to-option-ids.ts` (`npm run migrate:stays-options`) —
+  migrates legacy stays that stored names (`type`, `hotelCategory`,
+  `roomOptions`, `amenities`) by creating/looking up options (including custom
+  amenities) and rewriting the stay to id fields.
+
 ## HTTP application
 
 ### `src/main/app.ts`
 
-- `createApp({ env, logger })` builds the Express app and applies middleware in
-  order: helmet → CORS → JSON body parser (1 MB) → pino-http → `/health` → 404
-  → error handler.
+- `createApp({ env, logger, container, beforeApiRoutes? })` applies middleware in
+  order: helmet → CORS → JSON body parser (1 MB) → pino-http → `/health` →
+  optional `beforeApiRoutes` at `/api/v1` → `/api/v1` router → 404 → error
+  handler.
 - `CORS_ORIGIN` accepts `*` or a comma-separated origin list.
 - The Helmet default import is cast to a middleware factory because its hybrid
   CJS/ESM declarations can resolve differently across build toolchains.
@@ -44,7 +160,7 @@ How each base module works. Feature modules should add their own sections here.
 ### `src/main/server.ts`
 
 - Optionally loads `.env`, validates env, creates logger, connects MongoDB,
-  builds the app, and listens on `PORT`.
+  builds container/app, and listens on `PORT`.
 - Graceful shutdown on `SIGINT`/`SIGTERM`: closes the HTTP server, disconnects
   MongoDB, exits 0; force-exits after 10 seconds.
 - Startup failures log to stderr and exit 1.
@@ -54,7 +170,10 @@ How each base module works. Feature modules should add their own sections here.
 - Vercel serverless entrypoint; must keep its name and its direct `express`
   import for Vercel detection.
 - Creates an Express app and mounts the app from `createApp`; never calls
-  `listen`. It does not connect to MongoDB until a feature needs it.
+  `listen`.
+- Lazily connects to MongoDB with one cached, retryable promise per warm
+  instance; `beforeApiRoutes` awaits it before `/api/v1` requests. `/health`
+  does not wait for the database.
 
 ### `src/presentation/http/middlewares/error-handler.middleware.ts`
 
@@ -80,5 +199,9 @@ How each base module works. Feature modules should add their own sections here.
 ## Tests
 
 - `tests/unit/config/env.test.ts` — env defaults and invalid URL rejection.
-- `tests/integration/app.test.ts` — `/health` 200 and JSON 404 for unknown
-  routes.
+- `tests/unit/domain/stay.entity.test.ts` — normalization, validation codes, id
+  preservation on update.
+- `tests/integration/app.test.ts` — `/health` 200 and JSON 404.
+- `tests/integration/stays.routes.test.ts` — options/custom-amenity endpoints,
+  create/list/pagination/filtering by option ids, facets, update, 404 unknown
+  id, invalid option ids, and validation failures against in-memory MongoDB.

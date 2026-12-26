@@ -1,9 +1,9 @@
 # Curiomiles Backend
 
-Base backend scaffold for Curiomiles, built with Clean Architecture. It contains
-only the shared foundation — configuration, logging, MongoDB connection, the
-Express app with a health check, error handling, tests, and server/Vercel
-entrypoints. Product features and routes are added on top.
+Backend for Curiomiles, built with Clean Architecture on Express 5 and MongoDB.
+The base scaffold provides configuration, logging, database connection, error
+handling, tests, and server/Vercel entrypoints. The first feature module is the
+**Supply Catalogue — Stays** API (`/api/v1/supply/stays`).
 
 ## Tech stack
 
@@ -38,24 +38,45 @@ See [`docs/architecture.md`](docs/architecture.md) for details.
 ```
 src/
 ├── domain/
+│   ├── entities/stay.entity.ts            # Stay invariants + validation
+│   ├── entities/stay-option.entity.ts     # Supply option masters
+│   ├── repositories/stay.repository.ts    # Stay repository port + list query types
+│   ├── repositories/stay-option.repository.ts
 │   └── errors/domain.error.ts
 ├── application/
+│   ├── dtos/{stay,stay-option}.dto.ts
+│   ├── mappers/{stay,stay-option}.mapper.ts
+│   ├── services/stay-option-validator.ts
+│   ├── ports/id-generator.port.ts
+│   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
+│   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
 │   └── errors/application.error.ts
 ├── infrastructure/
 │   ├── config/env.ts
 │   ├── logging/logger.ts
-│   └── database/mongoose/connection.ts
-├── presentation/
-│   └── http/middlewares/{error-handler,not-found}.middleware.ts
+│   ├── id/crypto-id-generator.ts
+│   └── database/mongoose/
+│       ├── connection.ts
+│       ├── models/{stay,stay-option}.model.ts
+│       ├── mappers/{stay,stay-option}.mapper.ts
+│       └── repositories/mongoose-{stay,stay-option}.repository.ts
+├── presentation/http/
+│   ├── controllers/stay.controller.ts
+│   ├── schemas/stay.schemas.ts
+│   ├── routes/{api,stay}.routes.ts
+│   └── middlewares/{error-handler,not-found}.middleware.ts
 ├── main/
+│   ├── container.ts   # dependency wiring
 │   ├── app.ts         # Express app factory (used by tests too)
-│   └── server.ts      # bootstrap + graceful shutdown
+│   ├── server.ts      # bootstrap + graceful shutdown
+│   ├── stay-option-seed.ts          # standard option masters
+│   ├── seed-stays-sample.ts         # sample options + stays
+│   └── migrate-stays-to-option-ids.ts
 └── server.ts          # Vercel serverless entrypoint (default-exports the app)
 
 tests/
-├── unit/              # config unit tests
-├── integration/       # HTTP tests against the base app
-└── support/           # shared test helpers (add as features grow)
+├── unit/              # entity + config unit tests
+└── integration/       # HTTP tests against the app + in-memory MongoDB
 
 docs/                  # living documentation (see docs/README.md)
 ```
@@ -69,6 +90,7 @@ existing local server or Docker.
 npm install
 cp .env.example .env        # adjust if needed
 npm run db:up               # optional: start MongoDB with Docker
+npm run seed:stays-sample   # seed 12 sample stays
 npm run dev
 ```
 
@@ -76,6 +98,7 @@ The service listens on `PORT` (default `4000`). Verify:
 
 ```bash
 curl http://localhost:4000/health
+curl "http://localhost:4000/api/v1/supply/stays?page=1&limit=9"
 ```
 
 ## Environment variables
@@ -108,19 +131,37 @@ See `.env.example`. Variables are validated at startup by
 | `npm run test:watch`              | Vitest watch mode                     |
 | `npm run test:coverage`           | Coverage report                       |
 | `npm run db:up` / `db:down`       | Start/stop MongoDB via Docker Compose |
+| `npm run seed:stays-sample`       | Seed option masters + sample stays    |
+| `npm run migrate:stays-options`   | Migrate legacy stays to option ids    |
 
-## Base API
+## API
+
+Base path: `/api/v1`.
 
 - `GET /health` → `200` with `{ status, service, timestamp, uptime }`.
-- Unknown routes → `404` `{ error: { code: 'ROUTE_NOT_FOUND', message } }`.
-- Unhandled errors → `500` `{ error: { code: 'INTERNAL_SERVER_ERROR', message } }`.
+- `GET /supply/stays/options` → option masters (`types`, `hotelCategories`,
+  `roomOptions`, `amenities`) for forms and filters.
+- `POST /supply/stays/amenities` → create (or reuse) a custom amenity in
+  `supply_options`.
+- `GET /supply/stays` → paginated stay list with filters (`page`, `limit`, `q`,
+  `destination`, `location`, `typeId`, `hotelCategoryId`, `starRating`,
+  `status`, `roomOptionIds`, `amenityIds`) and `meta` including destination and
+  location `facets`. Stay responses resolve option ids to `{ id, name }`.
+- `POST /supply/stays` → create a stay with option ids (`201`).
+- `PATCH /supply/stays/:id` → update a stay (`200`, `404 STAY_NOT_FOUND`).
+- Unknown routes → `404` `ROUTE_NOT_FOUND`.
+- Invalid payloads → `400 VALIDATION_ERROR`.
+
+See [`docs/api.md`](docs/api.md) for request/response shapes.
 
 ## Deployment (Vercel)
 
 The API deploys as a single Vercel Function. Vercel detects Express from
 `src/server.ts` (entrypoint names `server`, `app`, or `index` at the repo root
 or in `src/`, with a direct `express` import) and invokes the default-exported
-app. `vercel.json` pins the Express preset.
+app. `vercel.json` pins the Express preset. `src/server.ts` lazily caches one
+MongoDB connection per warm function instance and waits for it before `/api/v1`
+requests.
 
 1. Import the repository and keep **Build Command** / **Output Directory**
    empty.
@@ -138,8 +179,8 @@ container hosting.
 2. Add use cases and DTOs/mappers in `src/application/`.
 3. Add Mongoose models/repositories or other adapters in `src/infrastructure/`.
 4. Add controllers/schemas/routes in `src/presentation/http/`.
-5. Wire adapters and use cases in `src/main/container.ts` (create it) and mount
-   routes in `src/main/app.ts`.
+5. Wire adapters and use cases in `src/main/container.ts` and mount routes in
+   `src/main/app.ts`.
 6. Add unit/integration tests and update the documents in [`docs/`](docs/README.md).
 
 ## Documentation

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadEnv } from '../../src/infrastructure/config/env.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
+import { buildContainer } from '../../src/main/container.js';
 
 const env = loadEnv({
   NODE_ENV: 'test',
@@ -11,7 +12,7 @@ const env = loadEnv({
   LOG_LEVEL: 'silent',
 });
 
-const app = createApp({ env, logger: createLogger(env) });
+const app = createApp({ env, logger: createLogger(env), container: buildContainer() });
 
 describe('base HTTP app', () => {
   it('serves the health check', async () => {

@@ -6,6 +6,8 @@ import { pinoHttp } from 'pino-http';
 import type { Env } from '../infrastructure/config/env.js';
 import { createErrorHandler } from '../presentation/http/middlewares/error-handler.middleware.js';
 import { notFoundHandler } from '../presentation/http/middlewares/not-found.middleware.js';
+import { createApiRouter } from '../presentation/http/routes/api.routes.js';
+import type { Container } from './container.js';
 
 // Helmet ships hybrid CJS/ESM declarations. Some build toolchains (including
 // Vercel's) resolve the CJS declaration, where the default import is typed as
@@ -16,6 +18,12 @@ const helmet = helmetModule as unknown as () => RequestHandler;
 export interface AppDependencies {
   env: Env;
   logger: Logger;
+  container: Container;
+  /**
+   * Optional middleware mounted at `/api/v1` before the API router. Serverless
+   * entrypoints use it to make sure the database connection is ready.
+   */
+  beforeApiRoutes?: RequestHandler;
 }
 
 function parseCorsOrigins(value: string): string | string[] {
@@ -30,7 +38,7 @@ function parseCorsOrigins(value: string): string | string[] {
     .filter(Boolean);
 }
 
-export function createApp({ env, logger }: AppDependencies): Express {
+export function createApp({ env, logger, container, beforeApiRoutes }: AppDependencies): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -49,6 +57,12 @@ export function createApp({ env, logger }: AppDependencies): Express {
       uptime: process.uptime(),
     });
   });
+
+  if (beforeApiRoutes) {
+    app.use('/api/v1', beforeApiRoutes);
+  }
+
+  app.use('/api/v1', createApiRouter({ stayController: container.stayController }));
 
   // Order matters: 404 first, then the centralized error handler.
   app.use(notFoundHandler);

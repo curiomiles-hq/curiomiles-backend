@@ -18,43 +18,73 @@ The rule is enforced by ESLint `import/no-restricted-paths` zones in
 ```
 src/
 ├── domain/
-│   └── errors/domain.error.ts              # transport-agnostic business errors
+│   ├── entities/stay.entity.ts              # Stay invariants + validation
+│   ├── entities/stay-option.entity.ts       # Supply option master records
+│   ├── repositories/stay.repository.ts      # Stay repository port + query types
+│   ├── repositories/stay-option.repository.ts
+│   └── errors/domain.error.ts               # transport-agnostic business errors
 ├── application/
-│   └── errors/application.error.ts         # use-case errors mapped to HTTP
+│   ├── dtos/stay.dto.ts
+│   ├── dtos/stay-option.dto.ts
+│   ├── mappers/stay.mapper.ts
+│   ├── mappers/stay-option.mapper.ts
+│   ├── services/stay-option-validator.ts    # validates option ids by category
+│   ├── ports/id-generator.port.ts
+│   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
+│   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
+│   └── errors/application.error.ts          # use-case errors mapped to HTTP
 ├── infrastructure/
-│   ├── config/env.ts                       # Zod-validated environment
-│   ├── logging/logger.ts                   # pino factory
-│   └── database/mongoose/connection.ts     # connect/disconnect helpers
+│   ├── config/env.ts                        # Zod-validated environment
+│   ├── logging/logger.ts                    # pino factory
+│   ├── id/crypto-id-generator.ts            # UUID id generator
+│   └── database/mongoose/
+│       ├── connection.ts                    # connect/disconnect helpers
+│       ├── models/stay.model.ts             # supply_stays collection
+│       ├── models/stay-option.model.ts      # supply_options collection
+│       ├── mappers/stay.mapper.ts           # record → domain Stay
+│       ├── mappers/stay-option.mapper.ts
+│       ├── repositories/mongoose-stay.repository.ts
+│       └── repositories/mongoose-stay-option.repository.ts
 ├── presentation/http/
-│   └── middlewares/
-│       ├── error-handler.middleware.ts     # centralized error → HTTP mapping
-│       └── not-found.middleware.ts         # JSON 404
+│   ├── controllers/stay.controller.ts
+│   ├── schemas/stay.schemas.ts              # Zod body/id/query validation
+│   ├── routes/{api,stay}.routes.ts
+│   └── middlewares/{error-handler,not-found}.middleware.ts
 ├── main/
-│   ├── app.ts                              # Express app factory (testable)
-│   └── server.ts                           # Bootstrap + graceful shutdown
-└── server.ts                               # Vercel serverless entrypoint
+│   ├── container.ts                         # ports → adapters → use cases
+│   ├── app.ts                               # Express app factory (testable)
+│   ├── server.ts                            # Bootstrap + graceful shutdown
+│   ├── stay-option-seed.ts                  # Standard option seeds
+│   ├── seed-stays-sample.ts                 # Sample options + stays seed
+│   └── migrate-stays-to-option-ids.ts       # Legacy name → option id migration
+└── server.ts                                # Vercel serverless entrypoint
 ```
 
-The base scaffold has no entities, use cases, repositories, controllers,
-routes, or composition root yet. Feature modules create them in their layers.
-
-## Runtime request flow (base)
+## Runtime request flow
 
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant A as Express app (main/app.ts)
-    participant H as Health handler
-    C->>A: GET /health
-    A->>A: helmet → CORS → JSON → pino-http
-    A->>H: route match
-    H-->>C: 200 { status, service, timestamp, uptime }
-    C->>A: any unknown route
-    A-->>C: 404 ROUTE_NOT_FOUND (if it reached the app)
+    participant R as Express router (/api/v1)
+    participant Ctl as StayController
+    participant Z as Zod schema
+    participant UC as ListStaysUseCase
+    participant Repo as MongooseStayRepository
+    participant DB as MongoDB
+    C->>R: GET /api/v1/supply/stays?page=1&limit=9&destination=Spiti
+    R->>Ctl: list()
+    Ctl->>Z: parse query
+    Z-->>Ctl: validated query
+    Ctl->>UC: execute(query)
+    UC->>Repo: list(query)
+    Repo->>DB: find + countDocuments + distinct facets
+    DB-->>Repo: documents + counts
+    Repo-->>UC: items + total + facets
+    UC-->>Ctl: DTOs + meta
+    Ctl-->>C: 200 { data, meta }
 ```
 
-Middleware order in `createApp`: helmet → CORS → JSON body parser (1 MB) →
-pino-http → `/health` → 404 handler → error handler.
+The base app also exposes `GET /health`, which does not touch MongoDB.
 
 ## Entry points
 
@@ -64,13 +94,16 @@ pino-http → `/health` → 404 handler → error handler.
 - `src/server.ts` — Vercel serverless entrypoint. Vercel detects Express from a
   `server`, `app`, or `index` file at the root or in `src/` **that imports
   `express` directly**, then invokes the default-exported app as a single
-  function. It never calls `listen`.
+  function. It caches one retryable MongoDB connection per warm instance and
+  waits for it through `beforeApiRoutes` before serving `/api/v1`.
 
-## Composition root (to add with the first feature)
+## Composition root
 
-When features are added, create `src/main/container.ts` to instantiate
-adapters, inject them into use cases and controllers, and expose the controller
-instances to `createApp`. No other layer instantiates adapters.
+`src/main/container.ts` constructs `MongooseStayRepository`,
+`MongooseStayOptionRepository`, `CryptoIdGenerator`, stay and option use cases,
+and `StayController`, then `createApp` injects the controller into the API
+router. No other layer instantiates adapters. New modules extend the container
+and router.
 
 ## Configuration and observability
 
@@ -81,11 +114,33 @@ instances to `createApp`. No other layer instantiates adapters.
 - `GET /health` reports service status without touching the database.
 - Errors are logged by `createErrorHandler`; responses never leak stack traces.
 
+## Data
+
+- MongoDB collection `supply_stays` stores stays; photos are embedded
+  subdocuments with `url`, `tag`, and optional `alt`.
+- MongoDB collection `supply_options` stores the option masters for stay
+  types, hotel categories, room options, and amenities. Stays reference them
+  by ids (`typeId`, `hotelCategoryId`, `roomOptionIds`, `amenityIds`); custom
+  amenities are created in this collection through
+  `POST /api/v1/supply/stays/amenities`.
+- Sample data: `npm run seed:stays-sample` seeds option masters and upserts 12
+  stays for Himachal, Ladakh, Spiti, and Uttarakhand.
+  `npm run migrate:stays-options` rewrites legacy stays that stored option
+  names into option ids (creating any missing options).
+- Destination and location will become dropdowns backed by the future
+  destination management system; until then they are strings with facet-driven
+  filters.
+- Photo URLs are stored as strings; the future media service will supply the
+  gallery used by the stay form (the form currently opens a media-gallery
+  placeholder dialog instead of accepting pasted URLs).
+
 ## Testing
 
-- Unit tests (`tests/unit/`) cover pure logic without I/O.
-- Integration tests (`tests/integration/`) use Supertest against `createApp`.
-- `tests/support/` is reserved for shared fakes/fixtures once features exist.
+- Unit tests (`tests/unit/`) cover config and `Stay` entity validation without
+  I/O.
+- Integration tests (`tests/integration/`) use Supertest against `createApp`
+  and an in-memory MongoDB (`mongodb-memory-server`) for stays routes.
+- `tests/support/` is available for shared fakes/fixtures as features grow.
 
 ## Decisions
 

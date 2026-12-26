@@ -24,7 +24,9 @@
     "db:up": "docker compose up -d mongo",
     "db:down": "docker compose down",
     "lint-staged": "lint-staged",
-    "prepare": "husky"
+    "prepare": "husky",
+    "seed:stays-sample": "tsx src/main/seed-stays-sample.ts",
+    "migrate:stays-options": "tsx src/main/migrate-stays-to-option-ids.ts"
   },
   "lint-staged": {
     "*.ts": [
@@ -39,6 +41,7 @@
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "helmet": "^9.0.0",
+    "libphonenumber-js": "^1.13.19",
     "mongoose": "^9.13.4",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",

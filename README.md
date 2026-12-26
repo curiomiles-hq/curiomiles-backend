@@ -3,8 +3,9 @@
 Backend for Curiomiles, built with Clean Architecture on Express 5 and MongoDB.
 The base scaffold provides configuration, logging, database connection, error
 handling, tests, and server/Vercel entrypoints. Feature modules are the
-**Supply Catalogue — Stays** (`/api/v1/supply/stays`) and **Transport**
-(`/api/v1/supply/transports`) APIs.
+**Supply Catalogue — Stays** (`/api/v1/supply/stays`), **Transport**
+(`/api/v1/supply/transports`), and **Activities** (`/api/v1/supply/activities`)
+APIs.
 
 ## Tech stack
 
@@ -42,18 +43,18 @@ src/
 │   ├── entities/stay.entity.ts            # Stay invariants + validation
 │   ├── entities/stay-option.entity.ts     # Supply option masters
 │   ├── entities/transport.entity.ts       # Transport invariants + validation
-│   ├── repositories/stay.repository.ts    # Stay repository port + list query types
-│   ├── repositories/stay-option.repository.ts
-│   ├── repositories/transport.repository.ts
+│   ├── entities/activity.entity.ts        # Activity invariants + validation
+│   ├── repositories/{stay,stay-option,transport,activity}.repository.ts
 │   └── errors/domain.error.ts
 ├── application/
-│   ├── dtos/{stay,stay-option,transport}.dto.ts
-│   ├── mappers/{stay,stay-option,transport}.mapper.ts
+│   ├── dtos/{stay,stay-option,transport,activity}.dto.ts
+│   ├── mappers/{stay,stay-option,transport,activity}.mapper.ts
 │   ├── services/stay-option-validator.ts
 │   ├── ports/id-generator.port.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
 │   ├── use-cases/transports/{list,create,update}-transport.use-case.ts
+│   ├── use-cases/activities/{list,create,update}-activity.use-case.ts
 │   └── errors/application.error.ts
 ├── infrastructure/
 │   ├── config/env.ts
@@ -61,13 +62,13 @@ src/
 │   ├── id/crypto-id-generator.ts
 │   └── database/mongoose/
 │       ├── connection.ts
-│       ├── models/{stay,stay-option,transport}.model.ts
-│       ├── mappers/{stay,stay-option,transport}.mapper.ts
-│       └── repositories/mongoose-{stay,stay-option,transport}.repository.ts
+│       ├── models/{stay,stay-option,transport,activity}.model.ts
+│       ├── mappers/{stay,stay-option,transport,activity}.mapper.ts
+│       └── repositories/mongoose-{stay,stay-option,transport,activity}.repository.ts
 ├── presentation/http/
-│   ├── controllers/{stay,transport}.controller.ts
-│   ├── schemas/{stay,transport}.schemas.ts
-│   ├── routes/{api,stay,transport}.routes.ts
+│   ├── controllers/{stay,transport,activity}.controller.ts
+│   ├── schemas/{stay,transport,activity}.schemas.ts
+│   ├── routes/{api,stay,transport,activity}.routes.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 ├── main/
 │   ├── container.ts   # dependency wiring
@@ -76,6 +77,7 @@ src/
 │   ├── stay-option-seed.ts          # standard option masters
 │   ├── seed-stays-sample.ts         # sample options + stays
 │   ├── seed-transports-sample.ts    # sample transports
+│   ├── seed-activities-sample.ts    # sample activities
 │   └── migrate-stays-to-option-ids.ts
 └── server.ts          # Vercel serverless entrypoint (default-exports the app)
 
@@ -97,6 +99,7 @@ cp .env.example .env        # adjust if needed
 npm run db:up               # optional: start MongoDB with Docker
 npm run seed:stays-sample         # seed 12 sample stays
 npm run seed:transports-sample    # seed 6 sample transports
+npm run seed:activities-sample    # seed sample activities
 npm run dev
 ```
 
@@ -139,6 +142,7 @@ See `.env.example`. Variables are validated at startup by
 | `npm run db:up` / `db:down`       | Start/stop MongoDB via Docker Compose |
 | `npm run seed:stays-sample`       | Seed option masters + sample stays    |
 | `npm run seed:transports-sample`  | Seed sample transports                |
+| `npm run seed:activities-sample`  | Seed sample activities                |
 | `npm run migrate:stays-options`   | Migrate legacy stays to option ids    |
 
 ## API
@@ -161,6 +165,12 @@ Base path: `/api/v1`.
 - `POST /supply/transports` → create a transport (`201`).
 - `PATCH /supply/transports/:id` → update a transport (`200`,
   `404 TRANSPORT_NOT_FOUND`).
+- `GET /supply/activities` → paginated activity list with filters (`page`,
+  `limit`, `q`, `destination`, `category`, `durationMinutes`) and destination
+  `facets`. Durations are stored in minutes (`240` Half Day, `480` Full Day).
+- `POST /supply/activities` → create an activity (`201`).
+- `PATCH /supply/activities/:id` → update an activity (`200`,
+  `404 ACTIVITY_NOT_FOUND`).
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 

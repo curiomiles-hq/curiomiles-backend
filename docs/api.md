@@ -9,6 +9,8 @@ Collections:
   options, and amenities (custom amenities are stored here too).
 - `supply_transports` — transport records (name, kind, driven by, capacity,
   description, photo URL).
+- `supply_activities` — activity records (name, destination, category, start/end
+  location, duration in minutes, description, photo URLs).
 
 ## Health
 
@@ -282,6 +284,106 @@ Replaces the transport payload and keeps the same id.
 
 - Unknown id → `404 TRANSPORT_NOT_FOUND`.
 - Invalid payload → `400` (`VALIDATION_ERROR` or a `TRANSPORT_*` domain code).
+
+## Activities (`Supply`)
+
+### Activity body
+
+Used by `POST /supply/activities` and `PATCH /supply/activities/:id` (PATCH
+replaces the full payload).
+
+| Field             | Type     | Rules                                                                                                                                      |
+| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`            | string   | 2–120 chars                                                                                                                                |
+| `destination`     | string   | 1–80 chars (dropdown later via destination management)                                                                                     |
+| `category`        | string   | one of `Sightseeing`, `Excursion`, `Adventure`, `Experience`, `Culture`, `Food`, `Nightlife`, `Theme Park`, `Trek`, `Wildlife`, `Wellness` |
+| `startLocation`   | string   | 1–120 chars                                                                                                                                |
+| `endLocation`     | string   | 1–120 chars                                                                                                                                |
+| `durationMinutes` | integer  | `240` (Half Day, 4 Hrs) or `480` (Full Day, 8 Hrs); other values fail with `ACTIVITY_DURATION_INVALID`                                     |
+| `description`     | string   | optional, max 1000 chars (default `""`)                                                                                                    |
+| `photos`          | string[] | optional, max 20 http(s) URLs; the form picks photos from the media gallery once the media service exists                                  |
+
+```json
+{
+  "name": "Kasauli Heritage Walk",
+  "destination": "Himachal",
+  "category": "Sightseeing",
+  "startLocation": "Mall Road, Kasauli",
+  "endLocation": "Gilbert Trail, Kasauli",
+  "durationMinutes": 240,
+  "description": "A guided walk through colonial-era churches and pine lanes.",
+  "photos": ["https://example.com/activity.jpg"]
+}
+```
+
+### `GET /supply/activities`
+
+Paginated list, sorted by `name` then `id`.
+
+Query parameters (all optional):
+
+| Param             | Default | Notes                          |
+| ----------------- | ------- | ------------------------------ |
+| `page`            | `1`     | integer ≥ 1                    |
+| `limit`           | `9`     | integer 1–50                   |
+| `q`               | —       | case-insensitive name search   |
+| `destination`     | —       | exact match                    |
+| `category`        | —       | one of the activity categories |
+| `durationMinutes` | —       | `240` or `480`                 |
+
+**Response `200`**
+
+```json
+{
+  "data": [
+    {
+      "id": "activity-kasauli-heritage-walk",
+      "name": "Kasauli Heritage Walk",
+      "destination": "Himachal",
+      "category": "Sightseeing",
+      "startLocation": "Mall Road, Kasauli",
+      "endLocation": "Gilbert Trail, Kasauli",
+      "durationMinutes": 240,
+      "description": "A guided walk through colonial-era churches and pine lanes.",
+      "photos": ["https://example.com/activity.jpg"]
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 9,
+    "total": 13,
+    "totalPages": 2,
+    "facets": { "destinations": ["Himachal", "Ladakh", "Spiti", "Uttarakhand"] }
+  }
+}
+```
+
+`facets.destinations` lists destinations present across the collection
+(ignoring current filters) for the destination filter dropdown.
+
+### `POST /supply/activities`
+
+Creates an activity.
+
+**Response `201`**
+
+```json
+{ "data": { "id": "…", "name": "Kasauli Heritage Walk", "…": "…" } }
+```
+
+### `PATCH /supply/activities/:id`
+
+Replaces the activity payload and keeps the same id.
+
+**Response `200`**
+
+```json
+{ "data": { "id": "…", "name": "Updated name", "…": "…" } }
+```
+
+- Unknown id → `404 ACTIVITY_NOT_FOUND`.
+- Invalid payload/duration → `400` (`VALIDATION_ERROR` or an `ACTIVITY_*` domain
+  code).
 
 ## Error envelope
 

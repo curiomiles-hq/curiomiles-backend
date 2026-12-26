@@ -1,0 +1,240 @@
+import type { Express } from 'express';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { loadEnv } from '../../src/infrastructure/config/env.js';
+import {
+  connectToDatabase,
+  disconnectFromDatabase,
+} from '../../src/infrastructure/database/mongoose/connection.js';
+import { ActivityModel } from '../../src/infrastructure/database/mongoose/models/activity.model.js';
+import { createLogger } from '../../src/infrastructure/logging/logger.js';
+import { createApp } from '../../src/main/app.js';
+import { buildContainer } from '../../src/main/container.js';
+
+describe('Activities HTTP API', () => {
+  let mongo: MongoMemoryServer | undefined;
+  let app: Express;
+  let basePayload: Record<string, unknown>;
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryServer.create();
+    const uri = mongo.getUri();
+
+    const env = loadEnv({
+      NODE_ENV: 'test',
+      MONGODB_URL: uri,
+      MONGODB_DB_NAME: 'curiomiles_test',
+      LOG_LEVEL: 'silent',
+    });
+
+    await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
+    await ActivityModel.init();
+
+    basePayload = {
+      name: 'Kasauli Heritage Walk',
+      destination: 'Himachal',
+      category: 'Sightseeing',
+      startLocation: 'Mall Road, Kasauli',
+      endLocation: 'Gilbert Trail, Kasauli',
+      durationMinutes: 240,
+      description: 'Guided ridge walk.',
+      photos: ['https://example.com/activity.jpg'],
+    };
+
+    app = createApp({ env, logger: createLogger(env), container: buildContainer() });
+  }, 180_000);
+
+  afterAll(async () => {
+    await disconnectFromDatabase();
+    await mongo?.stop();
+  });
+
+  beforeEach(async () => {
+    await ActivityModel.deleteMany({});
+  });
+
+  async function createActivity(overrides: Record<string, unknown> = {}) {
+    const response = await request(app)
+      .post('/api/v1/supply/activities')
+      .send({ ...basePayload, ...overrides });
+
+    expect(response.status).toBe(201);
+    return response.body.data as Record<string, unknown>;
+  }
+
+  it('creates an activity and lists it with pagination meta and destination facets', async () => {
+    const created = await createActivity();
+
+    expect(typeof created.id).toBe('string');
+    expect(created).toMatchObject(basePayload);
+
+    const listResponse = await request(app).get('/api/v1/supply/activities');
+
+    expect(listResponse.status).toBe(200);
+    expect(listResponse.body.data).toHaveLength(1);
+    expect(listResponse.body.data[0]).toEqual(created);
+    expect(listResponse.body.meta).toEqual({
+      page: 1,
+      limit: 9,
+      total: 1,
+      totalPages: 1,
+      facets: { destinations: ['Himachal'] },
+    });
+  });
+
+  it('filters by query params and paginates results', async () => {
+    await createActivity({ name: 'Alpha Walk' });
+    await createActivity({
+      name: 'Beta Rafting',
+      destination: 'Uttarakhand',
+      category: 'Adventure',
+      durationMinutes: 480,
+    });
+    await createActivity({
+      name: 'Gamma Safari',
+      destination: 'Uttarakhand',
+      category: 'Wildlife',
+      durationMinutes: 480,
+      description: '',
+      photos: [],
+    });
+    await createActivity({
+      name: 'Delta Cafe Hop',
+      destination: 'Himachal',
+      category: 'Food',
+      durationMinutes: 240,
+    });
+
+    const pageOne = await request(app)
+      .get('/api/v1/supply/activities')
+      .query({ page: 1, limit: 2 });
+    expect(pageOne.status).toBe(200);
+    expect(pageOne.body.data.map((item: { name: string }) => item.name)).toEqual([
+      'Alpha Walk',
+      'Beta Rafting',
+    ]);
+    expect(pageOne.body.meta).toMatchObject({ page: 1, limit: 2, total: 4, totalPages: 2 });
+
+    const pageTwo = await request(app)
+      .get('/api/v1/supply/activities')
+      .query({ page: 2, limit: 2 });
+    expect(pageTwo.body.data.map((item: { name: string }) => item.name)).toEqual([
+      'Delta Cafe Hop',
+      'Gamma Safari',
+    ]);
+
+    const bySearch = await request(app).get('/api/v1/supply/activities').query({ q: 'delta' });
+    expect(bySearch.body.data.map((item: { name: string }) => item.name)).toEqual([
+      'Delta Cafe Hop',
+    ]);
+
+    const byDestination = await request(app)
+      .get('/api/v1/supply/activities')
+      .query({ destination: 'Uttarakhand' });
+    expect(byDestination.body.data.map((item: { name: string }) => item.name)).toEqual([
+      'Beta Rafting',
+      'Gamma Safari',
+    ]);
+    expect(byDestination.body.meta.facets.destinations).toEqual(['Himachal', 'Uttarakhand']);
+
+    const byCategory = await request(app)
+      .get('/api/v1/supply/activities')
+      .query({ category: 'Adventure' });
+    expect(byCategory.body.data.map((item: { name: string }) => item.name)).toEqual([
+      'Beta Rafting',
+    ]);
+
+    const byDuration = await request(app)
+      .get('/api/v1/supply/activities')
+      .query({ durationMinutes: 480, destination: 'Uttarakhand' });
+    expect(byDuration.body.data.map((item: { name: string }) => item.name)).toEqual([
+      'Beta Rafting',
+      'Gamma Safari',
+    ]);
+
+    const combined = await request(app)
+      .get('/api/v1/supply/activities')
+      .query({ category: 'Food', durationMinutes: 240 });
+    expect(combined.body.data.map((item: { name: string }) => item.name)).toEqual([
+      'Delta Cafe Hop',
+    ]);
+  });
+
+  it('updates an activity and returns ACTIVITY_NOT_FOUND for unknown ids', async () => {
+    const created = await createActivity();
+    const id = created.id as string;
+
+    const updateResponse = await request(app)
+      .patch(`/api/v1/supply/activities/${id}`)
+      .send({
+        ...basePayload,
+        name: 'Updated Heritage Walk',
+        category: 'Culture',
+        durationMinutes: 480,
+        photos: ['https://example.com/activity.jpg', 'https://example.com/activity-2.jpg'],
+      });
+
+    expect(updateResponse.status).toBe(200);
+    expect(updateResponse.body.data).toMatchObject({
+      id,
+      name: 'Updated Heritage Walk',
+      category: 'Culture',
+      durationMinutes: 480,
+      photos: ['https://example.com/activity.jpg', 'https://example.com/activity-2.jpg'],
+    });
+
+    const listResponse = await request(app).get('/api/v1/supply/activities');
+    expect(listResponse.body.data[0]).toMatchObject({
+      id,
+      name: 'Updated Heritage Walk',
+      category: 'Culture',
+      durationMinutes: 480,
+    });
+
+    const missingResponse = await request(app)
+      .patch('/api/v1/supply/activities/does-not-exist')
+      .send(basePayload);
+
+    expect(missingResponse.status).toBe(404);
+    expect(missingResponse.body).toMatchObject({
+      error: { code: 'ACTIVITY_NOT_FOUND' },
+    });
+  });
+
+  it('rejects invalid payloads and query filters', async () => {
+    const missingName = await request(app)
+      .post('/api/v1/supply/activities')
+      .send({ ...basePayload, name: '' });
+    expect(missingName.status).toBe(400);
+    expect(missingName.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+
+    const badCategory = await request(app)
+      .post('/api/v1/supply/activities')
+      .send({ ...basePayload, category: 'Shopping' });
+    expect(badCategory.status).toBe(400);
+
+    const badDuration = await request(app)
+      .post('/api/v1/supply/activities')
+      .send({ ...basePayload, durationMinutes: 300 });
+    expect(badDuration.status).toBe(400);
+    expect(badDuration.body).toMatchObject({
+      error: { code: 'ACTIVITY_DURATION_INVALID' },
+    });
+
+    const badPhoto = await request(app)
+      .post('/api/v1/supply/activities')
+      .send({ ...basePayload, photos: ['not-a-url'] });
+    expect(badPhoto.status).toBe(400);
+
+    const badDestination = await request(app)
+      .post('/api/v1/supply/activities')
+      .send({ ...basePayload, destination: '' });
+    expect(badDestination.status).toBe(400);
+
+    const badQuery = await request(app)
+      .get('/api/v1/supply/activities')
+      .query({ category: 'Shopping' });
+    expect(badQuery.status).toBe(400);
+  });
+});

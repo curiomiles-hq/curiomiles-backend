@@ -203,6 +203,73 @@ How each module works.
 - `src/main/seed-transports-sample.ts` (`npm run seed:transports-sample`) —
   upserts 6 sample transports (group vehicles, cars, bikes) and disconnects.
 
+## Activities supply catalogue
+
+### Domain
+
+- `src/domain/entities/activity.entity.ts` — `ACTIVITY_CATEGORIES`
+  (`Sightseeing`, `Excursion`, `Adventure`, `Experience`, `Culture`, `Food`,
+  `Nightlife`, `Theme Park`, `Trek`, `Wildlife`, `Wellness`),
+  `ACTIVITY_DURATIONS` (`240`, `480`), `ActivityProps`/`ActivityInput`, and
+  `Activity` with `create`, `update`, `restore`, `id`, `toProps`.
+  `normalizeActivityInput` trims fields and photo URLs, validates name
+  (2–120), destination (1–80), category, start/end location (1–120),
+  `durationMinutes` (240 or 480), description (max 1000), and photos (array max
+  20, each http(s) URL max 500), throwing `DomainError` with `ACTIVITY_*`
+  codes.
+- `src/domain/repositories/activity.repository.ts` — `ActivityListQuery`
+  (`page`, `limit`, `q?`, `destination?`, `category?`, `durationMinutes?`),
+  `ActivityFacets` (`destinations`), `ActivityListPage`
+  (`items`, `total`, `facets`), and `ActivityRepository` (`list`, `findById`,
+  `save`).
+
+### Application
+
+- `src/application/dtos/activity.dto.ts` — `ActivityDTO`, facets, and
+  `ActivityListMeta` (`page`, `limit`, `total`, `totalPages`, `facets`).
+- `src/application/mappers/activity.mapper.ts` — `toActivityDTO`.
+- `src/application/use-cases/activities/list-activities.use-case.ts` — lists
+  via repository, sorts destination facets, computes `totalPages`.
+- `src/application/use-cases/activities/create-activity.use-case.ts` — creates
+  with `Activity.create(input, ids.generate())`, saves, returns DTO.
+- `src/application/use-cases/activities/update-activity.use-case.ts` — loads
+  existing (throws `NotFoundError('Activity not found.', 'ACTIVITY_NOT_FOUND')`),
+  updates keeping the id, saves, returns DTO.
+
+### Infrastructure
+
+- `src/infrastructure/database/mongoose/models/activity.model.ts` — collection
+  `supply_activities`; `id` unique, `destination`/`category`/`durationMinutes`
+  indexed, `photos` string array, timestamps.
+- `src/infrastructure/database/mongoose/mappers/activity.mapper.ts` — restores
+  `Activity` from `ActivityRecord`, defaulting optional description/photos.
+- `src/infrastructure/database/mongoose/repositories/mongoose-activity.repository.ts`
+  — `list` filters `q` (escaped case-insensitive name regex), destination,
+  category, `durationMinutes`; sorts `{ name: 1, id: 1 }`; applies skip/limit
+  and returns total plus distinct destination facets. `findById`; `save`
+  upserts by `id`.
+
+### Presentation
+
+- `src/presentation/http/schemas/activity.schemas.ts` — `activityBodySchema`
+  (Zod for name, destination, category, start/end location, durationMinutes,
+  description, photos), `activityIdParamSchema`, and
+  `listActivitiesQuerySchema` (`page` default 1, `limit` default 9, `q`,
+  `destination`, `category`, `durationMinutes`).
+- `src/presentation/http/controllers/activity.controller.ts` — `list`
+  (`{ data, meta }`), `create` (`201 { data }`), `update` (`200 { data }`).
+- `src/presentation/http/routes/activity.routes.ts` — `GET /`, `POST /`,
+  `PATCH /:id`.
+- `src/presentation/http/routes/api.routes.ts` — mounts activities at
+  `/supply/activities` under `/api/v1`.
+
+### Wiring and seed
+
+- `src/main/container.ts` — constructs `MongooseActivityRepository`, activity
+  use cases, and `ActivityController`.
+- `src/main/seed-activities-sample.ts` (`npm run seed:activities-sample`) —
+  upserts sample activities across destinations and categories and disconnects.
+
 ## HTTP application
 
 ### `src/main/app.ts`
@@ -262,6 +329,8 @@ How each module works.
   preservation on update.
 - `tests/unit/domain/transport.entity.test.ts` — normalization, optional
   description/photo, validation codes, id preservation on update.
+- `tests/unit/domain/activity.entity.test.ts` — normalization of fields/photos,
+  minute duration validation, validation codes, id preservation on update.
 - `tests/integration/app.test.ts` — `/health` 200 and JSON 404.
 - `tests/integration/stays.routes.test.ts` — options/custom-amenity endpoints,
   create/list/pagination/filtering by option ids, facets, update, 404 unknown
@@ -269,3 +338,6 @@ How each module works.
 - `tests/integration/transports.routes.test.ts` — create/list/pagination,
   filters (`q`, `kind`, `drivenBy`), update, 404 unknown id, and validation
   failures against in-memory MongoDB.
+- `tests/integration/activities.routes.test.ts` — create/list/pagination,
+  destination facets, filters (`q`, destination, category, durationMinutes),
+  update, 404 unknown id, and validation failures against in-memory MongoDB.

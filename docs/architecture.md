@@ -21,18 +21,18 @@ src/
 │   ├── entities/stay.entity.ts              # Stay invariants + validation
 │   ├── entities/stay-option.entity.ts       # Supply option master records
 │   ├── entities/transport.entity.ts         # Transport invariants + validation
-│   ├── repositories/stay.repository.ts      # Stay repository port + query types
-│   ├── repositories/stay-option.repository.ts
-│   ├── repositories/transport.repository.ts
+│   ├── entities/activity.entity.ts          # Activity invariants + validation
+│   ├── repositories/{stay,stay-option,transport,activity}.repository.ts
 │   └── errors/domain.error.ts               # transport-agnostic business errors
 ├── application/
-│   ├── dtos/{stay,stay-option,transport}.dto.ts
-│   ├── mappers/{stay,stay-option,transport}.mapper.ts
+│   ├── dtos/{stay,stay-option,transport,activity}.dto.ts
+│   ├── mappers/{stay,stay-option,transport,activity}.mapper.ts
 │   ├── services/stay-option-validator.ts    # validates option ids by category
 │   ├── ports/id-generator.port.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
 │   ├── use-cases/transports/{list,create,update}-transport.use-case.ts
+│   ├── use-cases/activities/{list,create,update}-activity.use-case.ts
 │   └── errors/application.error.ts          # use-case errors mapped to HTTP
 ├── infrastructure/
 │   ├── config/env.ts                        # Zod-validated environment
@@ -40,17 +40,13 @@ src/
 │   ├── id/crypto-id-generator.ts            # UUID id generator
 │   └── database/mongoose/
 │       ├── connection.ts                    # connect/disconnect helpers
-│       ├── models/stay.model.ts             # supply_stays collection
-│       ├── models/stay-option.model.ts      # supply_options collection
-│       ├── models/transport.model.ts        # supply_transports collection
-│       ├── mappers/{stay,stay-option,transport}.mapper.ts
-│       ├── repositories/mongoose-stay.repository.ts
-│       ├── repositories/mongoose-stay-option.repository.ts
-│       └── repositories/mongoose-transport.repository.ts
+│       ├── models/{stay,stay-option,transport,activity}.model.ts
+│       ├── mappers/{stay,stay-option,transport,activity}.mapper.ts
+│       └── repositories/mongoose-{stay,stay-option,transport,activity}.repository.ts
 ├── presentation/http/
-│   ├── controllers/{stay,transport}.controller.ts
-│   ├── schemas/{stay,transport}.schemas.ts  # Zod body/id/query validation
-│   ├── routes/{api,stay,transport}.routes.ts
+│   ├── controllers/{stay,transport,activity}.controller.ts
+│   ├── schemas/{stay,transport,activity}.schemas.ts
+│   ├── routes/{api,stay,transport,activity}.routes.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 ├── main/
 │   ├── container.ts                         # ports → adapters → use cases
@@ -59,6 +55,7 @@ src/
 │   ├── stay-option-seed.ts                  # Standard option seeds
 │   ├── seed-stays-sample.ts                 # Sample options + stays seed
 │   ├── seed-transports-sample.ts            # Sample transports seed
+│   ├── seed-activities-sample.ts            # Sample activities seed
 │   └── migrate-stays-to-option-ids.ts       # Legacy name → option id migration
 └── server.ts                                # Vercel serverless entrypoint
 ```
@@ -104,8 +101,9 @@ The base app also exposes `GET /health`, which does not touch MongoDB.
 
 `src/main/container.ts` constructs `MongooseStayRepository`,
 `MongooseStayOptionRepository`, `MongooseTransportRepository`,
-`CryptoIdGenerator`, stay/option/transport use cases, `StayController`, and
-`TransportController`, then `createApp` injects the controllers into the API
+`MongooseActivityRepository`, `CryptoIdGenerator`, stay/option/transport/
+activity use cases, `StayController`, `TransportController`, and
+`ActivityController`, then `createApp` injects the controllers into the API
 router. No other layer instantiates adapters. New modules extend the container
 and router.
 
@@ -138,15 +136,19 @@ and router.
   `kind` (`Group Vehicle`/`Car`/`Bike`), `drivenBy` (`Driver`/`Self`),
   `capacity`, `description`, and `photoUrl`. `npm run seed:transports-sample`
   upserts 6 sample transports.
-- Photo URLs (stay photos and transport `photoUrl`) are stored as strings; the
-  future media service will supply the gallery used by both forms (each form
-  currently opens a media-gallery placeholder dialog instead of accepting
-  pasted URLs).
+- MongoDB collection `supply_activities` stores activity records with `name`,
+  `destination`, `category`, `startLocation`, `endLocation`,
+  `durationMinutes` (`240` Half Day / `480` Full Day), `description`, and
+  `photos`. `npm run seed:activities-sample` upserts 13 sample activities.
+- Photo URLs (stay photos, transport `photoUrl`, and activity `photos`) are
+  stored as strings; the future media service will supply the gallery used by
+  these forms (each form currently opens a media-gallery placeholder dialog
+  instead of accepting pasted URLs).
 
 ## Testing
 
-- Unit tests (`tests/unit/`) cover config and `Stay`/`Transport` entity
-  validation without I/O.
+- Unit tests (`tests/unit/`) cover config and `Stay`/`Transport`/`Activity`
+  entity validation without I/O.
 - Integration tests (`tests/integration/`) use Supertest against `createApp`
   and an in-memory MongoDB (`mongodb-memory-server`) for stays routes.
 - `tests/support/` is available for shared fakes/fixtures as features grow.

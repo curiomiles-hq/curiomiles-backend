@@ -65,6 +65,7 @@ export function createApp({ env, logger, container, beforeApiRoutes }: AppDepend
   app.use(
     '/api/v1',
     createApiRouter({
+      activityController: container.activityController,
       stayController: container.stayController,
       transportController: container.transportController,
     }),

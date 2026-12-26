@@ -7,6 +7,8 @@ Collections:
 - `supply_stays` — stay records; taxonomy fields store option IDs.
 - `supply_options` — master options for stay types, hotel categories, room
   options, and amenities (custom amenities are stored here too).
+- `supply_transports` — transport records (name, kind, driven by, capacity,
+  description, photo URL).
 
 ## Health
 
@@ -197,6 +199,89 @@ Replaces the stay payload (`Stay body`) and keeps the same id.
 
 - Unknown id → `404 STAY_NOT_FOUND`.
 - Invalid payload or option id → `400`.
+
+## Transports (`Supply`)
+
+### Transport body
+
+Used by `POST /supply/transports` and `PATCH /supply/transports/:id` (PATCH
+replaces the full payload).
+
+| Field         | Type    | Rules                                                                                                                     |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | string  | 2–120 chars                                                                                                               |
+| `kind`        | string  | `Group Vehicle`, `Car`, or `Bike`                                                                                         |
+| `drivenBy`    | string  | `Driver` or `Self`                                                                                                        |
+| `capacity`    | integer | 1–1000                                                                                                                    |
+| `description` | string  | optional, max 1000 chars (default `""`)                                                                                   |
+| `photoUrl`    | string  | optional, empty or http(s) URL, max 500 chars; the form picks photos from the media gallery once the media service exists |
+
+```json
+{
+  "name": "Himalayan Tempo Traveller",
+  "kind": "Group Vehicle",
+  "drivenBy": "Driver",
+  "capacity": 12,
+  "description": "Push-back seating and roof carrier for mountain routes.",
+  "photoUrl": "https://example.com/vehicle.jpg"
+}
+```
+
+### `GET /supply/transports`
+
+Paginated list, sorted by `name` then `id`.
+
+Query parameters (all optional):
+
+| Param      | Default | Notes                             |
+| ---------- | ------- | --------------------------------- |
+| `page`     | `1`     | integer ≥ 1                       |
+| `limit`    | `9`     | integer 1–50                      |
+| `q`        | —       | case-insensitive name search      |
+| `kind`     | —       | `Group Vehicle`, `Car`, or `Bike` |
+| `drivenBy` | —       | `Driver` or `Self`                |
+
+**Response `200`**
+
+```json
+{
+  "data": [
+    {
+      "id": "transport-himalayan-tempo-traveller",
+      "name": "Himalayan Tempo Traveller",
+      "kind": "Group Vehicle",
+      "drivenBy": "Driver",
+      "capacity": 12,
+      "description": "Push-back seating and roof carrier for mountain routes.",
+      "photoUrl": "https://example.com/vehicle.jpg"
+    }
+  ],
+  "meta": { "page": 1, "limit": 9, "total": 6, "totalPages": 1 }
+}
+```
+
+### `POST /supply/transports`
+
+Creates a transport.
+
+**Response `201`**
+
+```json
+{ "data": { "id": "…", "name": "Himalayan Tempo Traveller", "…": "…" } }
+```
+
+### `PATCH /supply/transports/:id`
+
+Replaces the transport payload and keeps the same id.
+
+**Response `200`**
+
+```json
+{ "data": { "id": "…", "name": "Updated name", "…": "…" } }
+```
+
+- Unknown id → `404 TRANSPORT_NOT_FOUND`.
+- Invalid payload → `400` (`VALIDATION_ERROR` or a `TRANSPORT_*` domain code).
 
 ## Error envelope
 

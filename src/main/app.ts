@@ -62,7 +62,13 @@ export function createApp({ env, logger, container, beforeApiRoutes }: AppDepend
     app.use('/api/v1', beforeApiRoutes);
   }
 
-  app.use('/api/v1', createApiRouter({ stayController: container.stayController }));
+  app.use(
+    '/api/v1',
+    createApiRouter({
+      stayController: container.stayController,
+      transportController: container.transportController,
+    }),
+  );
 
   // Order matters: 404 first, then the centralized error handler.
   app.use(notFoundHandler);

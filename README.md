@@ -2,8 +2,9 @@
 
 Backend for Curiomiles, built with Clean Architecture on Express 5 and MongoDB.
 The base scaffold provides configuration, logging, database connection, error
-handling, tests, and server/Vercel entrypoints. The first feature module is the
-**Supply Catalogue — Stays** API (`/api/v1/supply/stays`).
+handling, tests, and server/Vercel entrypoints. Feature modules are the
+**Supply Catalogue — Stays** (`/api/v1/supply/stays`) and **Transport**
+(`/api/v1/supply/transports`) APIs.
 
 ## Tech stack
 
@@ -40,16 +41,19 @@ src/
 ├── domain/
 │   ├── entities/stay.entity.ts            # Stay invariants + validation
 │   ├── entities/stay-option.entity.ts     # Supply option masters
+│   ├── entities/transport.entity.ts       # Transport invariants + validation
 │   ├── repositories/stay.repository.ts    # Stay repository port + list query types
 │   ├── repositories/stay-option.repository.ts
+│   ├── repositories/transport.repository.ts
 │   └── errors/domain.error.ts
 ├── application/
-│   ├── dtos/{stay,stay-option}.dto.ts
-│   ├── mappers/{stay,stay-option}.mapper.ts
+│   ├── dtos/{stay,stay-option,transport}.dto.ts
+│   ├── mappers/{stay,stay-option,transport}.mapper.ts
 │   ├── services/stay-option-validator.ts
 │   ├── ports/id-generator.port.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
+│   ├── use-cases/transports/{list,create,update}-transport.use-case.ts
 │   └── errors/application.error.ts
 ├── infrastructure/
 │   ├── config/env.ts
@@ -57,13 +61,13 @@ src/
 │   ├── id/crypto-id-generator.ts
 │   └── database/mongoose/
 │       ├── connection.ts
-│       ├── models/{stay,stay-option}.model.ts
-│       ├── mappers/{stay,stay-option}.mapper.ts
-│       └── repositories/mongoose-{stay,stay-option}.repository.ts
+│       ├── models/{stay,stay-option,transport}.model.ts
+│       ├── mappers/{stay,stay-option,transport}.mapper.ts
+│       └── repositories/mongoose-{stay,stay-option,transport}.repository.ts
 ├── presentation/http/
-│   ├── controllers/stay.controller.ts
-│   ├── schemas/stay.schemas.ts
-│   ├── routes/{api,stay}.routes.ts
+│   ├── controllers/{stay,transport}.controller.ts
+│   ├── schemas/{stay,transport}.schemas.ts
+│   ├── routes/{api,stay,transport}.routes.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 ├── main/
 │   ├── container.ts   # dependency wiring
@@ -71,6 +75,7 @@ src/
 │   ├── server.ts      # bootstrap + graceful shutdown
 │   ├── stay-option-seed.ts          # standard option masters
 │   ├── seed-stays-sample.ts         # sample options + stays
+│   ├── seed-transports-sample.ts    # sample transports
 │   └── migrate-stays-to-option-ids.ts
 └── server.ts          # Vercel serverless entrypoint (default-exports the app)
 
@@ -90,7 +95,8 @@ existing local server or Docker.
 npm install
 cp .env.example .env        # adjust if needed
 npm run db:up               # optional: start MongoDB with Docker
-npm run seed:stays-sample   # seed 12 sample stays
+npm run seed:stays-sample         # seed 12 sample stays
+npm run seed:transports-sample    # seed 6 sample transports
 npm run dev
 ```
 
@@ -132,6 +138,7 @@ See `.env.example`. Variables are validated at startup by
 | `npm run test:coverage`           | Coverage report                       |
 | `npm run db:up` / `db:down`       | Start/stop MongoDB via Docker Compose |
 | `npm run seed:stays-sample`       | Seed option masters + sample stays    |
+| `npm run seed:transports-sample`  | Seed sample transports                |
 | `npm run migrate:stays-options`   | Migrate legacy stays to option ids    |
 
 ## API
@@ -149,6 +156,11 @@ Base path: `/api/v1`.
   location `facets`. Stay responses resolve option ids to `{ id, name }`.
 - `POST /supply/stays` → create a stay with option ids (`201`).
 - `PATCH /supply/stays/:id` → update a stay (`200`, `404 STAY_NOT_FOUND`).
+- `GET /supply/transports` → paginated transport list with filters (`page`,
+  `limit`, `q`, `kind`, `drivenBy`).
+- `POST /supply/transports` → create a transport (`201`).
+- `PATCH /supply/transports/:id` → update a transport (`200`,
+  `404 TRANSPORT_NOT_FOUND`).
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 

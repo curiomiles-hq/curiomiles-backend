@@ -144,6 +144,65 @@ How each module works.
   `roomOptions`, `amenities`) by creating/looking up options (including custom
   amenities) and rewriting the stay to id fields.
 
+## Transport supply catalogue
+
+### Domain
+
+- `src/domain/entities/transport.entity.ts` — `TRANSPORT_KINDS`
+  (`Group Vehicle`, `Car`, `Bike`), `TRANSPORT_DRIVEN_BY` (`Driver`, `Self`),
+  `TransportProps`/`TransportInput`, and `Transport` with `create`, `update`,
+  `restore`, `id`, and `toProps`. `normalizeTransportInput` trims name,
+  description, and photo URL, validates name (2–120), kind, driven-by, integer
+  capacity (1–1000), description (max 1000), and optional photo URL (max 500,
+  empty or http(s)), throwing `DomainError` with `TRANSPORT_*` codes.
+- `src/domain/repositories/transport.repository.ts` — `TransportListQuery`
+  (`page`, `limit`, `q?`, `kind?`, `drivenBy?`), `TransportListPage`
+  (`items`, `total`), and `TransportRepository` (`list`, `findById`, `save`).
+
+### Application
+
+- `src/application/dtos/transport.dto.ts` — `TransportDTO` and
+  `TransportListMeta` (`page`, `limit`, `total`, `totalPages`).
+- `src/application/mappers/transport.mapper.ts` — `toTransportDTO`.
+- `src/application/use-cases/transports/list-transports.use-case.ts` — lists via
+  repository and computes `totalPages`.
+- `src/application/use-cases/transports/create-transport.use-case.ts` — creates
+  with `Transport.create(input, ids.generate())`, saves, returns DTO.
+- `src/application/use-cases/transports/update-transport.use-case.ts` — loads
+  existing (throws `NotFoundError('Transport not found.', 'TRANSPORT_NOT_FOUND')`),
+  updates keeping the id, saves, returns DTO.
+
+### Infrastructure
+
+- `src/infrastructure/database/mongoose/models/transport.model.ts` — collection
+  `supply_transports`; `id` unique, `kind` and `drivenBy` indexed, timestamps.
+- `src/infrastructure/database/mongoose/mappers/transport.mapper.ts` — restores
+  `Transport` from `TransportRecord`, defaulting optional description/photo.
+- `src/infrastructure/database/mongoose/repositories/mongoose-transport.repository.ts`
+  — `list` filters `q` (escaped case-insensitive name regex), `kind`,
+  `drivenBy`; sorts `{ name: 1, id: 1 }`; applies skip/limit and returns total.
+  `findById`; `save` upserts by `id`.
+
+### Presentation
+
+- `src/presentation/http/schemas/transport.schemas.ts` — `transportBodySchema`
+  (Zod for name, kind, drivenBy, capacity, description, photoUrl),
+  `transportIdParamSchema`, and `listTransportsQuerySchema` (`page` default 1,
+  `limit` default 9, `q`, `kind`, `drivenBy`).
+- `src/presentation/http/controllers/transport.controller.ts` — `list`
+  (`{ data, meta }`), `create` (`201 { data }`), `update` (`200 { data }`).
+- `src/presentation/http/routes/transport.routes.ts` — `GET /`, `POST /`,
+  `PATCH /:id`.
+- `src/presentation/http/routes/api.routes.ts` — mounts transports at
+  `/supply/transports` under `/api/v1`.
+
+### Wiring and seed
+
+- `src/main/container.ts` — constructs `MongooseTransportRepository`, transport
+  use cases, and `TransportController`.
+- `src/main/seed-transports-sample.ts` (`npm run seed:transports-sample`) —
+  upserts 6 sample transports (group vehicles, cars, bikes) and disconnects.
+
 ## HTTP application
 
 ### `src/main/app.ts`
@@ -201,7 +260,12 @@ How each module works.
 - `tests/unit/config/env.test.ts` — env defaults and invalid URL rejection.
 - `tests/unit/domain/stay.entity.test.ts` — normalization, validation codes, id
   preservation on update.
+- `tests/unit/domain/transport.entity.test.ts` — normalization, optional
+  description/photo, validation codes, id preservation on update.
 - `tests/integration/app.test.ts` — `/health` 200 and JSON 404.
 - `tests/integration/stays.routes.test.ts` — options/custom-amenity endpoints,
   create/list/pagination/filtering by option ids, facets, update, 404 unknown
   id, invalid option ids, and validation failures against in-memory MongoDB.
+- `tests/integration/transports.routes.test.ts` — create/list/pagination,
+  filters (`q`, `kind`, `drivenBy`), update, 404 unknown id, and validation
+  failures against in-memory MongoDB.

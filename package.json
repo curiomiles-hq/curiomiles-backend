@@ -26,7 +26,8 @@
     "lint-staged": "lint-staged",
     "prepare": "husky",
     "seed:stays-sample": "tsx src/main/seed-stays-sample.ts",
-    "migrate:stays-options": "tsx src/main/migrate-stays-to-option-ids.ts"
+    "migrate:stays-options": "tsx src/main/migrate-stays-to-option-ids.ts",
+    "seed:transports-sample": "tsx src/main/seed-transports-sample.ts"
   },
   "lint-staged": {
     "*.ts": [

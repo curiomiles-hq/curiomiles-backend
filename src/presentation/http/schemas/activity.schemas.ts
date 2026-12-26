@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { ACTIVITY_CATEGORIES } from '../../../domain/entities/activity.entity.js';
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -16,10 +15,12 @@ const httpUrlSchema = z
   .max(500)
   .refine((value) => isHttpUrl(value), 'Must be a valid http(s) URL');
 
+const optionIdSchema = z.string().trim().min(1).max(100);
+
 export const activityBodySchema = z.object({
   name: z.string().trim().min(2).max(120),
   destination: z.string().trim().min(1).max(80),
-  category: z.enum(ACTIVITY_CATEGORIES),
+  categoryId: optionIdSchema,
   startLocation: z.string().trim().min(1).max(120),
   endLocation: z.string().trim().min(1).max(120),
   durationMinutes: z.number().int().min(1).max(1440),
@@ -48,6 +49,6 @@ export const listActivitiesQuerySchema = z.object({
   limit: defaultedQueryValue(z.coerce.number().int().min(1).max(50).default(9)),
   q: optionalQueryValue(z.string().trim().max(120)),
   destination: optionalQueryValue(z.string().trim().max(80)),
-  category: optionalQueryValue(z.enum(ACTIVITY_CATEGORIES)),
+  categoryId: optionalQueryValue(optionIdSchema),
   durationMinutes: optionalQueryValue(z.coerce.number().int().min(1).max(1440)),
 });

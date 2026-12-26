@@ -22,8 +22,8 @@ export class MongooseActivityRepository implements ActivityRepository {
     if (query.destination) {
       filter.destination = query.destination;
     }
-    if (query.category) {
-      filter.category = query.category;
+    if (query.categoryId) {
+      filter.categoryId = query.categoryId;
     }
     if (query.durationMinutes !== undefined) {
       filter.durationMinutes = query.durationMinutes;

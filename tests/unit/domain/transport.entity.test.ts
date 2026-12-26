@@ -4,8 +4,8 @@ import { Transport, type TransportInput } from '../../../src/domain/entities/tra
 function makeTransportInput(overrides: Partial<TransportInput> = {}): TransportInput {
   return {
     name: 'Himalayan Tempo Traveller',
-    kind: 'Group Vehicle',
-    drivenBy: 'Driver',
+    kindId: 'transport-kind-group-vehicle',
+    drivenById: 'transport-driven-by-driver',
     capacity: 12,
     description: 'Comfortable group vehicle for hill routes.',
     photoUrl: 'https://example.com/vehicle.jpg',
@@ -27,8 +27,8 @@ describe('Transport entity', () => {
     expect(transport.toProps()).toEqual({
       id: 'transport-1',
       name: 'Himalayan Tempo Traveller',
-      kind: 'Group Vehicle',
-      drivenBy: 'Driver',
+      kindId: 'transport-kind-group-vehicle',
+      drivenById: 'transport-driven-by-driver',
       capacity: 12,
       description: 'Comfortable group vehicle.',
       photoUrl: 'https://example.com/vehicle.jpg',
@@ -48,18 +48,12 @@ describe('Transport entity', () => {
     expect(() => Transport.create(makeTransportInput({ name: 'A' }), 'transport-1')).toThrowError(
       /Transport name/,
     );
+    expect(() => Transport.create(makeTransportInput({ kindId: '' }), 'transport-1')).toThrowError(
+      /transport kind/i,
+    );
     expect(() =>
-      Transport.create(
-        makeTransportInput({ kind: 'Truck' as TransportInput['kind'] }),
-        'transport-1',
-      ),
-    ).toThrowError(/Kind/);
-    expect(() =>
-      Transport.create(
-        makeTransportInput({ drivenBy: 'Pilot' as TransportInput['drivenBy'] }),
-        'transport-1',
-      ),
-    ).toThrowError(/Driven by/);
+      Transport.create(makeTransportInput({ drivenById: '' }), 'transport-1'),
+    ).toThrowError(/driven by/i);
     expect(() => Transport.create(makeTransportInput({ capacity: 0 }), 'transport-1')).toThrowError(
       /Capacity/,
     );

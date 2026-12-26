@@ -28,7 +28,9 @@
     "seed:stays-sample": "tsx src/main/seed-stays-sample.ts",
     "migrate:stays-options": "tsx src/main/migrate-stays-to-option-ids.ts",
     "seed:transports-sample": "tsx src/main/seed-transports-sample.ts",
-    "seed:activities-sample": "tsx src/main/seed-activities-sample.ts"
+    "seed:activities-sample": "tsx src/main/seed-activities-sample.ts",
+    "migrate:transports-options": "tsx src/main/migrate-transports-to-option-ids.ts",
+    "migrate:activities-options": "tsx src/main/migrate-activities-to-option-ids.ts"
   },
   "lint-staged": {
     "*.ts": [

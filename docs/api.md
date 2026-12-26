@@ -6,11 +6,12 @@ Collections:
 
 - `supply_stays` — stay records; taxonomy fields store option IDs.
 - `supply_options` — master options for stay types, hotel categories, room
-  options, and amenities (custom amenities are stored here too).
-- `supply_transports` — transport records (name, kind, driven by, capacity,
-  description, photo URL).
-- `supply_activities` — activity records (name, destination, category, start/end
-  location, duration in minutes, description, photo URLs).
+  options, amenities, transport kinds, transport driven-by options, and activity
+  categories (custom amenities are stored here too).
+- `supply_transports` — transport records (name, `kindId`, `drivenById`,
+  capacity, description, photo URL).
+- `supply_activities` — activity records (name, destination, `categoryId`,
+  start/end location, duration in minutes, description, photo URLs).
 
 ## Health
 
@@ -29,12 +30,90 @@ Checks that the HTTP process is running. Does not require the database.
 }
 ```
 
+## Supply options (`Supply`)
+
+Option categories: `stay_type`, `hotel_category`, `room_option`, `amenity`,
+`transport_kind`, `transport_driven_by`, `activity_category`.
+
+### `GET /supply/options`
+
+Returns all option groups for forms and the Supply Options page.
+
+**Response `200`**
+
+```json
+{
+  "data": {
+    "stayTypes": [{ "id": "…", "name": "Hotel" }],
+    "hotelCategories": [{ "id": "…", "name": "Premium" }],
+    "roomOptions": [{ "id": "…", "name": "Double Sharing" }],
+    "amenities": [{ "id": "…", "name": "Wifi" }],
+    "transportKinds": [{ "id": "…", "name": "Group Vehicle" }],
+    "transportDrivenBy": [{ "id": "…", "name": "Driver" }],
+    "activityCategories": [{ "id": "…", "name": "Sightseeing" }]
+  }
+}
+```
+
+### `POST /supply/options`
+
+Creates an option in a category. Names are trimmed, 1–60 chars, and unique per
+category (case-insensitive).
+
+**Request**
+
+```json
+{ "category": "activity_category", "name": "Pottery Workshop" }
+```
+
+**Response `201`**
+
+```json
+{ "data": { "id": "…", "category": "activity_category", "name": "Pottery Workshop" } }
+```
+
+- Duplicate name in the category → `409 SUPPLY_OPTION_NAME_TAKEN`.
+- Invalid category/name → `400` (`VALIDATION_ERROR` or `SUPPLY_OPTION_*` code).
+
+### `PATCH /supply/options/:id`
+
+Renames an option, keeping its id and category.
+
+**Request**
+
+```json
+{ "name": "Pottery & Clay Workshop" }
+```
+
+**Response `200`**
+
+```json
+{ "data": { "id": "…", "category": "activity_category", "name": "Pottery & Clay Workshop" } }
+```
+
+- Unknown id → `404 SUPPLY_OPTION_NOT_FOUND`.
+- Duplicate name in the category → `409 SUPPLY_OPTION_NAME_TAKEN`.
+
+### `DELETE /supply/options/:id`
+
+Deletes an unused option.
+
+**Response `200`**
+
+```json
+{ "data": { "id": "…" } }
+```
+
+- Unknown id → `404 SUPPLY_OPTION_NOT_FOUND`.
+- Referenced by a stay, transport, or activity → `409 SUPPLY_OPTION_IN_USE`.
+
 ## Stays (`Supply`)
 
 ### Stay body
 
 Used by `POST /supply/stays` and `PATCH /supply/stays/:id` (PATCH replaces the
-full payload). Taxonomy IDs come from `GET /supply/stays/options`.
+full payload). Taxonomy IDs come from `GET /supply/stays/options` (or the
+combined `GET /supply/options`).
 
 | Field                  | Type                          | Rules                                                                                                                                                                                                             |
 | ---------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -212,8 +291,8 @@ replaces the full payload).
 | Field         | Type    | Rules                                                                                                                     |
 | ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `name`        | string  | 2–120 chars                                                                                                               |
-| `kind`        | string  | `Group Vehicle`, `Car`, or `Bike`                                                                                         |
-| `drivenBy`    | string  | `Driver` or `Self`                                                                                                        |
+| `kindId`      | string  | existing option id in category `transport_kind` (seed values: Group Vehicle, Car, Bike)                                   |
+| `drivenById`  | string  | existing option id in category `transport_driven_by` (seed values: Driver, Self)                                          |
 | `capacity`    | integer | 1–1000                                                                                                                    |
 | `description` | string  | optional, max 1000 chars (default `""`)                                                                                   |
 | `photoUrl`    | string  | optional, empty or http(s) URL, max 500 chars; the form picks photos from the media gallery once the media service exists |
@@ -221,8 +300,8 @@ replaces the full payload).
 ```json
 {
   "name": "Himalayan Tempo Traveller",
-  "kind": "Group Vehicle",
-  "drivenBy": "Driver",
+  "kindId": "…",
+  "drivenById": "…",
   "capacity": 12,
   "description": "Push-back seating and roof carrier for mountain routes.",
   "photoUrl": "https://example.com/vehicle.jpg"
@@ -235,13 +314,13 @@ Paginated list, sorted by `name` then `id`.
 
 Query parameters (all optional):
 
-| Param      | Default | Notes                             |
-| ---------- | ------- | --------------------------------- |
-| `page`     | `1`     | integer ≥ 1                       |
-| `limit`    | `9`     | integer 1–50                      |
-| `q`        | —       | case-insensitive name search      |
-| `kind`     | —       | `Group Vehicle`, `Car`, or `Bike` |
-| `drivenBy` | —       | `Driver` or `Self`                |
+| Param        | Default | Notes                           |
+| ------------ | ------- | ------------------------------- |
+| `page`       | `1`     | integer ≥ 1                     |
+| `limit`      | `9`     | integer 1–50                    |
+| `q`          | —       | case-insensitive name search    |
+| `kindId`     | —       | `transport_kind` option id      |
+| `drivenById` | —       | `transport_driven_by` option id |
 
 **Response `200`**
 
@@ -251,8 +330,8 @@ Query parameters (all optional):
     {
       "id": "transport-himalayan-tempo-traveller",
       "name": "Himalayan Tempo Traveller",
-      "kind": "Group Vehicle",
-      "drivenBy": "Driver",
+      "kind": { "id": "…", "name": "Group Vehicle" },
+      "drivenBy": { "id": "…", "name": "Driver" },
       "capacity": 12,
       "description": "Push-back seating and roof carrier for mountain routes.",
       "photoUrl": "https://example.com/vehicle.jpg"
@@ -283,7 +362,8 @@ Replaces the transport payload and keeps the same id.
 ```
 
 - Unknown id → `404 TRANSPORT_NOT_FOUND`.
-- Invalid payload → `400` (`VALIDATION_ERROR` or a `TRANSPORT_*` domain code).
+- Invalid payload, unknown option id, or wrong-category option id → `400`
+  (`VALIDATION_ERROR` or a `TRANSPORT_*` domain code).
 
 ## Activities (`Supply`)
 
@@ -292,22 +372,22 @@ Replaces the transport payload and keeps the same id.
 Used by `POST /supply/activities` and `PATCH /supply/activities/:id` (PATCH
 replaces the full payload).
 
-| Field             | Type     | Rules                                                                                                                                      |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`            | string   | 2–120 chars                                                                                                                                |
-| `destination`     | string   | 1–80 chars (dropdown later via destination management)                                                                                     |
-| `category`        | string   | one of `Sightseeing`, `Excursion`, `Adventure`, `Experience`, `Culture`, `Food`, `Nightlife`, `Theme Park`, `Trek`, `Wildlife`, `Wellness` |
-| `startLocation`   | string   | 1–120 chars                                                                                                                                |
-| `endLocation`     | string   | 1–120 chars                                                                                                                                |
-| `durationMinutes` | integer  | `240` (Half Day, 4 Hrs) or `480` (Full Day, 8 Hrs); other values fail with `ACTIVITY_DURATION_INVALID`                                     |
-| `description`     | string   | optional, max 1000 chars (default `""`)                                                                                                    |
-| `photos`          | string[] | optional, max 20 http(s) URLs; the form picks photos from the media gallery once the media service exists                                  |
+| Field             | Type     | Rules                                                                                                                                                                           |
+| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`            | string   | 2–120 chars                                                                                                                                                                     |
+| `destination`     | string   | 1–80 chars (dropdown later via destination management)                                                                                                                          |
+| `categoryId`      | string   | existing option id in category `activity_category` (seed values: Sightseeing, Excursion, Adventure, Experience, Culture, Food, Nightlife, Theme Park, Trek, Wildlife, Wellness) |
+| `startLocation`   | string   | 1–120 chars                                                                                                                                                                     |
+| `endLocation`     | string   | 1–120 chars                                                                                                                                                                     |
+| `durationMinutes` | integer  | `240` (Half Day, 4 Hrs) or `480` (Full Day, 8 Hrs); other values fail with `ACTIVITY_DURATION_INVALID`                                                                          |
+| `description`     | string   | optional, max 1000 chars (default `""`)                                                                                                                                         |
+| `photos`          | string[] | optional, max 20 http(s) URLs; the form picks photos from the media gallery once the media service exists                                                                       |
 
 ```json
 {
   "name": "Kasauli Heritage Walk",
   "destination": "Himachal",
-  "category": "Sightseeing",
+  "categoryId": "…",
   "startLocation": "Mall Road, Kasauli",
   "endLocation": "Gilbert Trail, Kasauli",
   "durationMinutes": 240,
@@ -322,14 +402,14 @@ Paginated list, sorted by `name` then `id`.
 
 Query parameters (all optional):
 
-| Param             | Default | Notes                          |
-| ----------------- | ------- | ------------------------------ |
-| `page`            | `1`     | integer ≥ 1                    |
-| `limit`           | `9`     | integer 1–50                   |
-| `q`               | —       | case-insensitive name search   |
-| `destination`     | —       | exact match                    |
-| `category`        | —       | one of the activity categories |
-| `durationMinutes` | —       | `240` or `480`                 |
+| Param             | Default | Notes                         |
+| ----------------- | ------- | ----------------------------- |
+| `page`            | `1`     | integer ≥ 1                   |
+| `limit`           | `9`     | integer 1–50                  |
+| `q`               | —       | case-insensitive name search  |
+| `destination`     | —       | exact match                   |
+| `categoryId`      | —       | `activity_category` option id |
+| `durationMinutes` | —       | `240` or `480`                |
 
 **Response `200`**
 
@@ -340,7 +420,7 @@ Query parameters (all optional):
       "id": "activity-kasauli-heritage-walk",
       "name": "Kasauli Heritage Walk",
       "destination": "Himachal",
-      "category": "Sightseeing",
+      "category": { "id": "…", "name": "Sightseeing" },
       "startLocation": "Mall Road, Kasauli",
       "endLocation": "Gilbert Trail, Kasauli",
       "durationMinutes": 240,
@@ -382,8 +462,8 @@ Replaces the activity payload and keeps the same id.
 ```
 
 - Unknown id → `404 ACTIVITY_NOT_FOUND`.
-- Invalid payload/duration → `400` (`VALIDATION_ERROR` or an `ACTIVITY_*` domain
-  code).
+- Invalid payload/duration/unknown option id → `400` (`VALIDATION_ERROR` or an
+  `ACTIVITY_*` domain code).
 
 ## Error envelope
 

@@ -5,7 +5,7 @@ function makeActivityInput(overrides: Partial<ActivityInput> = {}): ActivityInpu
   return {
     name: 'Kasauli Heritage Walk',
     destination: 'Himachal',
-    category: 'Sightseeing',
+    categoryId: 'activity-category-sightseeing',
     startLocation: 'Mall Road, Kasauli',
     endLocation: 'Gilbert Trail, Kasauli',
     durationMinutes: 240,
@@ -33,7 +33,7 @@ describe('Activity entity', () => {
       id: 'activity-1',
       name: 'Kasauli Heritage Walk',
       destination: 'Himachal',
-      category: 'Sightseeing',
+      categoryId: 'activity-category-sightseeing',
       startLocation: 'Mall Road, Kasauli',
       endLocation: 'Gilbert Trail, Kasauli',
       durationMinutes: 240,
@@ -59,12 +59,9 @@ describe('Activity entity', () => {
     expect(() =>
       Activity.create(makeActivityInput({ destination: '' }), 'activity-1'),
     ).toThrowError(/Destination/);
-    expect(() =>
-      Activity.create(
-        makeActivityInput({ category: 'Shopping' as ActivityInput['category'] }),
-        'activity-1',
-      ),
-    ).toThrowError(/category/);
+    expect(() => Activity.create(makeActivityInput({ categoryId: '' }), 'activity-1')).toThrowError(
+      /category/,
+    );
     expect(() =>
       Activity.create(makeActivityInput({ startLocation: '' }), 'activity-1'),
     ).toThrowError(/Start location/);

@@ -1,17 +1,17 @@
 import { ValidationError } from '../../errors/application.error.js';
-import type { StayOptionDTO } from '../../dtos/stay-option.dto.js';
-import { toStayOptionDTO } from '../../mappers/stay-option.mapper.js';
+import type { SupplyOptionRefDTO } from '../../dtos/supply-option.dto.js';
+import { toSupplyOptionRefDTO } from '../../mappers/supply-option.mapper.js';
 import type { IdGenerator } from '../../ports/id-generator.port.js';
-import { StayOption } from '../../../domain/entities/stay-option.entity.js';
-import type { StayOptionRepository } from '../../../domain/repositories/stay-option.repository.js';
+import { SupplyOption } from '../../../domain/entities/supply-option.entity.js';
+import type { SupplyOptionRepository } from '../../../domain/repositories/supply-option.repository.js';
 
 export class CreateAmenityUseCase {
   constructor(
-    private readonly options: StayOptionRepository,
+    private readonly options: SupplyOptionRepository,
     private readonly ids: IdGenerator,
   ) {}
 
-  async execute(name: string): Promise<StayOptionDTO> {
+  async execute(name: string): Promise<SupplyOptionRefDTO> {
     const trimmed = typeof name === 'string' ? name.trim() : '';
     if (trimmed.length < 1 || trimmed.length > 60) {
       throw new ValidationError(
@@ -22,11 +22,11 @@ export class CreateAmenityUseCase {
 
     const existing = await this.options.findByName('amenity', trimmed);
     if (existing) {
-      return toStayOptionDTO(existing);
+      return toSupplyOptionRefDTO(existing);
     }
 
-    const option = StayOption.create({ category: 'amenity', name: trimmed }, this.ids.generate());
+    const option = SupplyOption.create({ category: 'amenity', name: trimmed }, this.ids.generate());
     const saved = await this.options.save(option);
-    return toStayOptionDTO(saved);
+    return toSupplyOptionRefDTO(saved);
   }
 }

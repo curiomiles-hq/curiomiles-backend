@@ -3,31 +3,31 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type {
-  StayOption,
-  StayOptionCategory,
-} from '../../src/domain/entities/stay-option.entity.js';
+  SupplyOption,
+  SupplyOptionCategory,
+} from '../../src/domain/entities/supply-option.entity.js';
 import { loadEnv } from '../../src/infrastructure/config/env.js';
 import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../../src/infrastructure/database/mongoose/connection.js';
-import { StayOptionModel } from '../../src/infrastructure/database/mongoose/models/stay-option.model.js';
+import { SupplyOptionModel } from '../../src/infrastructure/database/mongoose/models/supply-option.model.js';
 import { StayModel } from '../../src/infrastructure/database/mongoose/models/stay.model.js';
-import { MongooseStayOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-stay-option.repository.js';
+import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { CryptoIdGenerator } from '../../src/infrastructure/id/crypto-id-generator.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
 import { buildContainer } from '../../src/main/container.js';
-import { seedStayOptions, stayOptionKey } from '../../src/main/stay-option-seed.js';
+import { seedSupplyOptions, supplyOptionKey } from '../../src/main/supply-option-seed.js';
 
 describe('Stays HTTP API', () => {
   let mongo: MongoMemoryServer | undefined;
   let app: Express;
-  let options: Map<string, StayOption>;
+  let options: Map<string, SupplyOption>;
   let basePayload: Record<string, unknown>;
 
-  function optionId(category: StayOptionCategory, name: string): string {
-    return options.get(stayOptionKey(category, name))!.id;
+  function optionId(category: SupplyOptionCategory, name: string): string {
+    return options.get(supplyOptionKey(category, name))!.id;
   }
 
   beforeAll(async () => {
@@ -43,9 +43,12 @@ describe('Stays HTTP API', () => {
 
     await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
     await StayModel.init();
-    await StayOptionModel.init();
+    await SupplyOptionModel.init();
 
-    options = await seedStayOptions(new MongooseStayOptionRepository(), new CryptoIdGenerator());
+    options = await seedSupplyOptions(
+      new MongooseSupplyOptionRepository(),
+      new CryptoIdGenerator(),
+    );
 
     basePayload = {
       name: 'The Kasauli Pines',
@@ -118,7 +121,7 @@ describe('Stays HTTP API', () => {
     expect(existingAmenity.status).toBe(201);
     expect(existingAmenity.body.data.id).toBe(createdAmenity.body.data.id);
 
-    const storedAmenity = await StayOptionModel.findOne({
+    const storedAmenity = await SupplyOptionModel.findOne({
       id: createdAmenity.body.data.id,
     }).lean();
     expect(storedAmenity).toMatchObject({

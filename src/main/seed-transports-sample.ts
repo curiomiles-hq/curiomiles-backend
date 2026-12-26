@@ -4,9 +4,21 @@ import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
+import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { MongooseTransportRepository } from '../infrastructure/database/mongoose/repositories/mongoose-transport.repository.js';
+import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
+import { ensureSupplyOption, seedSupplyOptions } from './supply-option-seed.js';
 
-const SAMPLE_TRANSPORTS: Array<{ id: string; input: TransportInput }> = [
+interface LegacyTransportInput {
+  name: string;
+  kind: string;
+  drivenBy: string;
+  capacity: number;
+  description: string;
+  photoUrl: string;
+}
+
+const SAMPLE_TRANSPORTS: Array<{ id: string; input: LegacyTransportInput }> = [
   {
     id: 'transport-himalayan-tempo-traveller',
     input: {
@@ -96,8 +108,36 @@ async function seed(): Promise<void> {
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
 
   const transportRepository = new MongooseTransportRepository();
+  const optionRepository = new MongooseSupplyOptionRepository();
+  const idGenerator = new CryptoIdGenerator();
+  const options = await seedSupplyOptions(optionRepository, idGenerator);
+
   for (const sample of SAMPLE_TRANSPORTS) {
-    await transportRepository.save(Transport.create(sample.input, sample.id));
+    const input: TransportInput = {
+      name: sample.input.name,
+      kindId: (
+        await ensureSupplyOption(
+          optionRepository,
+          idGenerator,
+          options,
+          'transport_kind',
+          sample.input.kind,
+        )
+      ).id,
+      drivenById: (
+        await ensureSupplyOption(
+          optionRepository,
+          idGenerator,
+          options,
+          'transport_driven_by',
+          sample.input.drivenBy,
+        )
+      ).id,
+      capacity: sample.input.capacity,
+      description: sample.input.description,
+      photoUrl: sample.input.photoUrl,
+    };
+    await transportRepository.save(Transport.create(input, sample.id));
   }
 
   process.stdout.write(

@@ -19,11 +19,11 @@ export class MongooseTransportRepository implements TransportRepository {
     if (query.q) {
       filter.name = { $regex: escapeRegex(query.q), $options: 'i' };
     }
-    if (query.kind) {
-      filter.kind = query.kind;
+    if (query.kindId) {
+      filter.kindId = query.kindId;
     }
-    if (query.drivenBy) {
-      filter.drivenBy = query.drivenBy;
+    if (query.drivenById) {
+      filter.drivenById = query.drivenById;
     }
 
     const skip = (query.page - 1) * query.limit;

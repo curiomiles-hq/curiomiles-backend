@@ -1,11 +1,11 @@
-import type { Transport, TransportDrivenBy, TransportKind } from '../entities/transport.entity.js';
+import type { Transport } from '../entities/transport.entity.js';
 
 export interface TransportListQuery {
   page: number;
   limit: number;
   q?: string;
-  kind?: TransportKind;
-  drivenBy?: TransportDrivenBy;
+  kindId?: string;
+  drivenById?: string;
 }
 
 export interface TransportListPage {

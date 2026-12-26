@@ -1,10 +1,10 @@
-import type { ActivityCategory } from '../../domain/entities/activity.entity.js';
+import type { SupplyOptionRefDTO } from './supply-option.dto.js';
 
 export interface ActivityDTO {
   id: string;
   name: string;
   destination: string;
-  category: ActivityCategory;
+  category: SupplyOptionRefDTO;
   startLocation: string;
   endLocation: string;
   durationMinutes: number;

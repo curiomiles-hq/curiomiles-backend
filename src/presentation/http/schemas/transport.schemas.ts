@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { TRANSPORT_DRIVEN_BY, TRANSPORT_KINDS } from '../../../domain/entities/transport.entity.js';
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -10,10 +9,12 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
+const optionIdSchema = z.string().trim().min(1).max(100);
+
 export const transportBodySchema = z.object({
   name: z.string().trim().min(2).max(120),
-  kind: z.enum(TRANSPORT_KINDS),
-  drivenBy: z.enum(TRANSPORT_DRIVEN_BY),
+  kindId: optionIdSchema,
+  drivenById: optionIdSchema,
   capacity: z.number().int().min(1).max(1000),
   description: z.string().trim().max(1000).default(''),
   photoUrl: z
@@ -44,6 +45,6 @@ export const listTransportsQuerySchema = z.object({
   page: defaultedQueryValue(z.coerce.number().int().min(1).default(1)),
   limit: defaultedQueryValue(z.coerce.number().int().min(1).max(50).default(9)),
   q: optionalQueryValue(z.string().trim().max(120)),
-  kind: optionalQueryValue(z.enum(TRANSPORT_KINDS)),
-  drivenBy: optionalQueryValue(z.enum(TRANSPORT_DRIVEN_BY)),
+  kindId: optionalQueryValue(optionIdSchema),
+  drivenById: optionalQueryValue(optionIdSchema),
 });

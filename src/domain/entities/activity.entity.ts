@@ -1,20 +1,5 @@
 import { DomainError } from '../errors/domain.error.js';
 
-export const ACTIVITY_CATEGORIES = [
-  'Sightseeing',
-  'Excursion',
-  'Adventure',
-  'Experience',
-  'Culture',
-  'Food',
-  'Nightlife',
-  'Theme Park',
-  'Trek',
-  'Wildlife',
-  'Wellness',
-] as const;
-export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
-
 /** Duration options stored in minutes: Half Day (4 Hrs) and Full Day (8 Hrs). */
 export const ACTIVITY_DURATIONS = [240, 480] as const;
 export type ActivityDurationMinutes = (typeof ACTIVITY_DURATIONS)[number];
@@ -23,7 +8,7 @@ export interface ActivityProps {
   id: string;
   name: string;
   destination: string;
-  category: ActivityCategory;
+  categoryId: string;
   startLocation: string;
   endLocation: string;
   durationMinutes: number;
@@ -59,7 +44,8 @@ function normalizeActivityInput(input: ActivityInput): ActivityInput {
     );
   }
 
-  if (!ACTIVITY_CATEGORIES.includes(input.category)) {
+  const categoryId = typeof input.categoryId === 'string' ? input.categoryId.trim() : '';
+  if (categoryId.length < 1 || categoryId.length > 100) {
     throw new DomainError('Choose a valid activity category.', 'ACTIVITY_CATEGORY_INVALID');
   }
 
@@ -114,7 +100,7 @@ function normalizeActivityInput(input: ActivityInput): ActivityInput {
   return {
     name,
     destination,
-    category: input.category,
+    categoryId,
     startLocation,
     endLocation,
     durationMinutes: input.durationMinutes,

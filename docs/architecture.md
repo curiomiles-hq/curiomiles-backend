@@ -19,20 +19,21 @@ The rule is enforced by ESLint `import/no-restricted-paths` zones in
 src/
 ├── domain/
 │   ├── entities/stay.entity.ts              # Stay invariants + validation
-│   ├── entities/stay-option.entity.ts       # Supply option master records
+│   ├── entities/supply-option.entity.ts     # Supply option master records
 │   ├── entities/transport.entity.ts         # Transport invariants + validation
 │   ├── entities/activity.entity.ts          # Activity invariants + validation
-│   ├── repositories/{stay,stay-option,transport,activity}.repository.ts
+│   ├── repositories/{stay,supply-option,transport,activity}.repository.ts
 │   └── errors/domain.error.ts               # transport-agnostic business errors
 ├── application/
-│   ├── dtos/{stay,stay-option,transport,activity}.dto.ts
-│   ├── mappers/{stay,stay-option,transport,activity}.mapper.ts
-│   ├── services/stay-option-validator.ts    # validates option ids by category
+│   ├── dtos/{stay,supply-option,transport,activity}.dto.ts
+│   ├── mappers/{stay,supply-option,transport,activity}.mapper.ts
+│   ├── services/supply-option-validator.ts  # validates option ids by category
 │   ├── ports/id-generator.port.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
 │   ├── use-cases/transports/{list,create,update}-transport.use-case.ts
 │   ├── use-cases/activities/{list,create,update}-activity.use-case.ts
+│   ├── use-cases/supply-options/{list,create,update,delete}-supply-option.use-case.ts
 │   └── errors/application.error.ts          # use-case errors mapped to HTTP
 ├── infrastructure/
 │   ├── config/env.ts                        # Zod-validated environment
@@ -40,23 +41,25 @@ src/
 │   ├── id/crypto-id-generator.ts            # UUID id generator
 │   └── database/mongoose/
 │       ├── connection.ts                    # connect/disconnect helpers
-│       ├── models/{stay,stay-option,transport,activity}.model.ts
-│       ├── mappers/{stay,stay-option,transport,activity}.mapper.ts
-│       └── repositories/mongoose-{stay,stay-option,transport,activity}.repository.ts
+│       ├── models/{stay,supply-option,transport,activity}.model.ts
+│       ├── mappers/{stay,supply-option,transport,activity}.mapper.ts
+│       └── repositories/mongoose-{stay,supply-option,transport,activity}.repository.ts
 ├── presentation/http/
-│   ├── controllers/{stay,transport,activity}.controller.ts
-│   ├── schemas/{stay,transport,activity}.schemas.ts
-│   ├── routes/{api,stay,transport,activity}.routes.ts
+│   ├── controllers/{stay,transport,activity,supply-option}.controller.ts
+│   ├── schemas/{stay,transport,activity,supply-option}.schemas.ts
+│   ├── routes/{api,stay,transport,activity,supply-option}.routes.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 ├── main/
 │   ├── container.ts                         # ports → adapters → use cases
 │   ├── app.ts                               # Express app factory (testable)
 │   ├── server.ts                            # Bootstrap + graceful shutdown
-│   ├── stay-option-seed.ts                  # Standard option seeds
+│   ├── supply-option-seed.ts                # Standard option seeds (all categories)
 │   ├── seed-stays-sample.ts                 # Sample options + stays seed
 │   ├── seed-transports-sample.ts            # Sample transports seed
 │   ├── seed-activities-sample.ts            # Sample activities seed
-│   └── migrate-stays-to-option-ids.ts       # Legacy name → option id migration
+│   ├── migrate-stays-to-option-ids.ts       # Legacy stay names → option ids
+│   ├── migrate-transports-to-option-ids.ts  # Legacy transport enums → option ids
+│   └── migrate-activities-to-option-ids.ts  # Legacy activity categories → option ids
 └── server.ts                                # Vercel serverless entrypoint
 ```
 
@@ -100,12 +103,12 @@ The base app also exposes `GET /health`, which does not touch MongoDB.
 ## Composition root
 
 `src/main/container.ts` constructs `MongooseStayRepository`,
-`MongooseStayOptionRepository`, `MongooseTransportRepository`,
+`MongooseSupplyOptionRepository`, `MongooseTransportRepository`,
 `MongooseActivityRepository`, `CryptoIdGenerator`, stay/option/transport/
-activity use cases, `StayController`, `TransportController`, and
-`ActivityController`, then `createApp` injects the controllers into the API
-router. No other layer instantiates adapters. New modules extend the container
-and router.
+activity/supply-option use cases, `StayController`, `TransportController`,
+`ActivityController`, and `SupplyOptionController`, then `createApp` injects
+the controllers into the API router. No other layer instantiates adapters. New
+modules extend the container and router.
 
 ## Configuration and observability
 
@@ -120,24 +123,26 @@ and router.
 
 - MongoDB collection `supply_stays` stores stays; photos are embedded
   subdocuments with `url`, `tag`, and optional `alt`.
-- MongoDB collection `supply_options` stores the option masters for stay
-  types, hotel categories, room options, and amenities. Stays reference them
-  by ids (`typeId`, `hotelCategoryId`, `roomOptionIds`, `amenityIds`); custom
-  amenities are created in this collection through
-  `POST /api/v1/supply/stays/amenities`.
-- Sample data: `npm run seed:stays-sample` seeds option masters and upserts 12
-  stays for Himachal, Ladakh, Spiti, and Uttarakhand.
-  `npm run migrate:stays-options` rewrites legacy stays that stored option
-  names into option ids (creating any missing options).
+- MongoDB collection `supply_options` stores option masters across categories
+  `stay_type`, `hotel_category`, `room_option`, `amenity`, `transport_kind`,
+  `transport_driven_by`, and `activity_category`. Stays
+  (`typeId`/`hotelCategoryId`/`roomOptionIds`/`amenityIds`), transports
+  (`kindId`/`drivenById`), and activities (`categoryId`) reference them by id;
+  custom amenities are created through `POST /api/v1/supply/stays/amenities`,
+  and all categories are managed through `/api/v1/supply/options`.
+- Sample data: `npm run seed:stays-sample` seeds all option masters and upserts
+  12 stays for Himachal, Ladakh, Spiti, and Uttarakhand. Legacy name-based
+  documents are rewritten into option ids by `npm run migrate:stays-options`,
+  `npm run migrate:transports-options`, and
+  `npm run migrate:activities-options`.
 - Destination and location will become dropdowns backed by the future
   destination management system; until then they are strings with facet-driven
   filters.
 - MongoDB collection `supply_transports` stores transport records with `name`,
-  `kind` (`Group Vehicle`/`Car`/`Bike`), `drivenBy` (`Driver`/`Self`),
-  `capacity`, `description`, and `photoUrl`. `npm run seed:transports-sample`
-  upserts 6 sample transports.
+  `kindId`, `drivenById`, `capacity`, `description`, and `photoUrl`.
+  `npm run seed:transports-sample` upserts 6 sample transports.
 - MongoDB collection `supply_activities` stores activity records with `name`,
-  `destination`, `category`, `startLocation`, `endLocation`,
+  `destination`, `categoryId`, `startLocation`, `endLocation`,
   `durationMinutes` (`240` Half Day / `480` Full Day), `description`, and
   `photos`. `npm run seed:activities-sample` upserts 13 sample activities.
 - Photo URLs (stay photos, transport `photoUrl`, and activity `photos`) are
@@ -150,7 +155,8 @@ and router.
 - Unit tests (`tests/unit/`) cover config and `Stay`/`Transport`/`Activity`
   entity validation without I/O.
 - Integration tests (`tests/integration/`) use Supertest against `createApp`
-  and an in-memory MongoDB (`mongodb-memory-server`) for stays routes.
+  and an in-memory MongoDB (`mongodb-memory-server`) for stays, transports,
+  activities, and supply options routes.
 - `tests/support/` is available for shared fakes/fixtures as features grow.
 
 ## Decisions

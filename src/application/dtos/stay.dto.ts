@@ -1,6 +1,6 @@
 import type { PhotoTag, StayStatus } from '../../domain/entities/stay.entity.js';
 
-export interface StayOptionRefDTO {
+export interface SupplyOptionRefDTO {
   id: string;
   name: string;
 }
@@ -16,12 +16,12 @@ export interface StayDTO {
   name: string;
   destination: string;
   location: string;
-  type: StayOptionRefDTO;
-  hotelCategory: StayOptionRefDTO;
+  type: SupplyOptionRefDTO;
+  hotelCategory: SupplyOptionRefDTO;
   starRating: number;
-  roomOptions: StayOptionRefDTO[];
+  roomOptions: SupplyOptionRefDTO[];
   mapPinUrl: string;
-  amenities: StayOptionRefDTO[];
+  amenities: SupplyOptionRefDTO[];
   photos: StayPhotoDTO[];
   status: StayStatus;
   vendorPocName: string;

@@ -2,20 +2,32 @@ import type { Express } from 'express';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type {
+  SupplyOption,
+  SupplyOptionCategory,
+} from '../../src/domain/entities/supply-option.entity.js';
 import { loadEnv } from '../../src/infrastructure/config/env.js';
 import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../../src/infrastructure/database/mongoose/connection.js';
 import { TransportModel } from '../../src/infrastructure/database/mongoose/models/transport.model.js';
+import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
+import { CryptoIdGenerator } from '../../src/infrastructure/id/crypto-id-generator.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
 import { buildContainer } from '../../src/main/container.js';
+import { seedSupplyOptions, supplyOptionKey } from '../../src/main/supply-option-seed.js';
 
 describe('Transports HTTP API', () => {
   let mongo: MongoMemoryServer | undefined;
   let app: Express;
+  let options: Map<string, SupplyOption>;
   let basePayload: Record<string, unknown>;
+
+  function optionId(category: SupplyOptionCategory, name: string): string {
+    return options.get(supplyOptionKey(category, name))!.id;
+  }
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
@@ -31,10 +43,15 @@ describe('Transports HTTP API', () => {
     await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
     await TransportModel.init();
 
+    options = await seedSupplyOptions(
+      new MongooseSupplyOptionRepository(),
+      new CryptoIdGenerator(),
+    );
+
     basePayload = {
       name: 'Himalayan Tempo Traveller',
-      kind: 'Group Vehicle',
-      drivenBy: 'Driver',
+      kindId: optionId('transport_kind', 'Group Vehicle'),
+      drivenById: optionId('transport_driven_by', 'Driver'),
       capacity: 12,
       description: 'Comfortable group vehicle for hill routes.',
       photoUrl: 'https://example.com/vehicle.jpg',
@@ -61,11 +78,18 @@ describe('Transports HTTP API', () => {
     return response.body.data as Record<string, unknown>;
   }
 
-  it('creates a transport and lists it with pagination meta', async () => {
+  it('creates a transport and lists it with resolved option references and pagination meta', async () => {
     const created = await createTransport();
 
     expect(typeof created.id).toBe('string');
-    expect(created).toMatchObject(basePayload);
+    expect(created).toMatchObject({
+      name: 'Himalayan Tempo Traveller',
+      kind: { id: optionId('transport_kind', 'Group Vehicle'), name: 'Group Vehicle' },
+      drivenBy: { id: optionId('transport_driven_by', 'Driver'), name: 'Driver' },
+      capacity: 12,
+      description: 'Comfortable group vehicle for hill routes.',
+      photoUrl: 'https://example.com/vehicle.jpg',
+    });
 
     const listResponse = await request(app).get('/api/v1/supply/transports');
 
@@ -81,23 +105,27 @@ describe('Transports HTTP API', () => {
   });
 
   it('filters by query params and paginates results', async () => {
+    const carKindId = optionId('transport_kind', 'Car');
+    const bikeKindId = optionId('transport_kind', 'Bike');
+    const selfDrivenById = optionId('transport_driven_by', 'Self');
+
     await createTransport({ name: 'Alpha Van' });
     await createTransport({
       name: 'Beta Car',
-      kind: 'Car',
-      drivenBy: 'Driver',
+      kindId: carKindId,
+      drivenById: optionId('transport_driven_by', 'Driver'),
       capacity: 6,
     });
     await createTransport({
       name: 'Gamma Bike',
-      kind: 'Bike',
-      drivenBy: 'Self',
+      kindId: bikeKindId,
+      drivenById: selfDrivenById,
       capacity: 2,
     });
     await createTransport({
       name: 'Delta Scooter',
-      kind: 'Bike',
-      drivenBy: 'Self',
+      kindId: bikeKindId,
+      drivenById: selfDrivenById,
       capacity: 2,
       description: '',
       photoUrl: '',
@@ -126,7 +154,9 @@ describe('Transports HTTP API', () => {
       'Delta Scooter',
     ]);
 
-    const byKind = await request(app).get('/api/v1/supply/transports').query({ kind: 'Bike' });
+    const byKind = await request(app)
+      .get('/api/v1/supply/transports')
+      .query({ kindId: bikeKindId });
     expect(byKind.body.data.map((item: { name: string }) => item.name)).toEqual([
       'Delta Scooter',
       'Gamma Bike',
@@ -134,7 +164,7 @@ describe('Transports HTTP API', () => {
 
     const byDrivenBy = await request(app)
       .get('/api/v1/supply/transports')
-      .query({ drivenBy: 'Self', kind: 'Bike' });
+      .query({ drivenById: selfDrivenById, kindId: bikeKindId });
     expect(byDrivenBy.body.data.map((item: { name: string }) => item.name)).toEqual([
       'Delta Scooter',
       'Gamma Bike',
@@ -142,20 +172,24 @@ describe('Transports HTTP API', () => {
 
     const combined = await request(app)
       .get('/api/v1/supply/transports')
-      .query({ drivenBy: 'Driver', kind: 'Car' });
+      .query({
+        drivenById: optionId('transport_driven_by', 'Driver'),
+        kindId: carKindId,
+      });
     expect(combined.body.data.map((item: { name: string }) => item.name)).toEqual(['Beta Car']);
   });
 
   it('updates a transport and returns TRANSPORT_NOT_FOUND for unknown ids', async () => {
     const created = await createTransport();
     const id = created.id as string;
+    const selfDrivenById = optionId('transport_driven_by', 'Self');
 
     const updateResponse = await request(app)
       .patch(`/api/v1/supply/transports/${id}`)
       .send({
         ...basePayload,
         name: 'Updated Tempo Traveller',
-        drivenBy: 'Self',
+        drivenById: selfDrivenById,
         capacity: 14,
         description: 'Updated description.',
       });
@@ -164,7 +198,7 @@ describe('Transports HTTP API', () => {
     expect(updateResponse.body.data).toMatchObject({
       id,
       name: 'Updated Tempo Traveller',
-      drivenBy: 'Self',
+      drivenBy: { id: selfDrivenById, name: 'Self' },
       capacity: 14,
       description: 'Updated description.',
     });
@@ -173,7 +207,7 @@ describe('Transports HTTP API', () => {
     expect(listResponse.body.data[0]).toMatchObject({
       id,
       name: 'Updated Tempo Traveller',
-      drivenBy: 'Self',
+      drivenBy: { id: selfDrivenById, name: 'Self' },
       capacity: 14,
     });
 
@@ -187,22 +221,39 @@ describe('Transports HTTP API', () => {
     });
   });
 
-  it('rejects invalid payloads and query filters', async () => {
+  it('rejects invalid payloads, unknown option ids, and wrong-category option ids', async () => {
     const missingName = await request(app)
       .post('/api/v1/supply/transports')
       .send({ ...basePayload, name: '' });
     expect(missingName.status).toBe(400);
     expect(missingName.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
 
-    const badKind = await request(app)
+    const unknownKind = await request(app)
       .post('/api/v1/supply/transports')
-      .send({ ...basePayload, kind: 'Truck' });
-    expect(badKind.status).toBe(400);
+      .send({ ...basePayload, kindId: 'missing-kind' });
+    expect(unknownKind.status).toBe(400);
+    expect(unknownKind.body).toMatchObject({
+      error: { code: 'TRANSPORT_KIND_INVALID' },
+    });
 
-    const badDrivenBy = await request(app)
+    const wrongCategoryKind = await request(app)
       .post('/api/v1/supply/transports')
-      .send({ ...basePayload, drivenBy: 'Pilot' });
-    expect(badDrivenBy.status).toBe(400);
+      .send({ ...basePayload, kindId: optionId('activity_category', 'Sightseeing') });
+    expect(wrongCategoryKind.status).toBe(400);
+    expect(wrongCategoryKind.body).toMatchObject({
+      error: { code: 'TRANSPORT_KIND_INVALID' },
+    });
+
+    const unknownDrivenBy = await request(app)
+      .post('/api/v1/supply/transports')
+      .send({
+        ...basePayload,
+        drivenById: optionId('transport_kind', 'Car'),
+      });
+    expect(unknownDrivenBy.status).toBe(400);
+    expect(unknownDrivenBy.body).toMatchObject({
+      error: { code: 'TRANSPORT_DRIVEN_BY_INVALID' },
+    });
 
     const badCapacity = await request(app)
       .post('/api/v1/supply/transports')
@@ -213,8 +264,5 @@ describe('Transports HTTP API', () => {
       .post('/api/v1/supply/transports')
       .send({ ...basePayload, photoUrl: 'not-a-url' });
     expect(badPhoto.status).toBe(400);
-
-    const badQuery = await request(app).get('/api/v1/supply/transports').query({ kind: 'Truck' });
-    expect(badQuery.status).toBe(400);
   });
 });

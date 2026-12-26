@@ -4,6 +4,7 @@ import type {
   TransportListQuery,
   TransportRepository,
 } from '../../../domain/repositories/transport.repository.js';
+import type { SupplyOptionRepository } from '../../../domain/repositories/supply-option.repository.js';
 
 export interface ListTransportsResult {
   items: TransportDTO[];
@@ -11,12 +12,20 @@ export interface ListTransportsResult {
 }
 
 export class ListTransportsUseCase {
-  constructor(private readonly transports: TransportRepository) {}
+  constructor(
+    private readonly transports: TransportRepository,
+    private readonly options: SupplyOptionRepository,
+  ) {}
 
   async execute(query: TransportListQuery): Promise<ListTransportsResult> {
-    const { items, total } = await this.transports.list(query);
+    const [{ items, total }, optionList] = await Promise.all([
+      this.transports.list(query),
+      this.options.listAll(),
+    ]);
+    const optionsById = new Map(optionList.map((option) => [option.id, option]));
+
     return {
-      items: items.map(toTransportDTO),
+      items: items.map((transport) => toTransportDTO(transport, optionsById)),
       meta: {
         page: query.page,
         limit: query.limit,

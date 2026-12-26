@@ -10,9 +10,13 @@ import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
-import { MongooseStayOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-stay-option.repository.js';
+import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { MongooseStayRepository } from '../infrastructure/database/mongoose/repositories/mongoose-stay.repository.js';
-import { ensureStayOption, seedStayOptions, STAY_OPTION_SEEDS } from './stay-option-seed.js';
+import {
+  ensureSupplyOption,
+  seedSupplyOptions,
+  SUPPLY_OPTION_SEEDS,
+} from './supply-option-seed.js';
 
 const IMG = {
   resort:
@@ -428,18 +432,18 @@ async function seed(): Promise<void> {
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
 
   const stayRepository = new MongooseStayRepository();
-  const optionRepository = new MongooseStayOptionRepository();
+  const optionRepository = new MongooseSupplyOptionRepository();
   const idGenerator = new CryptoIdGenerator();
-  const options = await seedStayOptions(optionRepository, idGenerator);
+  const options = await seedSupplyOptions(optionRepository, idGenerator);
 
   for (const sample of SAMPLE_STAYS) {
     const { type, hotelCategory, roomOptions, amenities, ...rest } = sample.input;
     const input: StayInput = {
       ...rest,
-      typeId: (await ensureStayOption(optionRepository, idGenerator, options, 'stay_type', type))
+      typeId: (await ensureSupplyOption(optionRepository, idGenerator, options, 'stay_type', type))
         .id,
       hotelCategoryId: (
-        await ensureStayOption(
+        await ensureSupplyOption(
           optionRepository,
           idGenerator,
           options,
@@ -450,14 +454,14 @@ async function seed(): Promise<void> {
       roomOptionIds: await Promise.all(
         roomOptions.map(
           async (name) =>
-            (await ensureStayOption(optionRepository, idGenerator, options, 'room_option', name))
+            (await ensureSupplyOption(optionRepository, idGenerator, options, 'room_option', name))
               .id,
         ),
       ),
       amenityIds: await Promise.all(
         amenities.map(
           async (name) =>
-            (await ensureStayOption(optionRepository, idGenerator, options, 'amenity', name)).id,
+            (await ensureSupplyOption(optionRepository, idGenerator, options, 'amenity', name)).id,
         ),
       ),
     };
@@ -465,7 +469,7 @@ async function seed(): Promise<void> {
   }
 
   process.stdout.write(
-    `Seeded ${Object.keys(STAY_OPTION_SEEDS).length} option groups and ${SAMPLE_STAYS.length} stays into ${env.MONGODB_DB_NAME}.\n`,
+    `Seeded ${Object.keys(SUPPLY_OPTION_SEEDS).length} option groups and ${SAMPLE_STAYS.length} stays into ${env.MONGODB_DB_NAME}.\n`,
   );
   await disconnectFromDatabase();
 }

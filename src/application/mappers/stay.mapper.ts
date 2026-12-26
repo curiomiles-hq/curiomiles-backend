@@ -1,10 +1,10 @@
-import type { StayDTO, StayOptionRefDTO } from '../dtos/stay.dto.js';
+import type { StayDTO, SupplyOptionRefDTO } from '../dtos/stay.dto.js';
 import type { Stay } from '../../domain/entities/stay.entity.js';
-import type { StayOption } from '../../domain/entities/stay-option.entity.js';
+import type { SupplyOption } from '../../domain/entities/supply-option.entity.js';
 
-export function toStayDTO(stay: Stay, optionsById: Map<string, StayOption>): StayDTO {
+export function toStayDTO(stay: Stay, optionsById: Map<string, SupplyOption>): StayDTO {
   const props = stay.toProps();
-  const toRef = (id: string): StayOptionRefDTO => ({
+  const toRef = (id: string): SupplyOptionRefDTO => ({
     id,
     name: optionsById.get(id)?.name ?? 'Unknown',
   });

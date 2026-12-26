@@ -5,6 +5,9 @@ import {
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
 import { MongooseActivityRepository } from '../infrastructure/database/mongoose/repositories/mongoose-activity.repository.js';
+import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
+import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
+import { ensureSupplyOption, seedSupplyOptions } from './supply-option-seed.js';
 
 const IMG = {
   walk: 'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=800&q=80',
@@ -28,7 +31,18 @@ const IMG = {
     'https://images.unsplash.com/photo-1549366021-9f761d450615?auto=format&fit=crop&w=800&q=80',
 } as const;
 
-const SAMPLE_ACTIVITIES: Array<{ id: string; input: ActivityInput }> = [
+interface LegacyActivityInput {
+  name: string;
+  destination: string;
+  category: string;
+  startLocation: string;
+  endLocation: string;
+  durationMinutes: number;
+  description: string;
+  photos: string[];
+}
+
+const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
   {
     id: 'activity-kasauli-heritage-walk',
     input: {
@@ -224,8 +238,30 @@ async function seed(): Promise<void> {
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
 
   const activityRepository = new MongooseActivityRepository();
+  const optionRepository = new MongooseSupplyOptionRepository();
+  const idGenerator = new CryptoIdGenerator();
+  const options = await seedSupplyOptions(optionRepository, idGenerator);
+
   for (const sample of SAMPLE_ACTIVITIES) {
-    await activityRepository.save(Activity.create(sample.input, sample.id));
+    const input: ActivityInput = {
+      name: sample.input.name,
+      destination: sample.input.destination,
+      categoryId: (
+        await ensureSupplyOption(
+          optionRepository,
+          idGenerator,
+          options,
+          'activity_category',
+          sample.input.category,
+        )
+      ).id,
+      startLocation: sample.input.startLocation,
+      endLocation: sample.input.endLocation,
+      durationMinutes: sample.input.durationMinutes,
+      description: sample.input.description,
+      photos: sample.input.photos,
+    };
+    await activityRepository.save(Activity.create(input, sample.id));
   }
 
   process.stdout.write(

@@ -4,6 +4,7 @@ import type {
   ActivityListQuery,
   ActivityRepository,
 } from '../../../domain/repositories/activity.repository.js';
+import type { SupplyOptionRepository } from '../../../domain/repositories/supply-option.repository.js';
 
 export interface ListActivitiesResult {
   items: ActivityDTO[];
@@ -11,12 +12,20 @@ export interface ListActivitiesResult {
 }
 
 export class ListActivitiesUseCase {
-  constructor(private readonly activities: ActivityRepository) {}
+  constructor(
+    private readonly activities: ActivityRepository,
+    private readonly options: SupplyOptionRepository,
+  ) {}
 
   async execute(query: ActivityListQuery): Promise<ListActivitiesResult> {
-    const { items, total, facets } = await this.activities.list(query);
+    const [{ items, total, facets }, optionList] = await Promise.all([
+      this.activities.list(query),
+      this.options.listAll(),
+    ]);
+    const optionsById = new Map(optionList.map((option) => [option.id, option]));
+
     return {
-      items: items.map(toActivityDTO),
+      items: items.map((activity) => toActivityDTO(activity, optionsById)),
       meta: {
         page: query.page,
         limit: query.limit,

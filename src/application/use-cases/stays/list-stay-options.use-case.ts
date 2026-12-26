@@ -1,15 +1,15 @@
-import type { StayOptionDTO, StayOptionsDTO } from '../../dtos/stay-option.dto.js';
-import { toStayOptionDTO } from '../../mappers/stay-option.mapper.js';
-import type { StayOptionCategory } from '../../../domain/entities/stay-option.entity.js';
-import type { StayOptionRepository } from '../../../domain/repositories/stay-option.repository.js';
+import type { StayOptionsDTO, SupplyOptionRefDTO } from '../../dtos/supply-option.dto.js';
+import { toSupplyOptionRefDTO } from '../../mappers/supply-option.mapper.js';
+import type { SupplyOptionCategory } from '../../../domain/entities/supply-option.entity.js';
+import type { SupplyOptionRepository } from '../../../domain/repositories/supply-option.repository.js';
 
 export class ListStayOptionsUseCase {
-  constructor(private readonly options: StayOptionRepository) {}
+  constructor(private readonly options: SupplyOptionRepository) {}
 
   async execute(): Promise<StayOptionsDTO> {
     const all = await this.options.listAll();
-    const pick = (category: StayOptionCategory): StayOptionDTO[] =>
-      all.filter((option) => option.category === category).map(toStayOptionDTO);
+    const pick = (category: SupplyOptionCategory): SupplyOptionRefDTO[] =>
+      all.filter((option) => option.category === category).map(toSupplyOptionRefDTO);
 
     return {
       types: pick('stay_type'),

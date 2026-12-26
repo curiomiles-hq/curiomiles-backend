@@ -1,11 +1,11 @@
-import type { Activity, ActivityCategory } from '../entities/activity.entity.js';
+import type { Activity } from '../entities/activity.entity.js';
 
 export interface ActivityListQuery {
   page: number;
   limit: number;
   q?: string;
   destination?: string;
-  category?: ActivityCategory;
+  categoryId?: string;
   durationMinutes?: number;
 }
 

@@ -1,16 +1,10 @@
 import { DomainError } from '../errors/domain.error.js';
 
-export const TRANSPORT_KINDS = ['Group Vehicle', 'Car', 'Bike'] as const;
-export type TransportKind = (typeof TRANSPORT_KINDS)[number];
-
-export const TRANSPORT_DRIVEN_BY = ['Driver', 'Self'] as const;
-export type TransportDrivenBy = (typeof TRANSPORT_DRIVEN_BY)[number];
-
 export interface TransportProps {
   id: string;
   name: string;
-  kind: TransportKind;
-  drivenBy: TransportDrivenBy;
+  kindId: string;
+  drivenById: string;
   capacity: number;
   description: string;
   photoUrl: string;
@@ -36,12 +30,14 @@ function normalizeTransportInput(input: TransportInput): TransportInput {
     );
   }
 
-  if (!TRANSPORT_KINDS.includes(input.kind)) {
-    throw new DomainError('Kind must be Group Vehicle, Car, or Bike.', 'TRANSPORT_KIND_INVALID');
+  const kindId = typeof input.kindId === 'string' ? input.kindId.trim() : '';
+  if (kindId.length < 1 || kindId.length > 100) {
+    throw new DomainError('Choose a valid transport kind.', 'TRANSPORT_KIND_INVALID');
   }
 
-  if (!TRANSPORT_DRIVEN_BY.includes(input.drivenBy)) {
-    throw new DomainError('Driven by must be Driver or Self.', 'TRANSPORT_DRIVEN_BY_INVALID');
+  const drivenById = typeof input.drivenById === 'string' ? input.drivenById.trim() : '';
+  if (drivenById.length < 1 || drivenById.length > 100) {
+    throw new DomainError('Choose a valid driven by option.', 'TRANSPORT_DRIVEN_BY_INVALID');
   }
 
   if (!Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 1000) {
@@ -66,8 +62,8 @@ function normalizeTransportInput(input: TransportInput): TransportInput {
 
   return {
     name,
-    kind: input.kind,
-    drivenBy: input.drivenBy,
+    kindId,
+    drivenById,
     capacity: input.capacity,
     description,
     photoUrl,

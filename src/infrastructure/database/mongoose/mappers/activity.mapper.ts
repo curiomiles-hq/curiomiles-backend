@@ -1,10 +1,10 @@
-import { Activity, type ActivityCategory } from '../../../../domain/entities/activity.entity.js';
+import { Activity } from '../../../../domain/entities/activity.entity.js';
 
 export interface ActivityRecord {
   id: string;
   name: string;
   destination: string;
-  category: string;
+  categoryId?: string;
   startLocation: string;
   endLocation: string;
   durationMinutes: number;
@@ -17,7 +17,7 @@ export function toActivityEntity(record: ActivityRecord): Activity {
     id: record.id,
     name: record.name,
     destination: record.destination,
-    category: record.category as ActivityCategory,
+    categoryId: record.categoryId ?? '',
     startLocation: record.startLocation,
     endLocation: record.endLocation,
     durationMinutes: record.durationMinutes,

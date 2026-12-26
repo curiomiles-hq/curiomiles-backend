@@ -4,8 +4,8 @@ Backend for Curiomiles, built with Clean Architecture on Express 5 and MongoDB.
 The base scaffold provides configuration, logging, database connection, error
 handling, tests, and server/Vercel entrypoints. Feature modules are the
 **Supply Catalogue — Stays** (`/api/v1/supply/stays`), **Transport**
-(`/api/v1/supply/transports`), and **Activities** (`/api/v1/supply/activities`)
-APIs.
+(`/api/v1/supply/transports`), **Activities** (`/api/v1/supply/activities`), and
+**Supply Options** (`/api/v1/supply/options`) APIs.
 
 ## Tech stack
 
@@ -41,20 +41,21 @@ See [`docs/architecture.md`](docs/architecture.md) for details.
 src/
 ├── domain/
 │   ├── entities/stay.entity.ts            # Stay invariants + validation
-│   ├── entities/stay-option.entity.ts     # Supply option masters
+│   ├── entities/supply-option.entity.ts   # Supply option masters (all categories)
 │   ├── entities/transport.entity.ts       # Transport invariants + validation
 │   ├── entities/activity.entity.ts        # Activity invariants + validation
-│   ├── repositories/{stay,stay-option,transport,activity}.repository.ts
+│   ├── repositories/{stay,supply-option,transport,activity}.repository.ts
 │   └── errors/domain.error.ts
 ├── application/
-│   ├── dtos/{stay,stay-option,transport,activity}.dto.ts
-│   ├── mappers/{stay,stay-option,transport,activity}.mapper.ts
-│   ├── services/stay-option-validator.ts
+│   ├── dtos/{stay,supply-option,transport,activity}.dto.ts
+│   ├── mappers/{stay,supply-option,transport,activity}.mapper.ts
+│   ├── services/supply-option-validator.ts
 │   ├── ports/id-generator.port.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
 │   ├── use-cases/transports/{list,create,update}-transport.use-case.ts
 │   ├── use-cases/activities/{list,create,update}-activity.use-case.ts
+│   ├── use-cases/supply-options/{list,create,update,delete}-supply-option.use-case.ts
 │   └── errors/application.error.ts
 ├── infrastructure/
 │   ├── config/env.ts
@@ -62,23 +63,25 @@ src/
 │   ├── id/crypto-id-generator.ts
 │   └── database/mongoose/
 │       ├── connection.ts
-│       ├── models/{stay,stay-option,transport,activity}.model.ts
-│       ├── mappers/{stay,stay-option,transport,activity}.mapper.ts
-│       └── repositories/mongoose-{stay,stay-option,transport,activity}.repository.ts
+│       ├── models/{stay,supply-option,transport,activity}.model.ts
+│       ├── mappers/{stay,supply-option,transport,activity}.mapper.ts
+│       └── repositories/mongoose-{stay,supply-option,transport,activity}.repository.ts
 ├── presentation/http/
-│   ├── controllers/{stay,transport,activity}.controller.ts
-│   ├── schemas/{stay,transport,activity}.schemas.ts
-│   ├── routes/{api,stay,transport,activity}.routes.ts
+│   ├── controllers/{stay,transport,activity,supply-option}.controller.ts
+│   ├── schemas/{stay,transport,activity,supply-option}.schemas.ts
+│   ├── routes/{api,stay,transport,activity,supply-option}.routes.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 ├── main/
 │   ├── container.ts   # dependency wiring
 │   ├── app.ts         # Express app factory (used by tests too)
 │   ├── server.ts      # bootstrap + graceful shutdown
-│   ├── stay-option-seed.ts          # standard option masters
-│   ├── seed-stays-sample.ts         # sample options + stays
-│   ├── seed-transports-sample.ts    # sample transports
-│   ├── seed-activities-sample.ts    # sample activities
-│   └── migrate-stays-to-option-ids.ts
+│   ├── supply-option-seed.ts              # standard option masters (all categories)
+│   ├── seed-stays-sample.ts               # sample options + stays
+│   ├── seed-transports-sample.ts          # sample transports
+│   ├── seed-activities-sample.ts          # sample activities
+│   ├── migrate-stays-to-option-ids.ts     # legacy stay names → option ids
+│   ├── migrate-transports-to-option-ids.ts
+│   └── migrate-activities-to-option-ids.ts
 └── server.ts          # Vercel serverless entrypoint (default-exports the app)
 
 tests/
@@ -126,32 +129,42 @@ See `.env.example`. Variables are validated at startup by
 
 ## Scripts
 
-| Script                            | Purpose                               |
-| --------------------------------- | ------------------------------------- |
-| `npm run dev`                     | Start with tsx watch                  |
-| `npm run build`                   | Compile to `dist/`                    |
-| `npm start`                       | Run the compiled server               |
-| `npm run typecheck`               | Type-check without emitting           |
-| `npm run lint` / `lint:fix`       | ESLint                                |
-| `npm run format` / `format:check` | Prettier                              |
-| `npm test`                        | All Vitest tests                      |
-| `npm run test:unit`               | Unit tests                            |
-| `npm run test:integration`        | Integration tests                     |
-| `npm run test:watch`              | Vitest watch mode                     |
-| `npm run test:coverage`           | Coverage report                       |
-| `npm run db:up` / `db:down`       | Start/stop MongoDB via Docker Compose |
-| `npm run seed:stays-sample`       | Seed option masters + sample stays    |
-| `npm run seed:transports-sample`  | Seed sample transports                |
-| `npm run seed:activities-sample`  | Seed sample activities                |
-| `npm run migrate:stays-options`   | Migrate legacy stays to option ids    |
+| Script                               | Purpose                                 |
+| ------------------------------------ | --------------------------------------- |
+| `npm run dev`                        | Start with tsx watch                    |
+| `npm run build`                      | Compile to `dist/`                      |
+| `npm start`                          | Run the compiled server                 |
+| `npm run typecheck`                  | Type-check without emitting             |
+| `npm run lint` / `lint:fix`          | ESLint                                  |
+| `npm run format` / `format:check`    | Prettier                                |
+| `npm test`                           | All Vitest tests                        |
+| `npm run test:unit`                  | Unit tests                              |
+| `npm run test:integration`           | Integration tests                       |
+| `npm run test:watch`                 | Vitest watch mode                       |
+| `npm run test:coverage`              | Coverage report                         |
+| `npm run db:up` / `db:down`          | Start/stop MongoDB via Docker Compose   |
+| `npm run seed:stays-sample`          | Seed option masters + sample stays      |
+| `npm run seed:transports-sample`     | Seed sample transports                  |
+| `npm run seed:activities-sample`     | Seed sample activities                  |
+| `npm run migrate:stays-options`      | Migrate legacy stays to option ids      |
+| `npm run migrate:transports-options` | Migrate legacy transports to option ids |
+| `npm run migrate:activities-options` | Migrate legacy activities to option ids |
 
 ## API
 
 Base path: `/api/v1`.
 
 - `GET /health` → `200` with `{ status, service, timestamp, uptime }`.
+- `GET /supply/options` → all option groups (`stayTypes`, `hotelCategories`,
+  `roomOptions`, `amenities`, `transportKinds`, `transportDrivenBy`,
+  `activityCategories`).
+- `POST /supply/options` → create an option in a category (`201`).
+- `PATCH /supply/options/:id` → rename an option (`200`, `404
+SUPPLY_OPTION_NOT_FOUND`, `409 SUPPLY_OPTION_NAME_TAKEN`).
+- `DELETE /supply/options/:id` → delete an unused option (`200`, `409
+SUPPLY_OPTION_IN_USE` when referenced).
 - `GET /supply/stays/options` → option masters (`types`, `hotelCategories`,
-  `roomOptions`, `amenities`) for forms and filters.
+  `roomOptions`, `amenities`) for stay forms and filters.
 - `POST /supply/stays/amenities` → create (or reuse) a custom amenity in
   `supply_options`.
 - `GET /supply/stays` → paginated stay list with filters (`page`, `limit`, `q`,
@@ -161,14 +174,17 @@ Base path: `/api/v1`.
 - `POST /supply/stays` → create a stay with option ids (`201`).
 - `PATCH /supply/stays/:id` → update a stay (`200`, `404 STAY_NOT_FOUND`).
 - `GET /supply/transports` → paginated transport list with filters (`page`,
-  `limit`, `q`, `kind`, `drivenBy`).
-- `POST /supply/transports` → create a transport (`201`).
+  `limit`, `q`, `kindId`, `drivenById`). Responses resolve option ids to
+  `{ id, name }`.
+- `POST /supply/transports` → create a transport with option ids (`201`).
 - `PATCH /supply/transports/:id` → update a transport (`200`,
   `404 TRANSPORT_NOT_FOUND`).
 - `GET /supply/activities` → paginated activity list with filters (`page`,
-  `limit`, `q`, `destination`, `category`, `durationMinutes`) and destination
-  `facets`. Durations are stored in minutes (`240` Half Day, `480` Full Day).
-- `POST /supply/activities` → create an activity (`201`).
+  `limit`, `q`, `destination`, `categoryId`, `durationMinutes`) and destination
+  `facets`. Durations are stored in minutes (`240` Half Day, `480` Full Day) and
+  the category resolves to `{ id, name }`.
+- `POST /supply/activities` → create an activity with a category option id
+  (`201`).
 - `PATCH /supply/activities/:id` → update an activity (`200`,
   `404 ACTIVITY_NOT_FOUND`).
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.

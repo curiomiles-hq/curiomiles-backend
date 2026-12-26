@@ -4,8 +4,8 @@ const transportSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true },
-    kind: { type: String, required: true, index: true },
-    drivenBy: { type: String, required: true, index: true },
+    kindId: { type: String, required: true, index: true },
+    drivenById: { type: String, required: true, index: true },
     capacity: { type: Number, required: true },
     description: { type: String, default: '' },
     photoUrl: { type: String, default: '' },

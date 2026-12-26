@@ -2,20 +2,32 @@ import type { Express } from 'express';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type {
+  SupplyOption,
+  SupplyOptionCategory,
+} from '../../src/domain/entities/supply-option.entity.js';
 import { loadEnv } from '../../src/infrastructure/config/env.js';
 import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../../src/infrastructure/database/mongoose/connection.js';
 import { ActivityModel } from '../../src/infrastructure/database/mongoose/models/activity.model.js';
+import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
+import { CryptoIdGenerator } from '../../src/infrastructure/id/crypto-id-generator.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
 import { buildContainer } from '../../src/main/container.js';
+import { seedSupplyOptions, supplyOptionKey } from '../../src/main/supply-option-seed.js';
 
 describe('Activities HTTP API', () => {
   let mongo: MongoMemoryServer | undefined;
   let app: Express;
+  let options: Map<string, SupplyOption>;
   let basePayload: Record<string, unknown>;
+
+  function optionId(category: SupplyOptionCategory, name: string): string {
+    return options.get(supplyOptionKey(category, name))!.id;
+  }
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
@@ -31,10 +43,15 @@ describe('Activities HTTP API', () => {
     await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
     await ActivityModel.init();
 
+    options = await seedSupplyOptions(
+      new MongooseSupplyOptionRepository(),
+      new CryptoIdGenerator(),
+    );
+
     basePayload = {
       name: 'Kasauli Heritage Walk',
       destination: 'Himachal',
-      category: 'Sightseeing',
+      categoryId: optionId('activity_category', 'Sightseeing'),
       startLocation: 'Mall Road, Kasauli',
       endLocation: 'Gilbert Trail, Kasauli',
       durationMinutes: 240,
@@ -63,11 +80,23 @@ describe('Activities HTTP API', () => {
     return response.body.data as Record<string, unknown>;
   }
 
-  it('creates an activity and lists it with pagination meta and destination facets', async () => {
+  it('creates an activity and lists it with resolved category, pagination meta, and facets', async () => {
     const created = await createActivity();
 
     expect(typeof created.id).toBe('string');
-    expect(created).toMatchObject(basePayload);
+    expect(created).toMatchObject({
+      name: 'Kasauli Heritage Walk',
+      destination: 'Himachal',
+      category: {
+        id: optionId('activity_category', 'Sightseeing'),
+        name: 'Sightseeing',
+      },
+      startLocation: 'Mall Road, Kasauli',
+      endLocation: 'Gilbert Trail, Kasauli',
+      durationMinutes: 240,
+      description: 'Guided ridge walk.',
+      photos: ['https://example.com/activity.jpg'],
+    });
 
     const listResponse = await request(app).get('/api/v1/supply/activities');
 
@@ -84,17 +113,21 @@ describe('Activities HTTP API', () => {
   });
 
   it('filters by query params and paginates results', async () => {
+    const adventureId = optionId('activity_category', 'Adventure');
+    const wildlifeId = optionId('activity_category', 'Wildlife');
+    const foodId = optionId('activity_category', 'Food');
+
     await createActivity({ name: 'Alpha Walk' });
     await createActivity({
       name: 'Beta Rafting',
       destination: 'Uttarakhand',
-      category: 'Adventure',
+      categoryId: adventureId,
       durationMinutes: 480,
     });
     await createActivity({
       name: 'Gamma Safari',
       destination: 'Uttarakhand',
-      category: 'Wildlife',
+      categoryId: wildlifeId,
       durationMinutes: 480,
       description: '',
       photos: [],
@@ -102,7 +135,7 @@ describe('Activities HTTP API', () => {
     await createActivity({
       name: 'Delta Cafe Hop',
       destination: 'Himachal',
-      category: 'Food',
+      categoryId: foodId,
       durationMinutes: 240,
     });
 
@@ -140,7 +173,7 @@ describe('Activities HTTP API', () => {
 
     const byCategory = await request(app)
       .get('/api/v1/supply/activities')
-      .query({ category: 'Adventure' });
+      .query({ categoryId: adventureId });
     expect(byCategory.body.data.map((item: { name: string }) => item.name)).toEqual([
       'Beta Rafting',
     ]);
@@ -155,7 +188,7 @@ describe('Activities HTTP API', () => {
 
     const combined = await request(app)
       .get('/api/v1/supply/activities')
-      .query({ category: 'Food', durationMinutes: 240 });
+      .query({ categoryId: foodId, durationMinutes: 240 });
     expect(combined.body.data.map((item: { name: string }) => item.name)).toEqual([
       'Delta Cafe Hop',
     ]);
@@ -164,13 +197,14 @@ describe('Activities HTTP API', () => {
   it('updates an activity and returns ACTIVITY_NOT_FOUND for unknown ids', async () => {
     const created = await createActivity();
     const id = created.id as string;
+    const cultureId = optionId('activity_category', 'Culture');
 
     const updateResponse = await request(app)
       .patch(`/api/v1/supply/activities/${id}`)
       .send({
         ...basePayload,
         name: 'Updated Heritage Walk',
-        category: 'Culture',
+        categoryId: cultureId,
         durationMinutes: 480,
         photos: ['https://example.com/activity.jpg', 'https://example.com/activity-2.jpg'],
       });
@@ -179,7 +213,7 @@ describe('Activities HTTP API', () => {
     expect(updateResponse.body.data).toMatchObject({
       id,
       name: 'Updated Heritage Walk',
-      category: 'Culture',
+      category: { id: cultureId, name: 'Culture' },
       durationMinutes: 480,
       photos: ['https://example.com/activity.jpg', 'https://example.com/activity-2.jpg'],
     });
@@ -188,7 +222,7 @@ describe('Activities HTTP API', () => {
     expect(listResponse.body.data[0]).toMatchObject({
       id,
       name: 'Updated Heritage Walk',
-      category: 'Culture',
+      category: { id: cultureId, name: 'Culture' },
       durationMinutes: 480,
     });
 
@@ -202,17 +236,31 @@ describe('Activities HTTP API', () => {
     });
   });
 
-  it('rejects invalid payloads and query filters', async () => {
+  it('rejects invalid payloads, unknown option ids, and wrong-category option ids', async () => {
     const missingName = await request(app)
       .post('/api/v1/supply/activities')
       .send({ ...basePayload, name: '' });
     expect(missingName.status).toBe(400);
     expect(missingName.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
 
-    const badCategory = await request(app)
+    const unknownCategory = await request(app)
       .post('/api/v1/supply/activities')
-      .send({ ...basePayload, category: 'Shopping' });
-    expect(badCategory.status).toBe(400);
+      .send({ ...basePayload, categoryId: 'missing-category' });
+    expect(unknownCategory.status).toBe(400);
+    expect(unknownCategory.body).toMatchObject({
+      error: { code: 'ACTIVITY_CATEGORY_INVALID' },
+    });
+
+    const wrongCategory = await request(app)
+      .post('/api/v1/supply/activities')
+      .send({
+        ...basePayload,
+        categoryId: optionId('transport_kind', 'Car'),
+      });
+    expect(wrongCategory.status).toBe(400);
+    expect(wrongCategory.body).toMatchObject({
+      error: { code: 'ACTIVITY_CATEGORY_INVALID' },
+    });
 
     const badDuration = await request(app)
       .post('/api/v1/supply/activities')
@@ -231,10 +279,5 @@ describe('Activities HTTP API', () => {
       .post('/api/v1/supply/activities')
       .send({ ...basePayload, destination: '' });
     expect(badDestination.status).toBe(400);
-
-    const badQuery = await request(app)
-      .get('/api/v1/supply/activities')
-      .query({ category: 'Shopping' });
-    expect(badQuery.status).toBe(400);
   });
 });

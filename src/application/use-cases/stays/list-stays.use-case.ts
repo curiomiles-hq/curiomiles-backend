@@ -4,7 +4,7 @@ import type {
   StayListQuery,
   StayRepository,
 } from '../../../domain/repositories/stay.repository.js';
-import type { StayOptionRepository } from '../../../domain/repositories/stay-option.repository.js';
+import type { SupplyOptionRepository } from '../../../domain/repositories/supply-option.repository.js';
 
 export interface ListStaysResult {
   items: StayDTO[];
@@ -14,7 +14,7 @@ export interface ListStaysResult {
 export class ListStaysUseCase {
   constructor(
     private readonly stays: StayRepository,
-    private readonly options: StayOptionRepository,
+    private readonly options: SupplyOptionRepository,
   ) {}
 
   async execute(query: StayListQuery): Promise<ListStaysResult> {

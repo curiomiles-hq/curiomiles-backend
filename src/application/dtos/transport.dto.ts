@@ -1,10 +1,10 @@
-import type { TransportDrivenBy, TransportKind } from '../../domain/entities/transport.entity.js';
+import type { SupplyOptionRefDTO } from './supply-option.dto.js';
 
 export interface TransportDTO {
   id: string;
   name: string;
-  kind: TransportKind;
-  drivenBy: TransportDrivenBy;
+  kind: SupplyOptionRefDTO;
+  drivenBy: SupplyOptionRefDTO;
   capacity: number;
   description: string;
   photoUrl: string;

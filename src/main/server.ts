@@ -6,7 +6,6 @@ import {
 } from '../infrastructure/database/mongoose/connection.js';
 import { createLogger, type Logger } from '../infrastructure/logging/logger.js';
 import { createApp } from './app.js';
-import { buildContainer } from './container.js';
 
 async function bootstrap(): Promise<void> {
   try {
@@ -22,7 +21,7 @@ async function bootstrap(): Promise<void> {
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
   logger.info('Connected to MongoDB.');
 
-  const app = createApp({ env, logger, container: buildContainer(env) });
+  const app = createApp({ env, logger });
 
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, nodeEnv: env.NODE_ENV }, 'Curiomiles backend is listening.');

@@ -230,11 +230,8 @@ function normalizeStayInput(input: StayInput): StayInput {
 export class Stay {
   private constructor(private readonly props: StayProps) {}
 
-  static create(input: StayInput, id: string): Stay {
-    if (!id.trim()) {
-      throw new DomainError('Stay id is required.', 'STAY_ID_INVALID');
-    }
-    return new Stay({ ...normalizeStayInput(input), id });
+  static create(input: StayInput): Stay {
+    return new Stay({ ...normalizeStayInput(input), id: '' });
   }
 
   static update(existing: StayProps, input: StayInput): Stay {

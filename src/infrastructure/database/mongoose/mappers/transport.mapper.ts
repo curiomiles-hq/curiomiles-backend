@@ -1,7 +1,8 @@
 import { Transport } from '../../../../domain/entities/transport.entity.js';
+import { toIdString, type MongooseId } from '../object-id.js';
 
 export interface TransportRecord {
-  id: string;
+  _id: MongooseId;
   name: string;
   kindId?: string;
   drivenById?: string;
@@ -12,7 +13,7 @@ export interface TransportRecord {
 
 export function toTransportEntity(record: TransportRecord): Transport {
   return Transport.restore({
-    id: record.id,
+    id: toIdString(record._id),
     name: record.name,
     kindId: record.kindId ?? '',
     drivenById: record.drivenById ?? '',

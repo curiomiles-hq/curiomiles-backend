@@ -1,15 +1,11 @@
 import { ValidationError } from '../../errors/application.error.js';
 import type { SupplyOptionRefDTO } from '../../dtos/supply-option.dto.js';
 import { toSupplyOptionRefDTO } from '../../mappers/supply-option.mapper.js';
-import type { IdGenerator } from '../../ports/id-generator.port.js';
 import { SupplyOption } from '../../../domain/entities/supply-option.entity.js';
 import type { SupplyOptionRepository } from '../../../domain/repositories/supply-option.repository.js';
 
 export class CreateAmenityUseCase {
-  constructor(
-    private readonly options: SupplyOptionRepository,
-    private readonly ids: IdGenerator,
-  ) {}
+  constructor(private readonly options: SupplyOptionRepository) {}
 
   async execute(name: string): Promise<SupplyOptionRefDTO> {
     const trimmed = typeof name === 'string' ? name.trim() : '';
@@ -25,7 +21,7 @@ export class CreateAmenityUseCase {
       return toSupplyOptionRefDTO(existing);
     }
 
-    const option = SupplyOption.create({ category: 'amenity', name: trimmed }, this.ids.generate());
+    const option = SupplyOption.create({ category: 'amenity', name: trimmed });
     const saved = await this.options.save(option);
     return toSupplyOptionRefDTO(saved);
   }

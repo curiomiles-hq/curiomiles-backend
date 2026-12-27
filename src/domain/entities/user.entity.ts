@@ -83,11 +83,8 @@ function normalizeUserInput(input: UserInputFields): UserInputFields {
 export class User {
   private constructor(private readonly props: UserProps) {}
 
-  static create(input: UserInput, id: string): User {
-    if (!id.trim()) {
-      throw new DomainError('User id is required.', 'USER_ID_INVALID');
-    }
-    return new User({ ...normalizeUserInput(input), id, googleId: null });
+  static create(input: UserInput): User {
+    return new User({ ...normalizeUserInput(input), id: '', googleId: null });
   }
 
   static update(existing: UserProps, input: UserInput): User {

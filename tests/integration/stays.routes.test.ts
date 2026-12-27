@@ -14,7 +14,6 @@ import {
 import { SupplyOptionModel } from '../../src/infrastructure/database/mongoose/models/supply-option.model.js';
 import { StayModel } from '../../src/infrastructure/database/mongoose/models/stay.model.js';
 import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
-import { CryptoIdGenerator } from '../../src/infrastructure/id/crypto-id-generator.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
 import { buildContainer } from '../../src/main/container.js';
@@ -48,10 +47,7 @@ describe('Stays HTTP API', () => {
     await StayModel.init();
     await SupplyOptionModel.init();
 
-    options = await seedSupplyOptions(
-      new MongooseSupplyOptionRepository(),
-      new CryptoIdGenerator(),
-    );
+    options = await seedSupplyOptions(new MongooseSupplyOptionRepository());
 
     basePayload = {
       name: 'The Kasauli Pines',
@@ -125,13 +121,13 @@ describe('Stays HTTP API', () => {
     expect(existingAmenity.status).toBe(201);
     expect(existingAmenity.body.data.id).toBe(createdAmenity.body.data.id);
 
-    const storedAmenity = await SupplyOptionModel.findOne({
-      id: createdAmenity.body.data.id,
-    }).lean();
+    const storedAmenity = await SupplyOptionModel.findById(createdAmenity.body.data.id).lean();
     expect(storedAmenity).toMatchObject({
       category: 'amenity',
       name: 'Rooftop Cafe',
     });
+    expect(storedAmenity?._id.toString()).toBe(createdAmenity.body.data.id);
+    expect(storedAmenity).not.toHaveProperty('id');
 
     const stay = await createStay({
       amenityIds: [optionId('amenity', 'Wifi'), createdAmenity.body.data.id as string],
@@ -165,7 +161,7 @@ describe('Stays HTTP API', () => {
       vendorPocCountryCode: '+91',
       vendorPocNumber: '9816044210',
     });
-    expect(typeof created.id).toBe('string');
+    expect(created.id).toMatch(/^[a-f\d]{24}$/);
     expect(created.photos).toEqual([
       { url: 'https://example.com/photo.jpg', tag: 'Exterior', alt: 'Exterior view' },
     ]);

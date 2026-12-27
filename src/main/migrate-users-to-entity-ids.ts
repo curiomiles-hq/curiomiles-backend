@@ -6,7 +6,6 @@ import {
 } from '../infrastructure/database/mongoose/connection.js';
 import { MongooseDepartmentRepository } from '../infrastructure/database/mongoose/repositories/mongoose-department.repository.js';
 import { MongooseDesignationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
-import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { ensureDepartment, ensureDesignation, seedAccessMasters } from './access-seed.js';
 
 interface LegacyUserDocument {
@@ -26,13 +25,11 @@ async function migrate(): Promise<void> {
   const env = loadEnv();
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
 
-  const idGenerator = new CryptoIdGenerator();
   const departmentRepository = new MongooseDepartmentRepository();
   const designationRepository = new MongooseDesignationRepository();
   const { departments, designations } = await seedAccessMasters(
     departmentRepository,
     designationRepository,
-    idGenerator,
   );
 
   const collection = mongoose.connection.collection<LegacyUserDocument>('users');
@@ -53,15 +50,9 @@ async function migrate(): Promise<void> {
       continue;
     }
 
-    const department = await ensureDepartment(
-      departmentRepository,
-      idGenerator,
-      departments,
-      departmentName,
-    );
+    const department = await ensureDepartment(departmentRepository, departments, departmentName);
     const designation = await ensureDesignation(
       designationRepository,
-      idGenerator,
       designations,
       designationName,
     );

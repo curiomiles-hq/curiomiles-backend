@@ -8,56 +8,45 @@ import {
 
 describe('Department entity', () => {
   it('normalizes names, renames, and validates', () => {
-    const department = Department.create({ name: '  Operations  ' }, 'department-1');
-    expect(department.toProps()).toEqual({ id: 'department-1', name: 'Operations' });
+    const department = Department.create({ name: '  Operations  ' });
+    expect(department.toProps()).toEqual({ id: '', name: 'Operations' });
 
     const renamed = Department.rename(department.toProps(), ' Supply ');
-    expect(renamed.toProps()).toEqual({ id: 'department-1', name: 'Supply' });
+    expect(renamed.toProps()).toEqual({ id: '', name: 'Supply' });
 
-    expect(() => Department.create({ name: '' }, 'department-1')).toThrowError(/Department name/);
-    expect(() => Department.create({ name: 'x'.repeat(61) }, 'department-1')).toThrowError(
-      /Department name/,
-    );
-    expect(() => Department.create({ name: 'Operations' }, '   ')).toThrowError(/Department id/);
+    expect(() => Department.create({ name: '' })).toThrowError(/Department name/);
+    expect(() => Department.create({ name: 'x'.repeat(61) })).toThrowError(/Department name/);
   });
 });
 
 describe('Designation entity', () => {
   it('normalizes names, renames, and validates', () => {
-    const designation = Designation.create({ name: '  Operations Executive  ' }, 'designation-1');
+    const designation = Designation.create({ name: '  Operations Executive  ' });
     expect(designation.toProps()).toEqual({
-      id: 'designation-1',
+      id: '',
       name: 'Operations Executive',
     });
 
     const renamed = Designation.rename(designation.toProps(), ' Operations Manager ');
     expect(renamed.toProps()).toEqual({
-      id: 'designation-1',
+      id: '',
       name: 'Operations Manager',
     });
 
-    expect(() => Designation.create({ name: '' }, 'designation-1')).toThrowError(
-      /Designation name/,
-    );
-    expect(() => Designation.create({ name: 'Operations Manager' }, '   ')).toThrowError(
-      /Designation id/,
-    );
+    expect(() => Designation.create({ name: '' })).toThrowError(/Designation name/);
   });
 });
 
 describe('PermissionRule entity', () => {
   it('deduplicates and orders permissions in catalog order', () => {
-    const rule = PermissionRule.create(
-      {
-        targetType: 'department',
-        targetId: ' department-operations ',
-        permissions: ['users.manage', 'supply.stays', 'supply.stays'],
-      },
-      'rule-1',
-    );
+    const rule = PermissionRule.create({
+      targetType: 'department',
+      targetId: ' department-operations ',
+      permissions: ['users.manage', 'supply.stays', 'supply.stays'],
+    });
 
     expect(rule.toProps()).toEqual({
-      id: 'rule-1',
+      id: '',
       targetType: 'department',
       targetId: 'department-operations',
       permissions: ['supply.stays', 'users.manage'],
@@ -66,48 +55,33 @@ describe('PermissionRule entity', () => {
 
   it('rejects invalid keys, target types, and targets', () => {
     expect(() =>
-      PermissionRule.create(
-        {
-          targetType: 'department',
-          targetId: 'department-operations',
-          permissions: ['not.a.permission' as never],
-        },
-        'rule-1',
-      ),
+      PermissionRule.create({
+        targetType: 'department',
+        targetId: 'department-operations',
+        permissions: ['not.a.permission' as never],
+      }),
     ).toThrowError(/valid permissions/i);
 
     expect(() =>
-      PermissionRule.create(
-        {
-          targetType: 'team' as PermissionTargetType,
-          targetId: 'department-operations',
-          permissions: [],
-        },
-        'rule-1',
-      ),
+      PermissionRule.create({
+        targetType: 'team' as PermissionTargetType,
+        targetId: 'department-operations',
+        permissions: [],
+      }),
     ).toThrowError(/target/i);
 
     expect(() =>
-      PermissionRule.create({ targetType: 'department', targetId: '', permissions: [] }, 'rule-1'),
+      PermissionRule.create({ targetType: 'department', targetId: '', permissions: [] }),
     ).toThrowError(/target/i);
-
-    expect(() =>
-      PermissionRule.create(
-        { targetType: 'designation', targetId: 'designation-1', permissions: [] },
-        '   ',
-      ),
-    ).toThrowError(/Permission rule id/);
   });
 
   it('updates permissions while keeping the rule id and target', () => {
-    const existing = PermissionRule.create(
-      {
-        targetType: 'designation',
-        targetId: 'designation-operations-manager',
-        permissions: ['supply.stays'],
-      },
-      'rule-1',
-    );
+    const existing = PermissionRule.restore({
+      id: 'rule-1',
+      targetType: 'designation',
+      targetId: 'designation-operations-manager',
+      permissions: ['supply.stays'],
+    });
     const updated = PermissionRule.update(existing.toProps(), ['users.manage', 'users.view']);
 
     expect(updated.toProps()).toEqual({

@@ -1,4 +1,3 @@
-import type { IdGenerator } from '../application/ports/id-generator.port.js';
 import {
   SupplyOption,
   type SupplyOptionCategory,
@@ -61,7 +60,6 @@ export function supplyOptionKey(category: SupplyOptionCategory, name: string): s
 
 export async function seedSupplyOptions(
   repository: SupplyOptionRepository,
-  idGenerator: IdGenerator,
 ): Promise<Map<string, SupplyOption>> {
   const options = new Map<string, SupplyOption>();
 
@@ -69,7 +67,7 @@ export async function seedSupplyOptions(
     [SupplyOptionCategory, string[]]
   >) {
     for (const name of names) {
-      const option = await ensureSupplyOption(repository, idGenerator, options, category, name);
+      const option = await ensureSupplyOption(repository, options, category, name);
       options.set(supplyOptionKey(category, option.name), option);
     }
   }
@@ -79,7 +77,6 @@ export async function seedSupplyOptions(
 
 export async function ensureSupplyOption(
   repository: SupplyOptionRepository,
-  idGenerator: IdGenerator,
   options: Map<string, SupplyOption>,
   category: SupplyOptionCategory,
   name: string,
@@ -91,9 +88,7 @@ export async function ensureSupplyOption(
   }
 
   const existing = await repository.findByName(category, name);
-  const option =
-    existing ??
-    (await repository.save(SupplyOption.create({ category, name }, idGenerator.generate())));
+  const option = existing ?? (await repository.save(SupplyOption.create({ category, name })));
   options.set(key, option);
   return option;
 }

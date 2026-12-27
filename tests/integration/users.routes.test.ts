@@ -13,7 +13,6 @@ import { PermissionRuleModel } from '../../src/infrastructure/database/mongoose/
 import { UserModel } from '../../src/infrastructure/database/mongoose/models/user.model.js';
 import { MongooseDepartmentRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-department.repository.js';
 import { MongooseDesignationRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
-import { CryptoIdGenerator } from '../../src/infrastructure/id/crypto-id-generator.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { seedAccessMasters } from '../../src/main/access-seed.js';
 import { createApp } from '../../src/main/app.js';
@@ -57,7 +56,6 @@ describe('Users HTTP API', () => {
     const seeded = await seedAccessMasters(
       new MongooseDepartmentRepository(),
       new MongooseDesignationRepository(),
-      new CryptoIdGenerator(),
     );
     departments = new Map(
       Array.from(seeded.departments.entries()).map(([key, department]) => [
@@ -107,7 +105,7 @@ describe('Users HTTP API', () => {
   it('creates a user and lists it with resolved department/designation refs and pagination meta', async () => {
     const created = await createUser({ email: '  Rohit.Thakur@Curiomiles.com ' });
 
-    expect(typeof created.id).toBe('string');
+    expect(created.id).toMatch(/^[a-f\d]{24}$/);
     expect(created).toMatchObject({
       firstName: 'Rohit',
       lastName: 'Thakur',

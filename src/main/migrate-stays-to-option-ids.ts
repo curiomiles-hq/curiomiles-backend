@@ -5,7 +5,6 @@ import {
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
-import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { ensureSupplyOption, seedSupplyOptions } from './supply-option-seed.js';
 
 interface LegacyStayDocument {
@@ -28,8 +27,7 @@ async function migrate(): Promise<void> {
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
 
   const optionRepository = new MongooseSupplyOptionRepository();
-  const idGenerator = new CryptoIdGenerator();
-  const options = await seedSupplyOptions(optionRepository, idGenerator);
+  const options = await seedSupplyOptions(optionRepository);
 
   const collection = mongoose.connection.collection<LegacyStayDocument>('supply_stays');
   const legacyDocs = await collection
@@ -54,17 +52,9 @@ async function migrate(): Promise<void> {
       continue;
     }
 
-    const typeId = (
-      await ensureSupplyOption(optionRepository, idGenerator, options, 'stay_type', typeName)
-    ).id;
+    const typeId = (await ensureSupplyOption(optionRepository, options, 'stay_type', typeName)).id;
     const hotelCategoryId = (
-      await ensureSupplyOption(
-        optionRepository,
-        idGenerator,
-        options,
-        'hotel_category',
-        categoryName,
-      )
+      await ensureSupplyOption(optionRepository, options, 'hotel_category', categoryName)
     ).id;
 
     const roomNames = Array.isArray(doc.roomOptions)
@@ -83,15 +73,7 @@ async function migrate(): Promise<void> {
         await Promise.all(
           roomNames.map(
             async (name) =>
-              (
-                await ensureSupplyOption(
-                  optionRepository,
-                  idGenerator,
-                  options,
-                  'room_option',
-                  name,
-                )
-              ).id,
+              (await ensureSupplyOption(optionRepository, options, 'room_option', name)).id,
           ),
         ),
       ),
@@ -101,8 +83,7 @@ async function migrate(): Promise<void> {
         await Promise.all(
           amenityNames.map(
             async (name) =>
-              (await ensureSupplyOption(optionRepository, idGenerator, options, 'amenity', name))
-                .id,
+              (await ensureSupplyOption(optionRepository, options, 'amenity', name)).id,
           ),
         ),
       ),

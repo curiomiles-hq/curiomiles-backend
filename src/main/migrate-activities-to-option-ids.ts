@@ -5,7 +5,6 @@ import {
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
-import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { ensureSupplyOption, seedSupplyOptions } from './supply-option-seed.js';
 
 interface LegacyActivityDocument {
@@ -25,8 +24,7 @@ async function migrate(): Promise<void> {
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
 
   const optionRepository = new MongooseSupplyOptionRepository();
-  const idGenerator = new CryptoIdGenerator();
-  const options = await seedSupplyOptions(optionRepository, idGenerator);
+  const options = await seedSupplyOptions(optionRepository);
 
   const collection = mongoose.connection.collection<LegacyActivityDocument>('supply_activities');
   const legacyDocs = await collection.find({ category: { $exists: true } }).toArray();
@@ -42,13 +40,7 @@ async function migrate(): Promise<void> {
     }
 
     const categoryId = (
-      await ensureSupplyOption(
-        optionRepository,
-        idGenerator,
-        options,
-        'activity_category',
-        categoryName,
-      )
+      await ensureSupplyOption(optionRepository, options, 'activity_category', categoryName)
     ).id;
 
     await collection.updateOne(

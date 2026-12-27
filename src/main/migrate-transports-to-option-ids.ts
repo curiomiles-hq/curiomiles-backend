@@ -5,7 +5,6 @@ import {
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
-import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { ensureSupplyOption, seedSupplyOptions } from './supply-option-seed.js';
 
 interface LegacyTransportDocument {
@@ -26,8 +25,7 @@ async function migrate(): Promise<void> {
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
 
   const optionRepository = new MongooseSupplyOptionRepository();
-  const idGenerator = new CryptoIdGenerator();
-  const options = await seedSupplyOptions(optionRepository, idGenerator);
+  const options = await seedSupplyOptions(optionRepository);
 
   const collection = mongoose.connection.collection<LegacyTransportDocument>('supply_transports');
   const legacyDocs = await collection
@@ -47,17 +45,10 @@ async function migrate(): Promise<void> {
       continue;
     }
 
-    const kindId = (
-      await ensureSupplyOption(optionRepository, idGenerator, options, 'transport_kind', kindName)
-    ).id;
+    const kindId = (await ensureSupplyOption(optionRepository, options, 'transport_kind', kindName))
+      .id;
     const drivenById = (
-      await ensureSupplyOption(
-        optionRepository,
-        idGenerator,
-        options,
-        'transport_driven_by',
-        drivenByName,
-      )
+      await ensureSupplyOption(optionRepository, options, 'transport_driven_by', drivenByName)
     ).id;
 
     await collection.updateOne(

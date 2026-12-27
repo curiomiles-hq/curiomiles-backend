@@ -21,12 +21,8 @@ function normalizeName(name: unknown): string {
 export class Designation {
   private constructor(private readonly props: DesignationProps) {}
 
-  static create(input: DesignationInput, id: string): Designation {
-    const name = normalizeName(input.name);
-    if (!id.trim()) {
-      throw new DomainError('Designation id is required.', 'DESIGNATION_ID_INVALID');
-    }
-    return new Designation({ id, name });
+  static create(input: DesignationInput): Designation {
+    return new Designation({ id: '', name: normalizeName(input.name) });
   }
 
   static rename(existing: DesignationProps, name: unknown): Designation {

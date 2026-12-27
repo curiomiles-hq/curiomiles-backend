@@ -4,9 +4,13 @@ import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
+import { TransportModel } from '../infrastructure/database/mongoose/models/transport.model.js';
+import {
+  toTransportEntity,
+  type TransportRecord,
+} from '../infrastructure/database/mongoose/mappers/transport.mapper.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { MongooseTransportRepository } from '../infrastructure/database/mongoose/repositories/mongoose-transport.repository.js';
-import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { ensureSupplyOption, seedSupplyOptions } from './supply-option-seed.js';
 
 interface LegacyTransportInput {
@@ -18,9 +22,8 @@ interface LegacyTransportInput {
   photoUrl: string;
 }
 
-const SAMPLE_TRANSPORTS: Array<{ id: string; input: LegacyTransportInput }> = [
+const SAMPLE_TRANSPORTS: Array<{ input: LegacyTransportInput }> = [
   {
-    id: 'transport-himalayan-tempo-traveller',
     input: {
       name: 'Himalayan Tempo Traveller',
       kind: 'Group Vehicle',
@@ -33,7 +36,6 @@ const SAMPLE_TRANSPORTS: Array<{ id: string; input: LegacyTransportInput }> = [
     },
   },
   {
-    id: 'transport-force-urbania',
     input: {
       name: 'Force Urbania',
       kind: 'Group Vehicle',
@@ -46,7 +48,6 @@ const SAMPLE_TRANSPORTS: Array<{ id: string; input: LegacyTransportInput }> = [
     },
   },
   {
-    id: 'transport-innova-crysta',
     input: {
       name: 'Toyota Innova Crysta',
       kind: 'Car',
@@ -59,7 +60,6 @@ const SAMPLE_TRANSPORTS: Array<{ id: string; input: LegacyTransportInput }> = [
     },
   },
   {
-    id: 'transport-mahindra-thar',
     input: {
       name: 'Mahindra Thar 4x4',
       kind: 'Car',
@@ -72,7 +72,6 @@ const SAMPLE_TRANSPORTS: Array<{ id: string; input: LegacyTransportInput }> = [
     },
   },
   {
-    id: 'transport-royal-enfield-classic',
     input: {
       name: 'Royal Enfield Classic 350',
       kind: 'Bike',
@@ -84,7 +83,6 @@ const SAMPLE_TRANSPORTS: Array<{ id: string; input: LegacyTransportInput }> = [
     },
   },
   {
-    id: 'transport-honda-activa',
     input: {
       name: 'Honda Activa 6G',
       kind: 'Bike',
@@ -109,25 +107,17 @@ async function seed(): Promise<void> {
 
   const transportRepository = new MongooseTransportRepository();
   const optionRepository = new MongooseSupplyOptionRepository();
-  const idGenerator = new CryptoIdGenerator();
-  const options = await seedSupplyOptions(optionRepository, idGenerator);
+  const options = await seedSupplyOptions(optionRepository);
 
   for (const sample of SAMPLE_TRANSPORTS) {
     const input: TransportInput = {
       name: sample.input.name,
       kindId: (
-        await ensureSupplyOption(
-          optionRepository,
-          idGenerator,
-          options,
-          'transport_kind',
-          sample.input.kind,
-        )
+        await ensureSupplyOption(optionRepository, options, 'transport_kind', sample.input.kind)
       ).id,
       drivenById: (
         await ensureSupplyOption(
           optionRepository,
-          idGenerator,
           options,
           'transport_driven_by',
           sample.input.drivenBy,
@@ -137,7 +127,14 @@ async function seed(): Promise<void> {
       description: sample.input.description,
       photoUrl: sample.input.photoUrl,
     };
-    await transportRepository.save(Transport.create(input, sample.id));
+    const existingDoc = await TransportModel.findOne({
+      name: input.name,
+    }).lean<TransportRecord | null>();
+    const existingTransport = existingDoc ? toTransportEntity(existingDoc) : null;
+    const transport = existingTransport
+      ? Transport.update(existingTransport.toProps(), input)
+      : Transport.create(input);
+    await transportRepository.save(transport);
   }
 
   process.stdout.write(

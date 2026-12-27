@@ -1,7 +1,6 @@
 import { ConflictError } from '../../errors/application.error.js';
 import type { UserDTO } from '../../dtos/user.dto.js';
 import { toUserDTO } from '../../mappers/user.mapper.js';
-import type { IdGenerator } from '../../ports/id-generator.port.js';
 import { resolveUserReferences } from '../../services/user-reference-validator.js';
 import { User, type UserInput } from '../../../domain/entities/user.entity.js';
 import type { DepartmentRepository } from '../../../domain/repositories/department.repository.js';
@@ -13,11 +12,10 @@ export class CreateUserUseCase {
     private readonly users: UserRepository,
     private readonly departments: DepartmentRepository,
     private readonly designations: DesignationRepository,
-    private readonly ids: IdGenerator,
   ) {}
 
   async execute(input: UserInput): Promise<UserDTO> {
-    const user = User.create(input, this.ids.generate());
+    const user = User.create(input);
     const references = await resolveUserReferences(
       this.departments,
       this.designations,

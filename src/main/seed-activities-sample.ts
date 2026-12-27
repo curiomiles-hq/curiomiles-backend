@@ -4,9 +4,13 @@ import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
+import { ActivityModel } from '../infrastructure/database/mongoose/models/activity.model.js';
+import {
+  toActivityEntity,
+  type ActivityRecord,
+} from '../infrastructure/database/mongoose/mappers/activity.mapper.js';
 import { MongooseActivityRepository } from '../infrastructure/database/mongoose/repositories/mongoose-activity.repository.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
-import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { ensureSupplyOption, seedSupplyOptions } from './supply-option-seed.js';
 
 const IMG = {
@@ -42,9 +46,8 @@ interface LegacyActivityInput {
   photos: string[];
 }
 
-const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
+const SAMPLE_ACTIVITIES: Array<{ input: LegacyActivityInput }> = [
   {
-    id: 'activity-kasauli-heritage-walk',
     input: {
       name: 'Kasauli Heritage Walk',
       destination: 'Himachal',
@@ -58,7 +61,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-solang-paragliding',
     input: {
       name: 'Solang Valley Paragliding',
       destination: 'Himachal',
@@ -72,7 +74,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-old-manali-cafe-hop',
     input: {
       name: 'Old Manali Cafe Hop',
       destination: 'Himachal',
@@ -86,7 +87,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-triund-trek',
     input: {
       name: 'Triund Ridge Trek',
       destination: 'Himachal',
@@ -100,7 +100,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-spiti-village-circuit',
     input: {
       name: 'Spiti Village Circuit',
       destination: 'Spiti',
@@ -114,7 +113,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-chandratal-day-trip',
     input: {
       name: 'Chandratal Lake Day Trip',
       destination: 'Spiti',
@@ -128,7 +126,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-pangong-sunrise',
     input: {
       name: 'Pangong Lake Sunrise',
       destination: 'Ladakh',
@@ -142,7 +139,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-nubra-camel-safari',
     input: {
       name: 'Nubra Camel Safari',
       destination: 'Ladakh',
@@ -156,7 +152,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-rishikesh-river-rafting',
     input: {
       name: 'Rishikesh River Rafting',
       destination: 'Uttarakhand',
@@ -170,7 +165,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-auli-ski-lesson',
     input: {
       name: 'Auli Ski Lesson',
       destination: 'Uttarakhand',
@@ -184,7 +178,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-rishikesh-yoga-sound-healing',
     input: {
       name: 'Yoga & Sound Healing',
       destination: 'Uttarakhand',
@@ -198,7 +191,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-mussoorie-evening-market-walk',
     input: {
       name: 'Mussoorie Evening Market Walk',
       destination: 'Uttarakhand',
@@ -212,7 +204,6 @@ const SAMPLE_ACTIVITIES: Array<{ id: string; input: LegacyActivityInput }> = [
     },
   },
   {
-    id: 'activity-corbett-jungle-safari',
     input: {
       name: 'Corbett Jungle Safari',
       destination: 'Uttarakhand',
@@ -239,8 +230,7 @@ async function seed(): Promise<void> {
 
   const activityRepository = new MongooseActivityRepository();
   const optionRepository = new MongooseSupplyOptionRepository();
-  const idGenerator = new CryptoIdGenerator();
-  const options = await seedSupplyOptions(optionRepository, idGenerator);
+  const options = await seedSupplyOptions(optionRepository);
 
   for (const sample of SAMPLE_ACTIVITIES) {
     const input: ActivityInput = {
@@ -249,7 +239,6 @@ async function seed(): Promise<void> {
       categoryId: (
         await ensureSupplyOption(
           optionRepository,
-          idGenerator,
           options,
           'activity_category',
           sample.input.category,
@@ -261,7 +250,14 @@ async function seed(): Promise<void> {
       description: sample.input.description,
       photos: sample.input.photos,
     };
-    await activityRepository.save(Activity.create(input, sample.id));
+    const existingDoc = await ActivityModel.findOne({
+      name: input.name,
+    }).lean<ActivityRecord | null>();
+    const existingActivity = existingDoc ? toActivityEntity(existingDoc) : null;
+    const activity = existingActivity
+      ? Activity.update(existingActivity.toProps(), input)
+      : Activity.create(input);
+    await activityRepository.save(activity);
   }
 
   process.stdout.write(

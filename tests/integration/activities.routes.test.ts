@@ -13,7 +13,6 @@ import {
 } from '../../src/infrastructure/database/mongoose/connection.js';
 import { ActivityModel } from '../../src/infrastructure/database/mongoose/models/activity.model.js';
 import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
-import { CryptoIdGenerator } from '../../src/infrastructure/id/crypto-id-generator.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
 import { buildContainer } from '../../src/main/container.js';
@@ -46,10 +45,7 @@ describe('Activities HTTP API', () => {
     await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
     await ActivityModel.init();
 
-    options = await seedSupplyOptions(
-      new MongooseSupplyOptionRepository(),
-      new CryptoIdGenerator(),
-    );
+    options = await seedSupplyOptions(new MongooseSupplyOptionRepository());
 
     basePayload = {
       name: 'Kasauli Heritage Walk',
@@ -87,7 +83,7 @@ describe('Activities HTTP API', () => {
   it('creates an activity and lists it with resolved category, pagination meta, and facets', async () => {
     const created = await createActivity();
 
-    expect(typeof created.id).toBe('string');
+    expect(created.id).toMatch(/^[a-f\d]{24}$/);
     expect(created).toMatchObject({
       name: 'Kasauli Heritage Walk',
       destination: 'Himachal',

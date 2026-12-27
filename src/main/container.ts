@@ -42,7 +42,6 @@ import { MongooseStayRepository } from '../infrastructure/database/mongoose/repo
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { MongooseTransportRepository } from '../infrastructure/database/mongoose/repositories/mongoose-transport.repository.js';
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
-import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { ActivityController } from '../presentation/http/controllers/activity.controller.js';
 import { AuthController } from '../presentation/http/controllers/auth.controller.js';
 import { DepartmentController } from '../presentation/http/controllers/department.controller.js';
@@ -76,7 +75,6 @@ export function buildContainer(env: Env): Container {
   const supplyOptionRepository = new MongooseSupplyOptionRepository();
   const transportRepository = new MongooseTransportRepository();
   const userRepository = new MongooseUserRepository();
-  const idGenerator = new CryptoIdGenerator();
 
   const tokenService = new JoseTokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN);
   const googleIdentities = new GoogleAuthLibraryIdentityVerifier(env.GOOGLE_CLIENT_ID);
@@ -85,7 +83,7 @@ export function buildContainer(env: Env): Container {
   return {
     activityController: new ActivityController(
       new ListActivitiesUseCase(activityRepository, supplyOptionRepository),
-      new CreateActivityUseCase(activityRepository, supplyOptionRepository, idGenerator),
+      new CreateActivityUseCase(activityRepository, supplyOptionRepository),
       new UpdateActivityUseCase(activityRepository, supplyOptionRepository),
     ),
     authController: new AuthController(
@@ -108,13 +106,13 @@ export function buildContainer(env: Env): Container {
     authMiddleware: createAuthMiddleware(verifyAccessTokenUseCase),
     departmentController: new DepartmentController(
       new ListDepartmentsUseCase(departmentRepository),
-      new CreateDepartmentUseCase(departmentRepository, idGenerator),
+      new CreateDepartmentUseCase(departmentRepository),
       new UpdateDepartmentUseCase(departmentRepository),
       new DeleteDepartmentUseCase(departmentRepository),
     ),
     designationController: new DesignationController(
       new ListDesignationsUseCase(designationRepository),
-      new CreateDesignationUseCase(designationRepository, idGenerator),
+      new CreateDesignationUseCase(designationRepository),
       new UpdateDesignationUseCase(designationRepository),
       new DeleteDesignationUseCase(designationRepository),
     ),
@@ -128,36 +126,30 @@ export function buildContainer(env: Env): Container {
         permissionRuleRepository,
         departmentRepository,
         designationRepository,
-        idGenerator,
       ),
       new GetUserPermissionsUseCase(userRepository, permissionRuleRepository),
     ),
     stayController: new StayController(
       new ListStaysUseCase(stayRepository, supplyOptionRepository),
-      new CreateStayUseCase(stayRepository, supplyOptionRepository, idGenerator),
+      new CreateStayUseCase(stayRepository, supplyOptionRepository),
       new UpdateStayUseCase(stayRepository, supplyOptionRepository),
       new ListStayOptionsUseCase(supplyOptionRepository),
-      new CreateAmenityUseCase(supplyOptionRepository, idGenerator),
+      new CreateAmenityUseCase(supplyOptionRepository),
     ),
     supplyOptionController: new SupplyOptionController(
       new ListSupplyOptionsUseCase(supplyOptionRepository),
-      new CreateSupplyOptionUseCase(supplyOptionRepository, idGenerator),
+      new CreateSupplyOptionUseCase(supplyOptionRepository),
       new UpdateSupplyOptionUseCase(supplyOptionRepository),
       new DeleteSupplyOptionUseCase(supplyOptionRepository),
     ),
     transportController: new TransportController(
       new ListTransportsUseCase(transportRepository, supplyOptionRepository),
-      new CreateTransportUseCase(transportRepository, supplyOptionRepository, idGenerator),
+      new CreateTransportUseCase(transportRepository, supplyOptionRepository),
       new UpdateTransportUseCase(transportRepository, supplyOptionRepository),
     ),
     userController: new UserController(
       new ListUsersUseCase(userRepository, departmentRepository, designationRepository),
-      new CreateUserUseCase(
-        userRepository,
-        departmentRepository,
-        designationRepository,
-        idGenerator,
-      ),
+      new CreateUserUseCase(userRepository, departmentRepository, designationRepository),
       new UpdateUserUseCase(userRepository, departmentRepository, designationRepository),
     ),
   };

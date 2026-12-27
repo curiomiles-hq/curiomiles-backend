@@ -26,11 +26,10 @@ describe('User entity', () => {
         designationId: ' designation-operations-executive ',
         departmentId: ' department-operations ',
       }),
-      'user-1',
     );
 
     expect(user.toProps()).toEqual({
-      id: 'user-1',
+      id: '',
       firstName: 'Rohit',
       lastName: 'Thakur',
       phoneCountryCode: '+91',
@@ -43,7 +42,7 @@ describe('User entity', () => {
   });
 
   it('links a Google account once and rejects a different Google identity', () => {
-    const user = User.create(makeUserInput(), 'user-1');
+    const user = User.create(makeUserInput());
     const linked = user.linkGoogleAccount(' google-sub-1 ');
 
     expect(linked.googleId).toBe('google-sub-1');
@@ -54,33 +53,25 @@ describe('User entity', () => {
   });
 
   it('rejects invalid business values with stable error codes', () => {
-    expect(() => User.create(makeUserInput({ firstName: '' }), 'user-1')).toThrowError(
-      /First name/,
-    );
-    expect(() => User.create(makeUserInput({ lastName: '' }), 'user-1')).toThrowError(/Last name/);
-    expect(() => User.create(makeUserInput({ email: 'not-an-email' }), 'user-1')).toThrowError(
-      /email/i,
-    );
-    expect(() => User.create(makeUserInput({ phoneCountryCode: '91' }), 'user-1')).toThrowError(
+    expect(() => User.create(makeUserInput({ firstName: '' }))).toThrowError(/First name/);
+    expect(() => User.create(makeUserInput({ lastName: '' }))).toThrowError(/Last name/);
+    expect(() => User.create(makeUserInput({ email: 'not-an-email' }))).toThrowError(/email/i);
+    expect(() => User.create(makeUserInput({ phoneCountryCode: '91' }))).toThrowError(
       /country code/i,
     );
-    expect(() => User.create(makeUserInput({ phoneNumber: '98160 4421' }), 'user-1')).toThrowError(
+    expect(() => User.create(makeUserInput({ phoneNumber: '98160 4421' }))).toThrowError(
       /phone number/i,
     );
-    expect(() => User.create(makeUserInput({ phoneNumber: 'abc' }), 'user-1')).toThrowError(
-      /phone number/i,
-    );
-    expect(() => User.create(makeUserInput({ designationId: '' }), 'user-1')).toThrowError(
-      /designation/i,
-    );
-    expect(() => User.create(makeUserInput({ departmentId: '' }), 'user-1')).toThrowError(
-      /department/i,
-    );
-    expect(() => User.create(makeUserInput(), '   ')).toThrowError(/User id/);
+    expect(() => User.create(makeUserInput({ phoneNumber: 'abc' }))).toThrowError(/phone number/i);
+    expect(() => User.create(makeUserInput({ designationId: '' }))).toThrowError(/designation/i);
+    expect(() => User.create(makeUserInput({ departmentId: '' }))).toThrowError(/department/i);
   });
 
   it('keeps the existing id when updating', () => {
-    const existing = User.create(makeUserInput(), 'user-1');
+    const existing = User.restore({
+      ...User.create(makeUserInput()).toProps(),
+      id: 'user-1',
+    });
     const updated = User.update(
       existing.toProps(),
       makeUserInput({

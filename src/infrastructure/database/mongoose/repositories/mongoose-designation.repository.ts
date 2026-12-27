@@ -4,6 +4,7 @@ import { DesignationModel } from '../models/designation.model.js';
 import { PermissionRuleModel } from '../models/permission-rule.model.js';
 import { UserModel } from '../models/user.model.js';
 import { toDesignationEntity, type DesignationRecord } from '../mappers/designation.mapper.js';
+import { parseObjectId } from '../object-id.js';
 
 export class MongooseDesignationRepository implements DesignationRepository {
   async list(): Promise<Designation[]> {
@@ -12,7 +13,11 @@ export class MongooseDesignationRepository implements DesignationRepository {
   }
 
   async findById(id: string): Promise<Designation | null> {
-    const doc = await DesignationModel.findOne({ id }).lean<DesignationRecord | null>();
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      return null;
+    }
+    const doc = await DesignationModel.findById(objectId).lean<DesignationRecord | null>();
     return doc ? toDesignationEntity(doc) : null;
   }
 
@@ -24,13 +29,25 @@ export class MongooseDesignationRepository implements DesignationRepository {
   }
 
   async save(designation: Designation): Promise<Designation> {
-    const props = designation.toProps();
-    await DesignationModel.updateOne(
-      { id: props.id },
-      { $set: { ...props, nameKey: props.name.trim().toLowerCase() } },
-      { upsert: true },
-    );
-    return designation;
+    const { id, ...fields } = designation.toProps();
+    const documentFields = { ...fields, nameKey: fields.name.trim().toLowerCase() };
+    if (!id) {
+      const created = await DesignationModel.create(documentFields);
+      return toDesignationEntity(created.toObject() as unknown as DesignationRecord);
+    }
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      throw new Error(`Invalid designation id: ${id}`);
+    }
+    const updated = await DesignationModel.findByIdAndUpdate(
+      objectId,
+      { $set: documentFields },
+      { returnDocument: 'after' },
+    ).lean<DesignationRecord | null>();
+    if (!updated) {
+      throw new Error(`Designation not found while saving: ${id}`);
+    }
+    return toDesignationEntity(updated);
   }
 
   async isInUse(id: string): Promise<boolean> {
@@ -42,6 +59,10 @@ export class MongooseDesignationRepository implements DesignationRepository {
   }
 
   async remove(id: string): Promise<void> {
-    await DesignationModel.deleteOne({ id });
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      return;
+    }
+    await DesignationModel.deleteOne({ _id: objectId });
   }
 }

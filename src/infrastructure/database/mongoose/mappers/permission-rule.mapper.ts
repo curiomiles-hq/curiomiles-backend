@@ -3,9 +3,10 @@ import {
   type PermissionKey,
   type PermissionTargetType,
 } from '../../../../domain/entities/permission-rule.entity.js';
+import { toIdString, type MongooseId } from '../object-id.js';
 
 export interface PermissionRuleRecord {
-  id: string;
+  _id: MongooseId;
   targetType: string;
   targetId: string;
   permissions?: string[];
@@ -13,7 +14,7 @@ export interface PermissionRuleRecord {
 
 export function toPermissionRuleEntity(record: PermissionRuleRecord): PermissionRule {
   return PermissionRule.restore({
-    id: record.id,
+    id: toIdString(record._id),
     targetType: record.targetType as PermissionTargetType,
     targetId: record.targetId,
     permissions: (record.permissions ?? []) as PermissionKey[],

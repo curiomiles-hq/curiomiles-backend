@@ -2,7 +2,6 @@ import { Schema, model } from 'mongoose';
 
 const permissionRuleSchema = new Schema(
   {
-    id: { type: String, required: true, unique: true, index: true },
     targetType: { type: String, required: true, index: true },
     targetId: { type: String, required: true, index: true },
     permissions: { type: [String], default: [] },

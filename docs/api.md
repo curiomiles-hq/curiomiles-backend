@@ -6,9 +6,16 @@ Authentication: all routes require `Authorization: Bearer <accessToken>` except
 `POST /auth/google` and `GET /health`. Missing/invalid tokens return
 `401 AUTHENTICATION_REQUIRED` / `401 INVALID_TOKEN`.
 
+Identifiers: documents use MongoDB's default `_id` ObjectId. API responses
+serialize it as the string field `id` (24-character hex ObjectId), and every
+`:id` path parameter and reference field (`typeId`, `categoryId`,
+`departmentId`, etc.) expects that same MongoDB `_id` string. There is no
+separate custom id field; malformed ObjectId values behave as not found.
+
 Collections:
 
-- `supply_stays` — stay records; taxonomy fields store option IDs.
+- `supply_stays` — stay records; taxonomy fields store option `_id` strings. All
+  collections use MongoDB's default `_id`; there is no custom `id` field.
 - `supply_options` — master options for stay types, hotel categories, room
   options, amenities, transport kinds, transport driven-by options, and activity
   categories (custom amenities are stored here too).
@@ -102,7 +109,7 @@ Renames an option, keeping its id and category.
 { "data": { "id": "…", "category": "activity_category", "name": "Pottery & Clay Workshop" } }
 ```
 
-- Unknown id → `404 SUPPLY_OPTION_NOT_FOUND`.
+- Unknown or malformed ObjectId → `404 SUPPLY_OPTION_NOT_FOUND`.
 - Duplicate name in the category → `409 SUPPLY_OPTION_NAME_TAKEN`.
 
 ### `DELETE /supply/options/:id`
@@ -115,7 +122,7 @@ Deletes an unused option.
 { "data": { "id": "…" } }
 ```
 
-- Unknown id → `404 SUPPLY_OPTION_NOT_FOUND`.
+- Unknown or malformed ObjectId → `404 SUPPLY_OPTION_NOT_FOUND`.
 - Referenced by a stay, transport, or activity → `409 SUPPLY_OPTION_IN_USE`.
 
 ## Authentication
@@ -141,7 +148,7 @@ token and sends it here; only `@curiomiles.com` (or
     "tokenType": "Bearer",
     "expiresIn": "8h",
     "user": {
-      "id": "user-pratiyush",
+      "id": "6b30a907e707a76544314952",
       "firstName": "Pratiyush",
       "lastName": "Ray",
       "phoneCountryCode": "+91",
@@ -195,12 +202,12 @@ combined `GET /supply/options`).
   "name": "The Kasauli Pines",
   "destination": "Himachal",
   "location": "Kasauli",
-  "typeId": "b5c1e0d2-…",
-  "hotelCategoryId": "0c33e7a1-…",
+  "typeId": "6b30304fe707a76544310da0",
+  "hotelCategoryId": "6b30304fe707a76544310da1",
   "starRating": 4,
-  "roomOptionIds": ["2f3b…", "8a1c…"],
+  "roomOptionIds": ["6b30304fe707a76544310da2", "6b30304fe707a76544310da3"],
   "mapPinUrl": "https://www.google.com/maps/search/?api=1&query=Kasauli",
-  "amenityIds": ["9d1e…", "77ac…"],
+  "amenityIds": ["6b30304fe707a76544310da4", "6b30304fe707a76544310da5"],
   "photos": [{ "url": "https://example.com/photo.jpg", "tag": "Exterior", "alt": "Exterior view" }],
   "status": "Active",
   "vendorPocName": "Rohit Thakur",
@@ -246,7 +253,7 @@ creating a duplicate.
 
 ### `GET /supply/stays`
 
-Paginated list, sorted by `name` then `id`.
+Paginated list, sorted by `name` then MongoDB `_id` (serialized as `id`).
 
 Query parameters (all optional):
 
@@ -270,7 +277,7 @@ Query parameters (all optional):
 {
   "data": [
     {
-      "id": "stay-kasauli-pines",
+      "id": "6b302290e707a765443106ce",
       "name": "The Kasauli Pines",
       "destination": "Himachal",
       "location": "Kasauli",
@@ -336,7 +343,7 @@ Replaces the stay payload (`Stay body`) and keeps the same id.
 { "data": { "id": "…", "name": "Updated name", "…": "…" } }
 ```
 
-- Unknown id → `404 STAY_NOT_FOUND`.
+- Unknown or malformed ObjectId → `404 STAY_NOT_FOUND`.
 - Invalid payload or option id → `400`.
 
 ## Transports (`Supply`)
@@ -368,7 +375,7 @@ replaces the full payload).
 
 ### `GET /supply/transports`
 
-Paginated list, sorted by `name` then `id`.
+Paginated list, sorted by `name` then MongoDB `_id` (serialized as `id`).
 
 Query parameters (all optional):
 
@@ -386,7 +393,7 @@ Query parameters (all optional):
 {
   "data": [
     {
-      "id": "transport-himalayan-tempo-traveller",
+      "id": "6b303444e707a76544311071",
       "name": "Himalayan Tempo Traveller",
       "kind": { "id": "…", "name": "Group Vehicle" },
       "drivenBy": { "id": "…", "name": "Driver" },
@@ -419,7 +426,7 @@ Replaces the transport payload and keeps the same id.
 { "data": { "id": "…", "name": "Updated name", "…": "…" } }
 ```
 
-- Unknown id → `404 TRANSPORT_NOT_FOUND`.
+- Unknown or malformed ObjectId → `404 TRANSPORT_NOT_FOUND`.
 - Invalid payload, unknown option id, or wrong-category option id → `400`
   (`VALIDATION_ERROR` or a `TRANSPORT_*` domain code).
 
@@ -456,7 +463,7 @@ replaces the full payload).
 
 ### `GET /supply/activities`
 
-Paginated list, sorted by `name` then `id`.
+Paginated list, sorted by `name` then MongoDB `_id` (serialized as `id`).
 
 Query parameters (all optional):
 
@@ -475,7 +482,7 @@ Query parameters (all optional):
 {
   "data": [
     {
-      "id": "activity-kasauli-heritage-walk",
+      "id": "6b30367ee707a765443111e5",
       "name": "Kasauli Heritage Walk",
       "destination": "Himachal",
       "category": { "id": "…", "name": "Sightseeing" },
@@ -519,7 +526,7 @@ Replaces the activity payload and keeps the same id.
 { "data": { "id": "…", "name": "Updated name", "…": "…" } }
 ```
 
-- Unknown id → `404 ACTIVITY_NOT_FOUND`.
+- Unknown or malformed ObjectId → `404 ACTIVITY_NOT_FOUND`.
 - Invalid payload/duration/unknown option id → `400` (`VALIDATION_ERROR` or an
   `ACTIVITY_*` domain code).
 
@@ -553,7 +560,7 @@ Used by `POST /users` and `PATCH /users/:id` (PATCH replaces the full payload).
 
 ### `GET /users`
 
-Paginated list, sorted by `firstName`, `lastName`, then `id`. Responses resolve
+Paginated list, sorted by `firstName`, `lastName`, then MongoDB `_id` (serialized as `id`). Responses resolve
 `departmentId`/`designationId` to `{ id, name }`.
 
 Query parameters (all optional):
@@ -572,7 +579,7 @@ Query parameters (all optional):
 {
   "data": [
     {
-      "id": "user-aarav-sharma",
+      "id": "6b303d77e707a76544311940",
       "firstName": "Aarav",
       "lastName": "Sharma",
       "phoneCountryCode": "+91",
@@ -609,7 +616,7 @@ Replaces the user payload and keeps the same id.
 { "data": { "id": "…", "firstName": "Updated", "…": "…" } }
 ```
 
-- Unknown id → `404 USER_NOT_FOUND`.
+- Unknown or malformed ObjectId → `404 USER_NOT_FOUND`.
 - Duplicate email → `409 USER_EMAIL_TAKEN`.
 - Invalid payload/phone/department/designation → `400` (`VALIDATION_ERROR` or a
   `USER_*` domain code).

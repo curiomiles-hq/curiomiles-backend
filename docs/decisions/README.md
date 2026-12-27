@@ -42,6 +42,7 @@ What else was considered and why it was rejected.
 
 ## Index
 
-| ADR                                         | Title                       | Status   |
-| ------------------------------------------- | --------------------------- | -------- |
-| [0001](0001-clean-architecture-layering.md) | Clean Architecture layering | Accepted |
+| ADR                                          | Title                                           | Status   |
+| -------------------------------------------- | ----------------------------------------------- | -------- |
+| [0001](0001-clean-architecture-layering.md)  | Clean Architecture layering                     | Accepted |
+| [0002](0002-mongodb-objectid-primary-ids.md) | MongoDB ObjectId as the sole primary identifier | Accepted |

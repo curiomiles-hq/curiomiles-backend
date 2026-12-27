@@ -6,6 +6,7 @@ import {
   toPermissionRuleEntity,
   type PermissionRuleRecord,
 } from '../mappers/permission-rule.mapper.js';
+import { parseObjectId } from '../object-id.js';
 
 export class MongoosePermissionRuleRepository implements PermissionRuleRepository {
   async listAll(): Promise<PermissionRule[]> {
@@ -27,8 +28,23 @@ export class MongoosePermissionRuleRepository implements PermissionRuleRepositor
   }
 
   async save(rule: PermissionRule): Promise<PermissionRule> {
-    const props = rule.toProps();
-    await PermissionRuleModel.updateOne({ id: props.id }, { $set: props }, { upsert: true });
-    return rule;
+    const { id, ...fields } = rule.toProps();
+    if (!id) {
+      const created = await PermissionRuleModel.create(fields);
+      return toPermissionRuleEntity(created.toObject() as unknown as PermissionRuleRecord);
+    }
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      throw new Error(`Invalid permission rule id: ${id}`);
+    }
+    const updated = await PermissionRuleModel.findByIdAndUpdate(
+      objectId,
+      { $set: fields },
+      { returnDocument: 'after' },
+    ).lean<PermissionRuleRecord | null>();
+    if (!updated) {
+      throw new Error(`Permission rule not found while saving: ${id}`);
+    }
+    return toPermissionRuleEntity(updated);
   }
 }

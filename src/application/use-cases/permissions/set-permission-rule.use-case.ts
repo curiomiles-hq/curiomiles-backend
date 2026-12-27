@@ -1,7 +1,6 @@
 import { NotFoundError } from '../../errors/application.error.js';
 import type { PermissionRuleDTO } from '../../dtos/access.dto.js';
 import { toPermissionRuleDTO } from '../../mappers/access.mapper.js';
-import type { IdGenerator } from '../../ports/id-generator.port.js';
 import {
   PermissionRule,
   type PermissionKey,
@@ -22,7 +21,6 @@ export class SetPermissionRuleUseCase {
     private readonly rules: PermissionRuleRepository,
     private readonly departments: DepartmentRepository,
     private readonly designations: DesignationRepository,
-    private readonly ids: IdGenerator,
   ) {}
 
   async execute(input: SetPermissionRuleInput): Promise<PermissionRuleDTO> {
@@ -41,14 +39,11 @@ export class SetPermissionRuleUseCase {
     const existing = await this.rules.findByTarget(input.targetType, input.targetId);
     const rule = existing
       ? PermissionRule.update(existing.toProps(), input.permissions)
-      : PermissionRule.create(
-          {
-            targetType: input.targetType,
-            targetId: input.targetId,
-            permissions: input.permissions,
-          },
-          this.ids.generate(),
-        );
+      : PermissionRule.create({
+          targetType: input.targetType,
+          targetId: input.targetId,
+          permissions: input.permissions,
+        });
     const saved = await this.rules.save(rule);
     return toPermissionRuleDTO(saved);
   }

@@ -21,12 +21,8 @@ function normalizeName(name: unknown): string {
 export class Department {
   private constructor(private readonly props: DepartmentProps) {}
 
-  static create(input: DepartmentInput, id: string): Department {
-    const name = normalizeName(input.name);
-    if (!id.trim()) {
-      throw new DomainError('Department id is required.', 'DEPARTMENT_ID_INVALID');
-    }
-    return new Department({ id, name });
+  static create(input: DepartmentInput): Department {
+    return new Department({ id: '', name: normalizeName(input.name) });
   }
 
   static rename(existing: DepartmentProps, name: unknown): Department {

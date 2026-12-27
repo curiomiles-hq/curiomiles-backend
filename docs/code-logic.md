@@ -29,6 +29,36 @@ How each module works.
   `dbName`.
 - `disconnectFromDatabase()` closes the connection for graceful shutdown.
 
+### `src/infrastructure/database/mongoose/object-id.ts`
+
+- `MongooseId` is `Types.ObjectId`; `toIdString(value)` serializes an ObjectId
+  (or string) to its 24-character hex `_id` string, used by all mappers to
+  populate domain `id`.
+- `parseObjectId(value)` validates the 24-hex form and returns a
+  `Types.ObjectId` (or `null`). Repositories use it for lookups/updates/deletes,
+  so malformed or legacy non-ObjectId path ids behave as missing (`null` /
+  no-op) and map to `*_NOT_FOUND` responses.
+- All Mongoose models omit a custom `id` field; MongoDB's default `_id` is the
+  sole primary identifier. Entities created in the domain have `id: ''`; after
+  `save`, the repository maps the generated `_id` back to the entity `id`.
+
+## Identifier migration
+
+- `src/main/migrate-ids-to-mongodb-ids.ts` (`npm run migrate:mongodb-ids`) —
+  raw-collection migration for databases created before MongoDB `_id` defaults.
+  It drops legacy `id_1` indexes, builds legacy `id` → `_id.toString()` maps for
+  `supply_options`, `departments`, and `designations` (plus name maps for legacy
+  name-based references), unsets the legacy `id` field from every collection,
+  and rewrites stay option refs, transport refs, activity category ref, user
+  department/designation ids, and permission rule target ids. Missing mappings
+  keep existing values, so the script is idempotent and reports counts. Existing
+  JWTs whose subject is a legacy user id become inactive (`ACCOUNT_INACTIVE`)
+  and require a fresh Google login.
+- All seed/ensure helpers create entities without ids and look up existing
+  documents by natural keys (`category`+`nameKey`, `nameKey`, `email`, sample
+  `name`), preserving MongoDB `_id` values on re-run; `seed-users-sample`
+  preserves existing `googleId` links.
+
 ## Stays supply catalogue
 
 ### Domain
@@ -36,7 +66,8 @@ How each module works.
 - `src/domain/entities/stay.entity.ts`
   - Constants/types: `PHOTO_TAGS`, `STAY_STATUSES`, `StayProps`, `StayInput`,
     `StayPhoto`.
-  - `Stay.create(input, id)`, `Stay.update(existingProps, input)`,
+  - `Stay.create(input)` (leaves `id` empty until persistence),
+    `Stay.update(existingProps, input)` (keeps the existing id),
     `Stay.restore(props)`, `toProps()`.
   - `normalizeStayInput` trims strings, validates the optional location (max
     120 chars), requires non-empty `typeId` / `hotelCategoryId`, deduplicates
@@ -48,9 +79,9 @@ How each module works.
 - `src/domain/entities/supply-option.entity.ts` — `SUPPLY_OPTION_CATEGORIES`
   (`stay_type`, `hotel_category`, `room_option`, `amenity`, `transport_kind`,
   `transport_driven_by`, `activity_category`) and `SupplyOption` master record
-  with `create(input, id)`, `rename(existing, name)`, `restore`, getters, and
-  `toProps()`. Name 1–60 chars, id required; failures use `SUPPLY_OPTION_*`
-  codes.
+  with `create(input)`, `rename(existing, name)`, `restore`, getters, and
+  `toProps()`. Name 1–60 chars; new entities start with empty `id` until the
+  repository assigns MongoDB `_id`; failures use `SUPPLY_OPTION_*` codes.
 - `src/domain/repositories/stay.repository.ts` — `StayRepository` port
   (`list(query)`, `findById(id)`, `save(stay)`); `StayListQuery` carries
   pagination, `typeId`, `hotelCategoryId`, `roomOptionIds`, `amenityIds` and
@@ -72,8 +103,6 @@ How each module works.
   resolves option ids to `{ id, name }` references.
 - `src/application/mappers/supply-option.mapper.ts` — `toSupplyOptionDTO` and
   `toSupplyOptionRefDTO`.
-- `src/application/ports/id-generator.port.ts` — `IdGenerator`; implemented by
-  `CryptoIdGenerator` (`randomUUID`) in `src/infrastructure/id/`.
 - `src/application/services/supply-option-validator.ts` — shared
   `resolveReferences` plus `resolveStayOptions`, `resolveTransportOptions`, and
   `resolveActivityOptions`; loads referenced option ids and verifies each
@@ -85,9 +114,10 @@ How each module works.
 - `src/application/use-cases/stays/list-stays.use-case.ts` — lists stays and
   options in parallel, maps DTOs with resolved names, computes `totalPages` and
   sorted destination/location facets.
-- `src/application/use-cases/stays/create-stay.use-case.ts` — `Stay.create` with
-  generated id, validates option ids via `resolveStayOptions`, saves, returns
-  DTO.
+- `src/application/use-cases/stays/create-stay.use-case.ts` — `Stay.create`
+  without a custom id (Mongo assigns `_id` on save), validates option ids via
+  `resolveStayOptions`, saves, returns DTO whose `id` is the generated ObjectId
+  string.
 - `src/application/use-cases/stays/update-stay.use-case.ts` — loads stay
   (`STAY_NOT_FOUND` if missing), `Stay.update`, validates option ids, saves,
   returns DTO.
@@ -95,7 +125,8 @@ How each module works.
   `supply_options` into types, hotelCategories, roomOptions, amenities.
 - `src/application/use-cases/stays/create-amenity.use-case.ts` — trims name
   (1–60 chars, `STAY_AMENITY_INVALID` on failure); returns case-insensitive
-  existing amenity or creates a new `amenity` option and saves it.
+  existing amenity or creates a new `amenity` option (Mongo default `_id`) and
+  saves it.
 
 ### Infrastructure
 
@@ -104,24 +135,29 @@ How each module works.
   `amenityIds`, embedded `photos` (`_id: false`), location, vendor fields;
   timestamps enabled.
 - `src/infrastructure/database/mongoose/models/supply-option.model.ts` —
-  collection `supply_options`; fields `id`, `category`, `name`, `nameKey`;
-  unique index on `{ category, nameKey }`.
+  collection `supply_options`; fields `category`, `name`, `nameKey` (Mongo
+  default `_id`); unique index on `{ category, nameKey }`.
 - `src/infrastructure/database/mongoose/mappers/stay.mapper.ts` — restores a
-  domain `Stay` from a record (nullable `alt`, optional arrays and fields).
+  domain `Stay` from a record using `record._id` as `id` (nullable `alt`,
+  optional arrays and fields).
 - `src/infrastructure/database/mongoose/mappers/supply-option.mapper.ts` —
   restores `SupplyOption`.
 - `src/infrastructure/database/mongoose/repositories/mongoose-stay.repository.ts`
   - `list(query)` filters by `q` (escaped case-insensitive name regex),
     destination, location, `typeId`, `hotelCategoryId`, star rating, status,
-    `roomOptionIds`/`amenityIds` (`$in`), sorts by `{ name: 1, id: 1 }`,
+    `roomOptionIds`/`amenityIds` (`$in`), sorts by `{ name: 1, _id: 1 }`,
     applies skip/limit, and computes total plus destination/location facets.
-  - `findById(id)`; `save(stay)` upserts by `id`.
+  - `findById(id)` parses ObjectId (invalid → `null`); `save(stay)` inserts via
+    `Model.create(fields)` with MongoDB's default `_id` when `entity.id` is
+    empty, otherwise updates the existing document by parsed `_id` and returns
+    the entity with `id = _id.toString()`.
 - `src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.ts`
-  — lists/sorts options, `findById`, finds by ids, case-insensitive
-  `findByName` via `nameKey`, upserts by `id`, checks `isInUse` across
-  `supply_stays` (`typeId`, `hotelCategoryId`, `roomOptionIds`, `amenityIds`),
-  `supply_transports` (`kindId`, `drivenById`), and `supply_activities`
-  (`categoryId`), and removes by `id`.
+  — lists/sorts options, `findById`, finds by ids (parsed ObjectIds), case-insensitive
+  `findByName` via `nameKey`, inserts with Mongo default `_id` when `id` is empty
+  or updates by ObjectId, checks `isInUse` across `supply_stays` (`typeId`,
+  `hotelCategoryId`, `roomOptionIds`, `amenityIds`), `supply_transports`
+  (`kindId`, `drivenById`), and `supply_activities` (`categoryId`), and removes
+  by ObjectId.
 
 ### Presentation
 
@@ -145,19 +181,21 @@ How each module works.
 ### Wiring and seed
 
 - `src/main/container.ts` — constructs `MongooseStayRepository`,
-  `MongooseSupplyOptionRepository`, `CryptoIdGenerator`, stay and option use
-  cases, and `StayController`.
+  `MongooseSupplyOptionRepository`, stay and option use cases, and
+  `StayController` (no id generator adapter).
 - `src/main/supply-option-seed.ts` — `SUPPLY_OPTION_SEEDS` for all seven
   categories (stay types, hotel categories, room options, amenities, transport
   kinds, transport driven-by options, activity categories), `seedSupplyOptions`
-  (preserving existing ids by name), `ensureSupplyOption`, and
-  `supplyOptionKey`.
+  (looking up existing records by `category`/`nameKey` so Mongo `_id` values are
+  preserved), `ensureSupplyOption`, and `supplyOptionKey`.
 - `src/main/seed-stays-sample.ts` (`npm run seed:stays-sample`) — seeds option
-  masters and upserts 12 sample stays with option ids, then disconnects.
+  masters and upserts 12 sample stays with option `_id` references; existing
+  stays are matched by name so Mongo `_id` values are preserved; then
+  disconnects.
 - `src/main/migrate-stays-to-option-ids.ts` (`npm run migrate:stays-options`) —
   migrates legacy stays that stored names (`type`, `hotelCategory`,
   `roomOptions`, `amenities`) by creating/looking up options (including custom
-  amenities) and rewriting the stay to id fields.
+  amenities) and rewriting the stay to Mongo `_id` reference fields.
 
 ## Supply options management
 
@@ -166,9 +204,9 @@ How each module works.
   `roomOptions`, `amenities`, `transportKinds`, `transportDrivenBy`,
   `activityCategories`).
 - `src/application/use-cases/supply-options/create-supply-option.use-case.ts` —
-  builds `SupplyOption` with generated id, rejects duplicate name in the same
-  category (`ConflictError`, `SUPPLY_OPTION_NAME_TAKEN`), saves and returns
-  `SupplyOptionDTO`.
+  builds `SupplyOption` without a custom id, rejects duplicate name in the same
+  category (`ConflictError`, `SUPPLY_OPTION_NAME_TAKEN`), saves (Mongo assigns
+  `_id`) and returns `SupplyOptionDTO`.
 - `src/application/use-cases/supply-options/update-supply-option.use-case.ts` —
   loads option (`SUPPLY_OPTION_NOT_FOUND`), renames via
   `SupplyOption.rename`, rejects duplicates (`SUPPLY_OPTION_NAME_TAKEN`), saves.
@@ -206,7 +244,8 @@ optionsById)` resolves kind/drivenBy ids to `{ id, name }`.
 - `src/application/use-cases/transports/list-transports.use-case.ts` — lists
   transports and options in parallel, maps DTOs, computes `totalPages`.
 - `src/application/use-cases/transports/create-transport.use-case.ts` — creates
-  with generated id, validates option ids via `resolveTransportOptions`, saves.
+  without a custom id (Mongo assigns `_id`), validates option ids via
+  `resolveTransportOptions`, saves.
 - `src/application/use-cases/transports/update-transport.use-case.ts` — loads
   existing (`TRANSPORT_NOT_FOUND`), updates keeping the id, validates option
   ids, saves, returns DTO.
@@ -214,13 +253,15 @@ optionsById)` resolves kind/drivenBy ids to `{ id, name }`.
 ### Infrastructure
 
 - `src/infrastructure/database/mongoose/models/transport.model.ts` — collection
-  `supply_transports`; `id` unique, `kindId` and `drivenById` indexed, timestamps.
+  `supply_transports`; Mongo default `_id`, `kindId` and `drivenById` indexed,
+  timestamps.
 - `src/infrastructure/database/mongoose/mappers/transport.mapper.ts` — restores
   `Transport` from `TransportRecord`, defaulting optional description/photo.
 - `src/infrastructure/database/mongoose/repositories/mongoose-transport.repository.ts`
   — `list` filters `q` (escaped case-insensitive name regex), `kindId`,
-  `drivenById`; sorts `{ name: 1, id: 1 }`; applies skip/limit and returns
-  total. `findById`; `save` upserts by `id`.
+  `drivenById`; sorts `{ name: 1, _id: 1 }`; applies skip/limit and returns
+  total. `findById` parses ObjectId (invalid → `null`); `save` creates with
+  Mongo default `_id` or updates by ObjectId.
 
 ### Presentation
 
@@ -240,8 +281,9 @@ optionsById)` resolves kind/drivenBy ids to `{ id, name }`.
 - `src/main/container.ts` — constructs `MongooseTransportRepository` and
   transport use cases wired to `MongooseSupplyOptionRepository`.
 - `src/main/seed-transports-sample.ts` (`npm run seed:transports-sample`) —
-  seeds all option masters, maps sample kinds/driven-by values to option ids,
-  upserts 6 sample transports and disconnects.
+  seeds all option masters, maps sample kinds/driven-by values to option `_id`s,
+  upserts 6 sample transports (matched by name so Mongo `_id` is preserved) and
+  disconnects.
 - `src/main/migrate-transports-to-option-ids.ts`
   (`npm run migrate:transports-options`) — converts legacy `kind`/`drivenBy`
   strings into `kindId`/`drivenById` option ids.
@@ -273,7 +315,8 @@ optionsById)` resolves category id to `{ id, name }`.
   activities and options in parallel, maps DTOs, sorts destination facets,
   computes `totalPages`.
 - `src/application/use-cases/activities/create-activity.use-case.ts` — creates
-  with generated id, validates category id via `resolveActivityOptions`, saves.
+  without a custom id (Mongo assigns `_id`), validates category id via
+  `resolveActivityOptions`, saves.
 - `src/application/use-cases/activities/update-activity.use-case.ts` — loads
   existing (`ACTIVITY_NOT_FOUND`), updates keeping the id, validates category
   id, saves, returns DTO.
@@ -281,15 +324,17 @@ optionsById)` resolves category id to `{ id, name }`.
 ### Infrastructure
 
 - `src/infrastructure/database/mongoose/models/activity.model.ts` — collection
-  `supply_activities`; `id` unique, `destination`/`categoryId`/`durationMinutes`
-  indexed, `photos` string array, timestamps.
+  `supply_activities`; Mongo default `_id`,
+  `destination`/`categoryId`/`durationMinutes` indexed, `photos` string array,
+  timestamps.
 - `src/infrastructure/database/mongoose/mappers/activity.mapper.ts` — restores
   `Activity` from `ActivityRecord`, defaulting optional description/photos.
 - `src/infrastructure/database/mongoose/repositories/mongoose-activity.repository.ts`
   — `list` filters `q` (escaped case-insensitive name regex), destination,
-  `categoryId`, `durationMinutes`; sorts `{ name: 1, id: 1 }`; applies
-  skip/limit and returns total plus distinct destination facets. `findById`;
-  `save` upserts by `id`.
+  `categoryId`, `durationMinutes`; sorts `{ name: 1, _id: 1 }`; applies
+  skip/limit and returns total plus distinct destination facets. `findById`
+  parses ObjectId (invalid → `null`); `save` creates with Mongo default `_id`
+  or updates by ObjectId.
 
 ### Presentation
 
@@ -310,8 +355,9 @@ optionsById)` resolves category id to `{ id, name }`.
 - `src/main/container.ts` — constructs `MongooseActivityRepository` and
   activity use cases wired to `MongooseSupplyOptionRepository`.
 - `src/main/seed-activities-sample.ts` (`npm run seed:activities-sample`) —
-  seeds all option masters, maps sample categories to option ids, upserts sample
-  activities and disconnects.
+  seeds all option masters, maps sample categories to option `_id`s, upserts
+  sample activities (matched by name so Mongo `_id` is preserved) and
+  disconnects.
 - `src/main/migrate-activities-to-option-ids.ts`
   (`npm run migrate:activities-options`) — converts legacy `category` strings
   into `categoryId` option ids.
@@ -322,9 +368,9 @@ optionsById)` resolves category id to `{ id, name }`.
 
 - `src/domain/entities/user.entity.ts` — `UserProps`/`UserInput` (`departmentId`,
   `designationId`; `googleId` is internal and not part of create/update input),
-  and `User` with `create(input, id)`, `update(existing, input)`,
-  `linkGoogleAccount(googleId)`, `restore(props)`, `id`, `googleId`, and
-  `toProps()`. `normalizeUserInput` trims first/last name (1–60), lowercases
+  and `User` with `create(input)` (empty `id` until persistence),
+  `update(existing, input)` (keeps id), `linkGoogleAccount(googleId)`,
+  `restore(props)`, `id`, `googleId`, and `toProps()`. `normalizeUserInput` trims first/last name (1–60), lowercases
   email and validates it (max 254), validates `phoneCountryCode` (`+` + 1–4
   digits), validates `phoneNumber` with `libphonenumber-js` (stored as national
   digits), and requires non-empty department/designation ids, throwing
@@ -348,9 +394,10 @@ designation)`.
 - `src/application/use-cases/users/list-users.use-case.ts` — lists users,
   departments, and designations, resolves names into refs, computes
   `totalPages`.
-- `src/application/use-cases/users/create-user.use-case.ts` — creates with
-  generated id, resolves references, checks existing email (`ConflictError`,
-  `USER_EMAIL_TAKEN`), saves and returns DTO with resolved refs.
+- `src/application/use-cases/users/create-user.use-case.ts` — creates without a
+  custom id (Mongo assigns `_id`), resolves references, checks existing email
+  (`ConflictError`, `USER_EMAIL_TAKEN`), saves and returns DTO with resolved
+  refs.
 - `src/application/use-cases/users/update-user.use-case.ts` — loads existing
   (`USER_NOT_FOUND`), updates keeping the id, resolves references, checks
   duplicate email excluding self (`USER_EMAIL_TAKEN`), saves and returns DTO.
@@ -358,15 +405,17 @@ designation)`.
 ### Infrastructure
 
 - `src/infrastructure/database/mongoose/models/user.model.ts` — collection
-  `users`; `id` and `email` unique, `departmentId`/`designationId` indexed,
-  nullable `googleId`, timestamps.
+  `users`; Mongo default `_id`, unique `email`, `departmentId`/`designationId`
+  indexed, nullable `googleId`, timestamps.
 - `src/infrastructure/database/mongoose/mappers/user.mapper.ts` — restores
   `User` from `UserRecord` (defaulting `googleId` to null).
 - `src/infrastructure/database/mongoose/repositories/mongoose-user.repository.ts`
   — `list` builds token-based `$and`/`$or` case-insensitive search over first
   name, last name, and email, filters `departmentId`/`designationId`, sorts
-  `{ firstName: 1, lastName: 1, id: 1 }`, applies skip/limit, and returns
-  total. `findById`, `findByEmail` (lowercased), and `save` upserts by `id`.
+  `{ firstName: 1, lastName: 1, _id: 1 }`, applies skip/limit, and returns
+  total. `findById` parses ObjectId (invalid → `null`), `findByEmail`
+  (lowercased), and `save` creates with Mongo default `_id` or updates by
+  ObjectId.
 
 ### Presentation
 
@@ -406,7 +455,8 @@ designation)`.
   `users.view`; shared by permission lookup and auth responses.
 - `src/application/use-cases/auth/login-with-google.use-case.ts` — public
   Google login: checks SSO configuration (`SSO_NOT_CONFIGURED`), verifies ID
-  token (`INVALID_GOOGLE_TOKEN`), requires verified email
+  token (`INVALID_GOOGLE_TOKEN`), requires verified email (JWT `subject` is the
+  user's MongoDB `_id` string)
   (`SSO_EMAIL_NOT_VERIFIED`), enforces `GOOGLE_ALLOWED_DOMAIN` including hosted
   domain (`SSO_DOMAIN_NOT_ALLOWED`), requires an onboarded user by email
   (`SSO_ACCOUNT_NOT_PROVISIONED`), links `googleId` on first login
@@ -429,14 +479,15 @@ designation)`.
 
 ## Access control (departments, designations, permissions)
 
-- `src/domain/entities/department.entity.ts` — `Department` (`create`, `rename`,
-  `restore`, `id`, `name`, `toProps`); name 1–60 chars; codes
-  `DEPARTMENT_NAME_INVALID`, `DEPARTMENT_ID_INVALID`.
+- `src/domain/entities/department.entity.ts` — `Department` (`create` with empty
+  id until persistence, `rename`, `restore`, `id`, `name`, `toProps`); name 1–60
+  chars; codes `DEPARTMENT_NAME_INVALID`.
 - `src/domain/entities/designation.entity.ts` — `Designation` with the same
-  shape; codes `DESIGNATION_NAME_INVALID`, `DESIGNATION_ID_INVALID`.
+  shape; codes `DESIGNATION_NAME_INVALID`.
 - `src/domain/entities/permission-rule.entity.ts` — `PERMISSION_KEYS`,
   `PERMISSION_TARGET_TYPES` (`department` | `designation`), and
-  `PermissionRule` (`create`, `update`, `restore`, `toProps`). Permissions are
+  `PermissionRule` (`create` with empty id until persistence, `update`,
+  `restore`, `toProps`). Permissions are
   deduplicated and ordered by `PERMISSION_KEYS`; invalid keys/targets throw
   `PERMISSION_KEY_INVALID`/`PERMISSION_TARGET_INVALID`.
 - `src/domain/repositories/{department,designation,permission-rule}.repository.ts`
@@ -456,7 +507,8 @@ designation)`.
   loads user (`USER_NOT_FOUND`), unions department/designation rules, adds
   `users.view` when `users.manage` is granted, returns ordered key list.
 - Infrastructure: models/mappers/repos for `departments`, `designations`
-  (`nameKey` unique) and `permission_rules` (unique target index);
+  (`nameKey` unique) and `permission_rules` (unique target index), all with
+  Mongo default `_id` and no custom `id` field;
   `MongooseDepartmentRepository.isInUse`/`MongooseDesignationRepository.isInUse`
   check `users` references and `permission_rules` targets.
 - Presentation: `access.schemas.ts`, `department.controller.ts`,
@@ -522,24 +574,26 @@ designation)`.
 ## Tests
 
 - `tests/unit/config/env.test.ts` — env defaults and invalid URL rejection.
-- `tests/unit/domain/stay.entity.test.ts` — normalization, validation codes, id
-  preservation on update.
+- `tests/unit/domain/stay.entity.test.ts` — normalization, validation codes,
+  create leaves id empty, id preservation on update.
 - `tests/unit/domain/transport.entity.test.ts` — normalization, optional
   description/photo, validation codes, id preservation on update.
 - `tests/unit/domain/activity.entity.test.ts` — normalization of fields/photos,
   minute duration validation, validation codes, id preservation on update.
 - `tests/integration/app.test.ts` — `/health` 200 and JSON 404.
 - `tests/integration/stays.routes.test.ts` — options/custom-amenity endpoints,
-  create/list/pagination/filtering by option ids, facets, update, 404 unknown
+  create/list/pagination/filtering by option `_id`s, 24-hex ObjectId response
+  ids and stored `_id` without legacy `id`, facets, update, 404 unknown/malformed
   id, invalid option ids, and validation failures against in-memory MongoDB.
-- `tests/integration/transports.routes.test.ts` — create/list/pagination,
-  resolved option refs, filters (`q`, `kindId`, `drivenById`), update, 404
-  unknown id, invalid/wrong-category option ids, and validation failures
-  against in-memory MongoDB.
-- `tests/integration/activities.routes.test.ts` — create/list/pagination,
-  resolved category, destination facets, filters (`q`, destination, `categoryId`,
-  `durationMinutes`), update, 404 unknown id, invalid/wrong-category option ids,
-  and validation failures against in-memory MongoDB.
+- `tests/integration/transports.routes.test.ts` — create/list/pagination with
+  ObjectId response ids, resolved option refs, filters (`q`, `kindId`,
+  `drivenById`), update, 404 unknown id, invalid/wrong-category option ids, and
+  validation failures against in-memory MongoDB.
+- `tests/integration/activities.routes.test.ts` — create/list/pagination with
+  ObjectId response ids, resolved category, destination facets, filters (`q`,
+  destination, `categoryId`, `durationMinutes`), update, 404 unknown id,
+  invalid/wrong-category option ids, and validation failures against in-memory
+  MongoDB.
 - `tests/integration/supply-options.routes.test.ts` — grouped options listing,
   create/rename/delete, duplicate name conflicts, not-found handling, in-use
   deletion guard for stays/transports/activities, and renamed options
@@ -561,7 +615,8 @@ designation)`.
   `SSO_ACCOUNT_NOT_PROVISIONED`, `GOOGLE_ACCOUNT_MISMATCH`), plus current
   session resolution.
 - `tests/integration/auth.routes.test.ts` — 401 responses without/with invalid
-  Bearer tokens, unconfigured Google login 503, `/auth/me` profile and
-  permissions with a signed token, and missing-account `ACCOUNT_INACTIVE`.
+  Bearer tokens, unconfigured Google login 503, seeded department/designation/
+  user using Mongo `_id`s, `/auth/me` profile and permissions with a signed
+  token, and missing-account `ACCOUNT_INACTIVE`.
 - `tests/support/http.ts` — test JWT helper and authed Supertest wrapper used
   by integration tests.

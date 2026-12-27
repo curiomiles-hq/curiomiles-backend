@@ -1,7 +1,8 @@
 import { Activity } from '../../../../domain/entities/activity.entity.js';
+import { toIdString, type MongooseId } from '../object-id.js';
 
 export interface ActivityRecord {
-  id: string;
+  _id: MongooseId;
   name: string;
   destination: string;
   categoryId?: string;
@@ -14,7 +15,7 @@ export interface ActivityRecord {
 
 export function toActivityEntity(record: ActivityRecord): Activity {
   return Activity.restore({
-    id: record.id,
+    id: toIdString(record._id),
     name: record.name,
     destination: record.destination,
     categoryId: record.categoryId ?? '',

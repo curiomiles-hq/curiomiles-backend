@@ -21,11 +21,10 @@ describe('Transport entity', () => {
         description: '  Comfortable group vehicle.  ',
         photoUrl: ' https://example.com/vehicle.jpg ',
       }),
-      'transport-1',
     );
 
     expect(transport.toProps()).toEqual({
-      id: 'transport-1',
+      id: '',
       name: 'Himalayan Tempo Traveller',
       kindId: 'transport-kind-group-vehicle',
       drivenById: 'transport-driven-by-driver',
@@ -36,43 +35,36 @@ describe('Transport entity', () => {
   });
 
   it('allows an empty photo and description', () => {
-    const transport = Transport.create(
-      makeTransportInput({ description: '', photoUrl: '' }),
-      'transport-1',
-    );
+    const transport = Transport.create(makeTransportInput({ description: '', photoUrl: '' }));
 
     expect(transport.toProps()).toMatchObject({ description: '', photoUrl: '' });
   });
 
   it('rejects invalid business values with stable error codes', () => {
-    expect(() => Transport.create(makeTransportInput({ name: 'A' }), 'transport-1')).toThrowError(
+    expect(() => Transport.create(makeTransportInput({ name: 'A' }))).toThrowError(
       /Transport name/,
     );
-    expect(() => Transport.create(makeTransportInput({ kindId: '' }), 'transport-1')).toThrowError(
+    expect(() => Transport.create(makeTransportInput({ kindId: '' }))).toThrowError(
       /transport kind/i,
     );
-    expect(() =>
-      Transport.create(makeTransportInput({ drivenById: '' }), 'transport-1'),
-    ).toThrowError(/driven by/i);
-    expect(() => Transport.create(makeTransportInput({ capacity: 0 }), 'transport-1')).toThrowError(
-      /Capacity/,
+    expect(() => Transport.create(makeTransportInput({ drivenById: '' }))).toThrowError(
+      /driven by/i,
     );
+    expect(() => Transport.create(makeTransportInput({ capacity: 0 }))).toThrowError(/Capacity/);
+    expect(() => Transport.create(makeTransportInput({ capacity: 2.5 }))).toThrowError(/Capacity/);
     expect(() =>
-      Transport.create(makeTransportInput({ capacity: 2.5 }), 'transport-1'),
-    ).toThrowError(/Capacity/);
-    expect(() =>
-      Transport.create(makeTransportInput({ description: 'x'.repeat(1001) }), 'transport-1'),
+      Transport.create(makeTransportInput({ description: 'x'.repeat(1001) })),
     ).toThrowError(/Description/);
-    expect(() =>
-      Transport.create(makeTransportInput({ photoUrl: 'not-a-url' }), 'transport-1'),
-    ).toThrowError(/Photo/);
-    expect(() => Transport.create(makeTransportInput({ capacity: 12 }), '   ')).toThrowError(
-      /Transport id/,
+    expect(() => Transport.create(makeTransportInput({ photoUrl: 'not-a-url' }))).toThrowError(
+      /Photo/,
     );
   });
 
   it('keeps the existing id when updating', () => {
-    const existing = Transport.create(makeTransportInput(), 'transport-1');
+    const existing = Transport.restore({
+      ...Transport.create(makeTransportInput()).toProps(),
+      id: 'transport-1',
+    });
     const updated = Transport.update(
       existing.toProps(),
       makeTransportInput({ name: 'Updated Vehicle', capacity: 6 }),

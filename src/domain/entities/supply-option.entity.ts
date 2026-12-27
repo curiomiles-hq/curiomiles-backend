@@ -33,15 +33,12 @@ function normalizeName(name: unknown): string {
 export class SupplyOption {
   private constructor(private readonly props: SupplyOptionProps) {}
 
-  static create(input: SupplyOptionInput, id: string): SupplyOption {
+  static create(input: SupplyOptionInput): SupplyOption {
     const name = normalizeName(input.name);
     if (!SUPPLY_OPTION_CATEGORIES.includes(input.category)) {
       throw new DomainError('Choose a valid option category.', 'SUPPLY_OPTION_CATEGORY_INVALID');
     }
-    if (!id.trim()) {
-      throw new DomainError('Option id is required.', 'SUPPLY_OPTION_ID_INVALID');
-    }
-    return new SupplyOption({ id, category: input.category, name });
+    return new SupplyOption({ id: '', category: input.category, name });
   }
 
   static rename(existing: SupplyOptionProps, name: unknown): SupplyOption {

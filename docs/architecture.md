@@ -34,7 +34,7 @@ src/
 │   ├── mappers/{stay,supply-option,transport,activity,user,access}.mapper.ts
 │   ├── services/{supply-option,user-reference}-validator.ts
 │   ├── services/effective-permissions.ts    # combines department + designation rules
-│   ├── ports/{id-generator,token-service,google-identity-verifier}.port.ts
+│   ├── ports/{token-service,google-identity-verifier}.port.ts
 │   ├── use-cases/auth/{login-with-google,get-current-session,verify-access-token}.use-case.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
@@ -50,9 +50,9 @@ src/
 │   ├── auth/{google-auth-library-identity-verifier,jose-token-service}.ts
 │   ├── config/env.ts                        # Zod-validated environment + JWT/Google SSO vars
 │   ├── logging/logger.ts                    # pino factory
-│   ├── id/crypto-id-generator.ts            # UUID id generator
 │   └── database/mongoose/
 │       ├── connection.ts                    # connect/disconnect helpers
+│       ├── object-id.ts                     # ObjectId parsing/serialization helpers
 │       ├── models/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.model.ts
 │       ├── mappers/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.mapper.ts
 │       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
@@ -74,7 +74,8 @@ src/
 │   ├── migrate-stays-to-option-ids.ts       # Legacy stay names → option ids
 │   ├── migrate-transports-to-option-ids.ts  # Legacy transport enums → option ids
 │   ├── migrate-activities-to-option-ids.ts  # Legacy activity categories → option ids
-│   └── migrate-users-to-entity-ids.ts       # Legacy user department/designation → ids
+│   ├── migrate-users-to-entity-ids.ts       # Legacy user department/designation → ids
+│   └── migrate-ids-to-mongodb-ids.ts        # Legacy custom ids → MongoDB ObjectId _id
 └── server.ts                                # Vercel serverless entrypoint
 ```
 
@@ -118,8 +119,8 @@ The base app also exposes `GET /health`, which does not touch MongoDB.
 ## Composition root
 
 `src/main/container.ts` constructs the Mongoose repositories (including
-department, designation, permission-rule, and user), `CryptoIdGenerator`,
-`JoseTokenService`, `GoogleAuthLibraryIdentityVerifier`, the stay/option/
+department, designation, permission-rule, and user), `JoseTokenService`,
+`GoogleAuthLibraryIdentityVerifier`, the stay/option/
 transport/activity/supply-option/user/access/auth use cases, the auth
 middleware, and the controllers (`AuthController`, `StayController`,
 `TransportController`, `ActivityController`, `SupplyOptionController`,
@@ -140,6 +141,13 @@ other layer instantiates adapters. New modules extend the container and router.
 
 ## Data
 
+- Every persisted document uses MongoDB's default `_id` ObjectId as its only
+  primary identifier; there is no custom `id` field in any collection. Mappers
+  expose `_id.toString()` as the API/domain `id`, and reference fields store
+  ObjectId hex strings. `src/infrastructure/database/mongoose/object-id.ts`
+  provides `parseObjectId`/`toIdString`; malformed ids behave as missing
+  records. `npm run migrate:mongodb-ids` converts legacy custom-id data and
+  drops the old `id_1` indexes.
 - MongoDB collection `supply_stays` stores stays; photos are embedded
   subdocuments with `url`, `tag`, and optional `alt`.
 - MongoDB collection `supply_options` stores option masters across categories
@@ -150,7 +158,8 @@ other layer instantiates adapters. New modules extend the container and router.
   custom amenities are created through `POST /api/v1/supply/stays/amenities`,
   and all categories are managed through `/api/v1/supply/options`.
 - Sample data: `npm run seed:stays-sample` seeds all option masters and upserts
-  12 stays for Himachal, Ladakh, Spiti, and Uttarakhand. Legacy name-based
+  12 stays for Himachal, Ladakh, Spiti, and Uttarakhand; seeds look up existing
+  records by natural keys so re-runs preserve MongoDB `_id` values. Legacy name-based
   documents are rewritten into option ids by `npm run migrate:stays-options`,
   `npm run migrate:transports-options`, and
   `npm run migrate:activities-options`.
@@ -199,4 +208,5 @@ other layer instantiates adapters. New modules extend the container and router.
 ## Decisions
 
 See [decisions/README.md](decisions/README.md). ADR-0001 records the Clean
-Architecture layering decision.
+Architecture layering decision and ADR-0002 records using MongoDB `_id` as the
+sole primary identifier.

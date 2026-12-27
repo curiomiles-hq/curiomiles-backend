@@ -73,11 +73,8 @@ function normalizeTransportInput(input: TransportInput): TransportInput {
 export class Transport {
   private constructor(private readonly props: TransportProps) {}
 
-  static create(input: TransportInput, id: string): Transport {
-    if (!id.trim()) {
-      throw new DomainError('Transport id is required.', 'TRANSPORT_ID_INVALID');
-    }
-    return new Transport({ ...normalizeTransportInput(input), id });
+  static create(input: TransportInput): Transport {
+    return new Transport({ ...normalizeTransportInput(input), id: '' });
   }
 
   static update(existing: TransportProps, input: TransportInput): Transport {

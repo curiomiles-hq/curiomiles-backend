@@ -57,7 +57,7 @@ src/
 │   ├── mappers/{stay,supply-option,transport,activity,user,access}.mapper.ts
 │   ├── services/{supply-option,user-reference}-validator.ts
 │   ├── services/effective-permissions.ts
-│   ├── ports/{id-generator,token-service,google-identity-verifier}.port.ts
+│   ├── ports/{token-service,google-identity-verifier}.port.ts
 │   ├── use-cases/auth/{login-with-google,get-current-session,verify-access-token}.use-case.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
@@ -73,9 +73,9 @@ src/
 │   ├── auth/{google-auth-library-identity-verifier,jose-token-service}.ts
 │   ├── config/env.ts
 │   ├── logging/logger.ts
-│   ├── id/crypto-id-generator.ts
 │   └── database/mongoose/
 │       ├── connection.ts
+│       ├── object-id.ts
 │       ├── models/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.model.ts
 │       ├── mappers/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.mapper.ts
 │       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
@@ -97,7 +97,8 @@ src/
 │   ├── migrate-stays-to-option-ids.ts     # legacy stay names → option ids
 │   ├── migrate-transports-to-option-ids.ts
 │   ├── migrate-activities-to-option-ids.ts
-│   └── migrate-users-to-entity-ids.ts     # legacy user department/designation → ids
+│   ├── migrate-users-to-entity-ids.ts     # legacy user department/designation → ids
+│   └── migrate-ids-to-mongodb-ids.ts      # legacy custom ids → MongoDB ObjectId _id
 └── server.ts          # Vercel serverless entrypoint (default-exports the app)
 
 tests/
@@ -120,6 +121,8 @@ npm run seed:stays-sample         # seed 12 sample stays
 npm run seed:transports-sample    # seed 6 sample transports
 npm run seed:activities-sample    # seed sample activities
 npm run seed:users-sample         # seed sample users + pratiyush admin
+# if upgrading an existing database that used legacy custom ids:
+# npm run migrate:mongodb-ids
 npm run dev
 ```
 
@@ -153,34 +156,37 @@ See `.env.example`. Variables are validated at startup by
 
 ## Scripts
 
-| Script                               | Purpose                                            |
-| ------------------------------------ | -------------------------------------------------- |
-| `npm run dev`                        | Start with tsx watch                               |
-| `npm run build`                      | Compile to `dist/`                                 |
-| `npm start`                          | Run the compiled server                            |
-| `npm run typecheck`                  | Type-check without emitting                        |
-| `npm run lint` / `lint:fix`          | ESLint                                             |
-| `npm run format` / `format:check`    | Prettier                                           |
-| `npm test`                           | All Vitest tests                                   |
-| `npm run test:unit`                  | Unit tests                                         |
-| `npm run test:integration`           | Integration tests                                  |
-| `npm run test:watch`                 | Vitest watch mode                                  |
-| `npm run test:coverage`              | Coverage report                                    |
-| `npm run db:up` / `db:down`          | Start/stop MongoDB via Docker Compose              |
-| `npm run seed:stays-sample`          | Seed option masters + sample stays                 |
-| `npm run seed:transports-sample`     | Seed sample transports                             |
-| `npm run seed:activities-sample`     | Seed sample activities                             |
-| `npm run seed:users-sample`          | Seed sample users                                  |
-| `npm run migrate:stays-options`      | Migrate legacy stays to option ids                 |
-| `npm run migrate:transports-options` | Migrate legacy transports to option ids            |
-| `npm run migrate:activities-options` | Migrate legacy activities to option ids            |
-| `npm run migrate:users-access`       | Migrate legacy users to department/designation ids |
+| Script                               | Purpose                                             |
+| ------------------------------------ | --------------------------------------------------- |
+| `npm run dev`                        | Start with tsx watch                                |
+| `npm run build`                      | Compile to `dist/`                                  |
+| `npm start`                          | Run the compiled server                             |
+| `npm run typecheck`                  | Type-check without emitting                         |
+| `npm run lint` / `lint:fix`          | ESLint                                              |
+| `npm run format` / `format:check`    | Prettier                                            |
+| `npm test`                           | All Vitest tests                                    |
+| `npm run test:unit`                  | Unit tests                                          |
+| `npm run test:integration`           | Integration tests                                   |
+| `npm run test:watch`                 | Vitest watch mode                                   |
+| `npm run test:coverage`              | Coverage report                                     |
+| `npm run db:up` / `db:down`          | Start/stop MongoDB via Docker Compose               |
+| `npm run seed:stays-sample`          | Seed option masters + sample stays                  |
+| `npm run seed:transports-sample`     | Seed sample transports                              |
+| `npm run seed:activities-sample`     | Seed sample activities                              |
+| `npm run seed:users-sample`          | Seed sample users                                   |
+| `npm run migrate:stays-options`      | Migrate legacy stays to option ids                  |
+| `npm run migrate:transports-options` | Migrate legacy transports to option ids             |
+| `npm run migrate:activities-options` | Migrate legacy activities to option ids             |
+| `npm run migrate:users-access`       | Migrate legacy users to department/designation ids  |
+| `npm run migrate:mongodb-ids`        | Convert legacy custom ids to MongoDB `_id` defaults |
 
 ## API
 
 Base path: `/api/v1`. All routes except `POST /auth/google` require
 `Authorization: Bearer <accessToken>` (`401 AUTHENTICATION_REQUIRED` /
-`INVALID_TOKEN`).
+`INVALID_TOKEN`). Documents use MongoDB's default `_id` ObjectId as the sole
+primary identifier; responses expose it as `id` (24-character hex string), and
+request/reference ids use the same ObjectId string.
 
 - `GET /health` → `200` with `{ status, service, timestamp, uptime }`.
 - `POST /auth/google` → public Google SSO login with `{ idToken }`; returns

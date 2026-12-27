@@ -60,11 +60,8 @@ function normalizePermissionRuleInput(input: PermissionRuleInput): PermissionRul
 export class PermissionRule {
   private constructor(private readonly props: PermissionRuleProps) {}
 
-  static create(input: PermissionRuleInput, id: string): PermissionRule {
-    if (!id.trim()) {
-      throw new DomainError('Permission rule id is required.', 'PERMISSION_RULE_ID_INVALID');
-    }
-    return new PermissionRule({ ...normalizePermissionRuleInput(input), id });
+  static create(input: PermissionRuleInput): PermissionRule {
+    return new PermissionRule({ ...normalizePermissionRuleInput(input), id: '' });
   }
 
   static update(existing: PermissionRuleProps, permissions: unknown): PermissionRule {

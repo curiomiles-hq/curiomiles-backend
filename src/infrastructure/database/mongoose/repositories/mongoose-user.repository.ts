@@ -7,6 +7,7 @@ import type {
 } from '../../../../domain/repositories/user.repository.js';
 import { UserModel } from '../models/user.model.js';
 import { toUserEntity, type UserRecord } from '../mappers/user.mapper.js';
+import { parseObjectId } from '../object-id.js';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -41,7 +42,7 @@ export class MongooseUserRepository implements UserRepository {
 
     const [docs, total] = await Promise.all([
       UserModel.find(filter)
-        .sort({ firstName: 1, lastName: 1, id: 1 })
+        .sort({ firstName: 1, lastName: 1, _id: 1 })
         .skip(skip)
         .limit(query.limit)
         .lean<UserRecord[]>(),
@@ -55,7 +56,11 @@ export class MongooseUserRepository implements UserRepository {
   }
 
   async findById(id: string): Promise<User | null> {
-    const doc = await UserModel.findOne({ id }).lean<UserRecord | null>();
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      return null;
+    }
+    const doc = await UserModel.findById(objectId).lean<UserRecord | null>();
     return doc ? toUserEntity(doc) : null;
   }
 
@@ -67,8 +72,23 @@ export class MongooseUserRepository implements UserRepository {
   }
 
   async save(user: User): Promise<User> {
-    const props = user.toProps();
-    await UserModel.updateOne({ id: props.id }, { $set: props }, { upsert: true });
-    return user;
+    const { id, ...fields } = user.toProps();
+    if (!id) {
+      const created = await UserModel.create(fields);
+      return toUserEntity(created.toObject() as unknown as UserRecord);
+    }
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      throw new Error(`Invalid user id: ${id}`);
+    }
+    const updated = await UserModel.findByIdAndUpdate(
+      objectId,
+      { $set: fields },
+      { returnDocument: 'after' },
+    ).lean<UserRecord | null>();
+    if (!updated) {
+      throw new Error(`User not found while saving: ${id}`);
+    }
+    return toUserEntity(updated);
   }
 }

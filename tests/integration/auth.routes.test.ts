@@ -66,10 +66,12 @@ describe('Authentication HTTP API', () => {
   });
 
   async function seedUser() {
-    const department = Department.create({ name: 'Management' }, 'department-management');
-    const designation = Designation.create({ name: 'Founder' }, 'designation-founder');
-    await new MongooseDepartmentRepository().save(department);
-    await new MongooseDesignationRepository().save(designation);
+    const department = await new MongooseDepartmentRepository().save(
+      Department.create({ name: 'Management' }),
+    );
+    const designation = await new MongooseDesignationRepository().save(
+      Designation.create({ name: 'Founder' }),
+    );
 
     const userInput: UserInput = {
       firstName: 'Pratiyush',
@@ -80,31 +82,24 @@ describe('Authentication HTTP API', () => {
       departmentId: department.id,
       designationId: designation.id,
     };
-    const user = User.create(userInput, 'user-pratiyush');
-    await new MongooseUserRepository().save(user);
+    const user = await new MongooseUserRepository().save(User.create(userInput));
 
     const ruleRepository = new MongoosePermissionRuleRepository();
     await ruleRepository.save(
-      PermissionRule.create(
-        {
-          targetType: 'department',
-          targetId: department.id,
-          permissions: ['supply.stays', 'supply.transport'],
-        },
-        'rule-department',
-      ),
+      PermissionRule.create({
+        targetType: 'department',
+        targetId: department.id,
+        permissions: ['supply.stays', 'supply.transport'],
+      }),
     );
     await ruleRepository.save(
-      PermissionRule.create(
-        {
-          targetType: 'designation',
-          targetId: designation.id,
-          permissions: ['users.manage'],
-        },
-        'rule-designation',
-      ),
+      PermissionRule.create({
+        targetType: 'designation',
+        targetId: designation.id,
+        permissions: ['users.manage'],
+      }),
     );
-    return user;
+    return { user, department, designation };
   }
 
   it('requires a Bearer token for API routes except Google login', async () => {
@@ -141,7 +136,7 @@ describe('Authentication HTTP API', () => {
   });
 
   it('returns the current session for a valid token and rejects missing accounts', async () => {
-    const user = await seedUser();
+    const { user, department, designation } = await seedUser();
     const token = await createTestAccessToken(env, user.id);
 
     const me = await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${token}`);
@@ -152,8 +147,8 @@ describe('Authentication HTTP API', () => {
         firstName: 'Pratiyush',
         lastName: 'Ray',
         email: 'pratiyush@curiomiles.com',
-        department: { id: 'department-management', name: 'Management' },
-        designation: { id: 'designation-founder', name: 'Founder' },
+        department: { id: department.id, name: 'Management' },
+        designation: { id: designation.id, name: 'Founder' },
       },
       permissions: ['supply.stays', 'supply.transport', 'users.view', 'users.manage'],
     });
@@ -162,7 +157,7 @@ describe('Authentication HTTP API', () => {
       .get('/api/v1/access/departments')
       .set('Authorization', `Bearer ${token}`);
     expect(departments.status).toBe(200);
-    expect(departments.body.data).toEqual([{ id: 'department-management', name: 'Management' }]);
+    expect(departments.body.data).toEqual([{ id: department.id, name: 'Management' }]);
 
     const missingAccountToken = await createTestAccessToken(env, 'missing-user');
     const missing = await request(app)

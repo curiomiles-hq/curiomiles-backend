@@ -1,7 +1,6 @@
 import { ConflictError } from '../../errors/application.error.js';
 import type { SupplyOptionDTO } from '../../dtos/supply-option.dto.js';
 import { toSupplyOptionDTO } from '../../mappers/supply-option.mapper.js';
-import type { IdGenerator } from '../../ports/id-generator.port.js';
 import {
   SupplyOption,
   type SupplyOptionCategory,
@@ -14,16 +13,10 @@ export interface CreateSupplyOptionInput {
 }
 
 export class CreateSupplyOptionUseCase {
-  constructor(
-    private readonly options: SupplyOptionRepository,
-    private readonly ids: IdGenerator,
-  ) {}
+  constructor(private readonly options: SupplyOptionRepository) {}
 
   async execute(input: CreateSupplyOptionInput): Promise<SupplyOptionDTO> {
-    const option = SupplyOption.create(
-      { category: input.category, name: input.name },
-      this.ids.generate(),
-    );
+    const option = SupplyOption.create({ category: input.category, name: input.name });
     const existing = await this.options.findByName(option.category, option.name);
     if (existing) {
       throw new ConflictError(

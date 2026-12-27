@@ -1,18 +1,14 @@
 import { ConflictError } from '../../errors/application.error.js';
 import type { NamedRefDTO } from '../../dtos/access.dto.js';
 import { toDepartmentDTO } from '../../mappers/access.mapper.js';
-import type { IdGenerator } from '../../ports/id-generator.port.js';
 import { Department } from '../../../domain/entities/department.entity.js';
 import type { DepartmentRepository } from '../../../domain/repositories/department.repository.js';
 
 export class CreateDepartmentUseCase {
-  constructor(
-    private readonly departments: DepartmentRepository,
-    private readonly ids: IdGenerator,
-  ) {}
+  constructor(private readonly departments: DepartmentRepository) {}
 
   async execute(name: string): Promise<NamedRefDTO> {
-    const department = Department.create({ name }, this.ids.generate());
+    const department = Department.create({ name });
     const existing = await this.departments.findByName(department.name);
     if (existing) {
       throw new ConflictError(

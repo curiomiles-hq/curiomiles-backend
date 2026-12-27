@@ -13,7 +13,6 @@ import {
 } from '../../src/infrastructure/database/mongoose/connection.js';
 import { TransportModel } from '../../src/infrastructure/database/mongoose/models/transport.model.js';
 import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
-import { CryptoIdGenerator } from '../../src/infrastructure/id/crypto-id-generator.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
 import { buildContainer } from '../../src/main/container.js';
@@ -46,10 +45,7 @@ describe('Transports HTTP API', () => {
     await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
     await TransportModel.init();
 
-    options = await seedSupplyOptions(
-      new MongooseSupplyOptionRepository(),
-      new CryptoIdGenerator(),
-    );
+    options = await seedSupplyOptions(new MongooseSupplyOptionRepository());
 
     basePayload = {
       name: 'Himalayan Tempo Traveller',
@@ -85,7 +81,7 @@ describe('Transports HTTP API', () => {
   it('creates a transport and lists it with resolved option references and pagination meta', async () => {
     const created = await createTransport();
 
-    expect(typeof created.id).toBe('string');
+    expect(created.id).toMatch(/^[a-f\d]{24}$/);
     expect(created).toMatchObject({
       name: 'Himalayan Tempo Traveller',
       kind: { id: optionId('transport_kind', 'Group Vehicle'), name: 'Group Vehicle' },

@@ -2,7 +2,6 @@ import { Schema, model } from 'mongoose';
 
 const activitySchema = new Schema(
   {
-    id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true },
     destination: { type: String, required: true, index: true },
     categoryId: { type: String, required: true, index: true },

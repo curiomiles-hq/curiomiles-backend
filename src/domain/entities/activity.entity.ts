@@ -112,11 +112,8 @@ function normalizeActivityInput(input: ActivityInput): ActivityInput {
 export class Activity {
   private constructor(private readonly props: ActivityProps) {}
 
-  static create(input: ActivityInput, id: string): Activity {
-    if (!id.trim()) {
-      throw new DomainError('Activity id is required.', 'ACTIVITY_ID_INVALID');
-    }
-    return new Activity({ ...normalizeActivityInput(input), id });
+  static create(input: ActivityInput): Activity {
+    return new Activity({ ...normalizeActivityInput(input), id: '' });
   }
 
   static update(existing: ActivityProps, input: ActivityInput): Activity {

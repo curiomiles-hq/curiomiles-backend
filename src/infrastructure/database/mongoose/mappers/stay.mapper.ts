@@ -1,4 +1,5 @@
 import { Stay, type PhotoTag, type StayStatus } from '../../../../domain/entities/stay.entity.js';
+import { toIdString, type MongooseId } from '../object-id.js';
 
 interface StayPhotoRecord {
   url: string;
@@ -7,7 +8,7 @@ interface StayPhotoRecord {
 }
 
 export interface StayRecord {
-  id: string;
+  _id: MongooseId;
   name: string;
   destination: string;
   location?: string;
@@ -26,7 +27,7 @@ export interface StayRecord {
 
 export function toStayEntity(record: StayRecord): Stay {
   return Stay.restore({
-    id: record.id,
+    id: toIdString(record._id),
     name: record.name,
     destination: record.destination,
     location: record.location ?? '',

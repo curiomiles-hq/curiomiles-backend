@@ -2,7 +2,6 @@ import { Schema, model } from 'mongoose';
 
 const transportSchema = new Schema(
   {
-    id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true },
     kindId: { type: String, required: true, index: true },
     drivenById: { type: String, required: true, index: true },

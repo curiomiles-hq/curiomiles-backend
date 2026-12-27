@@ -7,6 +7,7 @@ import type {
 } from '../../../../domain/repositories/stay.repository.js';
 import { StayModel } from '../models/stay.model.js';
 import { toStayEntity, type StayRecord } from '../mappers/stay.mapper.js';
+import { parseObjectId } from '../object-id.js';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -48,7 +49,7 @@ export class MongooseStayRepository implements StayRepository {
 
     const [docs, total, destinations, locations] = await Promise.all([
       StayModel.find(filter)
-        .sort({ name: 1, id: 1 })
+        .sort({ name: 1, _id: 1 })
         .skip(skip)
         .limit(query.limit)
         .lean<StayRecord[]>(),
@@ -70,13 +71,32 @@ export class MongooseStayRepository implements StayRepository {
   }
 
   async findById(id: string): Promise<Stay | null> {
-    const doc = await StayModel.findOne({ id }).lean<StayRecord | null>();
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      return null;
+    }
+    const doc = await StayModel.findById(objectId).lean<StayRecord | null>();
     return doc ? toStayEntity(doc) : null;
   }
 
   async save(stay: Stay): Promise<Stay> {
-    const props = stay.toProps();
-    await StayModel.updateOne({ id: props.id }, { $set: props }, { upsert: true });
-    return stay;
+    const { id, ...fields } = stay.toProps();
+    if (!id) {
+      const created = await StayModel.create(fields);
+      return toStayEntity(created.toObject() as unknown as StayRecord);
+    }
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      throw new Error(`Invalid stay id: ${id}`);
+    }
+    const updated = await StayModel.findByIdAndUpdate(
+      objectId,
+      { $set: fields },
+      { returnDocument: 'after' },
+    ).lean<StayRecord | null>();
+    if (!updated) {
+      throw new Error(`Stay not found while saving: ${id}`);
+    }
+    return toStayEntity(updated);
   }
 }

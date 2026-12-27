@@ -7,6 +7,7 @@ import type {
 } from '../../../../domain/repositories/activity.repository.js';
 import { ActivityModel } from '../models/activity.model.js';
 import { toActivityEntity, type ActivityRecord } from '../mappers/activity.mapper.js';
+import { parseObjectId } from '../object-id.js';
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -33,7 +34,7 @@ export class MongooseActivityRepository implements ActivityRepository {
 
     const [docs, total, destinations] = await Promise.all([
       ActivityModel.find(filter)
-        .sort({ name: 1, id: 1 })
+        .sort({ name: 1, _id: 1 })
         .skip(skip)
         .limit(query.limit)
         .lean<ActivityRecord[]>(),
@@ -53,13 +54,32 @@ export class MongooseActivityRepository implements ActivityRepository {
   }
 
   async findById(id: string): Promise<Activity | null> {
-    const doc = await ActivityModel.findOne({ id }).lean<ActivityRecord | null>();
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      return null;
+    }
+    const doc = await ActivityModel.findById(objectId).lean<ActivityRecord | null>();
     return doc ? toActivityEntity(doc) : null;
   }
 
   async save(activity: Activity): Promise<Activity> {
-    const props = activity.toProps();
-    await ActivityModel.updateOne({ id: props.id }, { $set: props }, { upsert: true });
-    return activity;
+    const { id, ...fields } = activity.toProps();
+    if (!id) {
+      const created = await ActivityModel.create(fields);
+      return toActivityEntity(created.toObject() as unknown as ActivityRecord);
+    }
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      throw new Error(`Invalid activity id: ${id}`);
+    }
+    const updated = await ActivityModel.findByIdAndUpdate(
+      objectId,
+      { $set: fields },
+      { returnDocument: 'after' },
+    ).lean<ActivityRecord | null>();
+    if (!updated) {
+      throw new Error(`Activity not found while saving: ${id}`);
+    }
+    return toActivityEntity(updated);
   }
 }

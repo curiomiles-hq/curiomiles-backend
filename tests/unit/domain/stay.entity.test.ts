@@ -32,11 +32,10 @@ describe('Stay entity', () => {
         amenityIds: ['amenity-wifi', 'amenity-wifi', 'amenity-bonfire'],
         photos: [{ url: ' https://example.com/photo.jpg ', tag: 'Room', alt: ' Room photo ' }],
       }),
-      'stay-1',
     );
 
     expect(stay.toProps()).toMatchObject({
-      id: 'stay-1',
+      id: '',
       name: 'The Kasauli Pines',
       destination: 'Himachal',
       location: 'Kasauli',
@@ -47,34 +46,26 @@ describe('Stay entity', () => {
   });
 
   it('rejects invalid business values with stable error codes', () => {
-    expect(() => Stay.create(makeStayInput({ starRating: 6 }), 'stay-1')).toThrowError(
-      /Star rating/,
-    );
-    expect(() => Stay.create(makeStayInput({ roomOptionIds: [] }), 'stay-1')).toThrowError(
-      /room option/i,
-    );
+    expect(() => Stay.create(makeStayInput({ starRating: 6 }))).toThrowError(/Star rating/);
+    expect(() => Stay.create(makeStayInput({ roomOptionIds: [] }))).toThrowError(/room option/i);
     expect(() =>
-      Stay.create(makeStayInput({ status: 'Paused' as StayInput['status'] }), 'stay-1'),
+      Stay.create(makeStayInput({ status: 'Paused' as StayInput['status'] })),
     ).toThrowError(/Status/);
-    expect(() => Stay.create(makeStayInput({ mapPinUrl: 'not-a-url' }), 'stay-1')).toThrowError(
-      /Map pin/,
-    );
-    expect(() => Stay.create(makeStayInput({ vendorPocNumber: 'abc' }), 'stay-1')).toThrowError(
+    expect(() => Stay.create(makeStayInput({ mapPinUrl: 'not-a-url' }))).toThrowError(/Map pin/);
+    expect(() => Stay.create(makeStayInput({ vendorPocNumber: 'abc' }))).toThrowError(
       /phone number/i,
     );
-    expect(() => Stay.create(makeStayInput({ vendorPocCountryCode: '91' }), 'stay-1')).toThrowError(
+    expect(() => Stay.create(makeStayInput({ vendorPocCountryCode: '91' }))).toThrowError(
       /country code/i,
     );
-    expect(() => Stay.create(makeStayInput({ location: 'x'.repeat(121) }), 'stay-1')).toThrowError(
+    expect(() => Stay.create(makeStayInput({ location: 'x'.repeat(121) }))).toThrowError(
       /Location/,
     );
-    expect(() => Stay.create(makeStayInput({ typeId: '' }), 'stay-1')).toThrowError(/stay type/i);
-    expect(() => Stay.create(makeStayInput({ hotelCategoryId: '' }), 'stay-1')).toThrowError(
+    expect(() => Stay.create(makeStayInput({ typeId: '' }))).toThrowError(/stay type/i);
+    expect(() => Stay.create(makeStayInput({ hotelCategoryId: '' }))).toThrowError(
       /hotel category/i,
     );
-    expect(() => Stay.create(makeStayInput({ amenityIds: [''] }), 'stay-1')).toThrowError(
-      /amenities/i,
-    );
+    expect(() => Stay.create(makeStayInput({ amenityIds: [''] }))).toThrowError(/amenities/i);
   });
 
   it('normalizes vendor phone numbers to national digits', () => {
@@ -83,7 +74,6 @@ describe('Stay entity', () => {
         vendorPocCountryCode: ' +91 ',
         vendorPocNumber: '98160 44210',
       }),
-      'stay-1',
     );
 
     expect(stay.toProps()).toMatchObject({
@@ -93,7 +83,10 @@ describe('Stay entity', () => {
   });
 
   it('keeps the existing id when updating', () => {
-    const existing = Stay.create(makeStayInput(), 'stay-1');
+    const existing = Stay.restore({
+      ...Stay.create(makeStayInput()).toProps(),
+      id: 'stay-1',
+    });
     const updated = Stay.update(existing.toProps(), makeStayInput({ name: 'Updated Stay' }));
 
     expect(updated.id).toBe('stay-1');

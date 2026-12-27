@@ -32,7 +32,8 @@
     "migrate:transports-options": "tsx src/main/migrate-transports-to-option-ids.ts",
     "migrate:activities-options": "tsx src/main/migrate-activities-to-option-ids.ts",
     "seed:users-sample": "tsx src/main/seed-users-sample.ts",
-    "migrate:users-access": "tsx src/main/migrate-users-to-entity-ids.ts"
+    "migrate:users-access": "tsx src/main/migrate-users-to-entity-ids.ts",
+    "migrate:mongodb-ids": "tsx src/main/migrate-ids-to-mongodb-ids.ts"
   },
   "lint-staged": {
     "*.ts": [

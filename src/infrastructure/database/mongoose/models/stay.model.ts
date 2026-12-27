@@ -11,7 +11,6 @@ const stayPhotoSchema = new Schema(
 
 const staySchema = new Schema(
   {
-    id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true },
     destination: { type: String, required: true },
     location: { type: String, default: '' },

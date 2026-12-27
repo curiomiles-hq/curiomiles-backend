@@ -25,8 +25,8 @@ function makeUserInput(overrides: Partial<UserInput> = {}): UserInput {
     phoneCountryCode: '+91',
     phoneNumber: '9816044210',
     email: 'pratiyush@curiomiles.com',
-    designationId: 'designation-founder',
-    departmentId: 'department-management',
+    designationId: '6b30a907e707a76544314948',
+    departmentId: '6b30a907e707a76544314940',
     ...overrides,
   };
 }
@@ -147,34 +147,28 @@ function createRepos() {
   };
 
   departments.set(
-    'department-management',
-    Department.create({ name: 'Management' }, 'department-management'),
+    '6b30a907e707a76544314940',
+    Department.restore({ id: '6b30a907e707a76544314940', name: 'Management' }),
   );
   designations.set(
-    'designation-founder',
-    Designation.create({ name: 'Founder' }, 'designation-founder'),
+    '6b30a907e707a76544314948',
+    Designation.restore({ id: '6b30a907e707a76544314948', name: 'Founder' }),
   );
   rules.set(
-    ruleKey('department', 'department-management'),
-    PermissionRule.create(
-      {
-        targetType: 'department',
-        targetId: 'department-management',
-        permissions: ['supply.stays', 'supply.transport'],
-      },
-      'rule-dept',
-    ),
+    ruleKey('department', '6b30a907e707a76544314940'),
+    PermissionRule.create({
+      targetType: 'department',
+      targetId: '6b30a907e707a76544314940',
+      permissions: ['supply.stays', 'supply.transport'],
+    }),
   );
   rules.set(
-    ruleKey('designation', 'designation-founder'),
-    PermissionRule.create(
-      {
-        targetType: 'designation',
-        targetId: 'designation-founder',
-        permissions: ['users.manage'],
-      },
-      'rule-desig',
-    ),
+    ruleKey('designation', '6b30a907e707a76544314948'),
+    PermissionRule.create({
+      targetType: 'designation',
+      targetId: '6b30a907e707a76544314948',
+      permissions: ['users.manage'],
+    }),
   );
 
   return {
@@ -191,7 +185,10 @@ function createRepos() {
 
 function setup() {
   const repos = createRepos();
-  const user = User.create(makeUserInput(), 'user-pratiyush');
+  const user = User.restore({
+    ...User.create(makeUserInput()).toProps(),
+    id: '6b30a907e707a76544314952',
+  });
   repos.users.set(user.id, user);
   const verifier = new FakeGoogleVerifier();
   const tokens = new JoseTokenService(TEST_SECRET, TEST_EXPIRES_IN);
@@ -218,17 +215,19 @@ describe('LoginWithGoogleUseCase', () => {
       tokenType: 'Bearer',
       expiresIn: TEST_EXPIRES_IN,
       user: {
-        id: 'user-pratiyush',
+        id: '6b30a907e707a76544314952',
         firstName: 'Pratiyush',
         lastName: 'Ray',
         email: 'pratiyush@curiomiles.com',
-        department: { id: 'department-management', name: 'Management' },
-        designation: { id: 'designation-founder', name: 'Founder' },
+        department: { id: '6b30a907e707a76544314940', name: 'Management' },
+        designation: { id: '6b30a907e707a76544314948', name: 'Founder' },
       },
       permissions: ['supply.stays', 'supply.transport', 'users.view', 'users.manage'],
     });
-    expect(await tokens.verify(session.accessToken)).toEqual({ subject: 'user-pratiyush' });
-    expect(repos.users.get('user-pratiyush')?.googleId).toBe('google-sub-1');
+    expect(await tokens.verify(session.accessToken)).toEqual({
+      subject: '6b30a907e707a76544314952',
+    });
+    expect(repos.users.get('6b30a907e707a76544314952')?.googleId).toBe('google-sub-1');
 
     const second = await login.execute({ idToken: 'google-id-token' });
     expect(second.accessToken).toBeTruthy();
@@ -276,8 +275,8 @@ describe('LoginWithGoogleUseCase', () => {
       code: 'SSO_ACCOUNT_NOT_PROVISIONED',
     });
 
-    const existing = repos.users.get('user-pratiyush')!;
-    repos.users.set('user-pratiyush', existing.linkGoogleAccount('google-sub-existing'));
+    const existing = repos.users.get('6b30a907e707a76544314952')!;
+    repos.users.set('6b30a907e707a76544314952', existing.linkGoogleAccount('google-sub-existing'));
     verifier.identity = makeIdentity({ subject: 'google-sub-other' });
     await expect(login.execute({ idToken: 'token' })).rejects.toMatchObject({
       code: 'GOOGLE_ACCOUNT_MISMATCH',
@@ -288,7 +287,10 @@ describe('LoginWithGoogleUseCase', () => {
 describe('GetCurrentSessionUseCase', () => {
   it('returns the profile and permissions, and rejects missing users', async () => {
     const repos = createRepos();
-    const user = User.create(makeUserInput(), 'user-pratiyush');
+    const user = User.restore({
+      ...User.create(makeUserInput()).toProps(),
+      id: '6b30a907e707a76544314952',
+    });
     repos.users.set(user.id, user);
     const useCase = new GetCurrentSessionUseCase(
       repos.userRepository,
@@ -297,12 +299,12 @@ describe('GetCurrentSessionUseCase', () => {
       repos.permissionRuleRepository,
     );
 
-    const profile = await useCase.execute('user-pratiyush');
+    const profile = await useCase.execute('6b30a907e707a76544314952');
     expect(profile).toMatchObject({
       user: {
-        id: 'user-pratiyush',
-        department: { id: 'department-management', name: 'Management' },
-        designation: { id: 'designation-founder', name: 'Founder' },
+        id: '6b30a907e707a76544314952',
+        department: { id: '6b30a907e707a76544314940', name: 'Management' },
+        designation: { id: '6b30a907e707a76544314948', name: 'Founder' },
       },
       permissions: ['supply.stays', 'supply.transport', 'users.view', 'users.manage'],
     });

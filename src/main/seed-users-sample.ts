@@ -9,7 +9,6 @@ import { MongooseDepartmentRepository } from '../infrastructure/database/mongoos
 import { MongooseDesignationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
 import { MongoosePermissionRuleRepository } from '../infrastructure/database/mongoose/repositories/mongoose-permission-rule.repository.js';
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
-import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { seedAccessMasters } from './access-seed.js';
 
 interface LegacyUserInput {
@@ -22,9 +21,8 @@ interface LegacyUserInput {
   department: string;
 }
 
-const SAMPLE_USERS: Array<{ id: string; input: LegacyUserInput }> = [
+const SAMPLE_USERS: Array<{ input: LegacyUserInput }> = [
   {
-    id: 'user-pratiyush',
     input: {
       firstName: 'Pratiyush',
       lastName: 'Ray',
@@ -36,7 +34,6 @@ const SAMPLE_USERS: Array<{ id: string; input: LegacyUserInput }> = [
     },
   },
   {
-    id: 'user-aarav-sharma',
     input: {
       firstName: 'Aarav',
       lastName: 'Sharma',
@@ -48,7 +45,6 @@ const SAMPLE_USERS: Array<{ id: string; input: LegacyUserInput }> = [
     },
   },
   {
-    id: 'user-diya-patel',
     input: {
       firstName: 'Diya',
       lastName: 'Patel',
@@ -60,7 +56,6 @@ const SAMPLE_USERS: Array<{ id: string; input: LegacyUserInput }> = [
     },
   },
   {
-    id: 'user-kabir-singh',
     input: {
       firstName: 'Kabir',
       lastName: 'Singh',
@@ -72,7 +67,6 @@ const SAMPLE_USERS: Array<{ id: string; input: LegacyUserInput }> = [
     },
   },
   {
-    id: 'user-ananya-rao',
     input: {
       firstName: 'Ananya',
       lastName: 'Rao',
@@ -84,7 +78,6 @@ const SAMPLE_USERS: Array<{ id: string; input: LegacyUserInput }> = [
     },
   },
   {
-    id: 'user-isha-verma',
     input: {
       firstName: 'Isha',
       lastName: 'Verma',
@@ -96,7 +89,6 @@ const SAMPLE_USERS: Array<{ id: string; input: LegacyUserInput }> = [
     },
   },
   {
-    id: 'user-rohan-mehta',
     input: {
       firstName: 'Rohan',
       lastName: 'Mehta',
@@ -119,7 +111,6 @@ async function seed(): Promise<void> {
   const env = loadEnv();
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
 
-  const idGenerator = new CryptoIdGenerator();
   const departmentRepository = new MongooseDepartmentRepository();
   const designationRepository = new MongooseDesignationRepository();
   const permissionRuleRepository = new MongoosePermissionRuleRepository();
@@ -127,14 +118,13 @@ async function seed(): Promise<void> {
   const { departments, designations } = await seedAccessMasters(
     departmentRepository,
     designationRepository,
-    idGenerator,
   );
 
   for (const sample of SAMPLE_USERS) {
     const department = departments.get(sample.input.department.trim().toLowerCase());
     const designation = designations.get(sample.input.designation.trim().toLowerCase());
     if (!department || !designation) {
-      throw new Error(`Missing seeded access master for ${sample.id}`);
+      throw new Error(`Missing seeded access master for ${sample.input.email}`);
     }
     const input: UserInput = {
       firstName: sample.input.firstName,
@@ -145,10 +135,8 @@ async function seed(): Promise<void> {
       designationId: designation.id,
       departmentId: department.id,
     };
-    const existing =
-      (await userRepository.findById(sample.id)) ??
-      (await userRepository.findByEmail(sample.input.email));
-    const user = existing ? User.update(existing.toProps(), input) : User.create(input, sample.id);
+    const existing = await userRepository.findByEmail(sample.input.email);
+    const user = existing ? User.update(existing.toProps(), input) : User.create(input);
     await userRepository.save(user);
   }
 
@@ -160,14 +148,11 @@ async function seed(): Promise<void> {
     );
     const rule = existingRule
       ? PermissionRule.update(existingRule.toProps(), [...PERMISSION_KEYS])
-      : PermissionRule.create(
-          {
-            targetType: 'designation',
-            targetId: founderDesignation.id,
-            permissions: [...PERMISSION_KEYS],
-          },
-          idGenerator.generate(),
-        );
+      : PermissionRule.create({
+          targetType: 'designation',
+          targetId: founderDesignation.id,
+          permissions: [...PERMISSION_KEYS],
+        });
     await permissionRuleRepository.save(rule);
   }
 

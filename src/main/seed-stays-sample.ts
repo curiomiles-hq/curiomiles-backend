@@ -4,12 +4,16 @@ import {
   type StayPhoto,
   type StayStatus,
 } from '../domain/entities/stay.entity.js';
-import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { loadEnv } from '../infrastructure/config/env.js';
 import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
+import { StayModel } from '../infrastructure/database/mongoose/models/stay.model.js';
+import {
+  toStayEntity,
+  type StayRecord,
+} from '../infrastructure/database/mongoose/mappers/stay.mapper.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { MongooseStayRepository } from '../infrastructure/database/mongoose/repositories/mongoose-stay.repository.js';
 import {
@@ -61,9 +65,8 @@ interface LegacyStayInput {
   vendorPocNumber: string;
 }
 
-const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
+const SAMPLE_STAYS: Array<{ input: LegacyStayInput }> = [
   {
-    id: 'stay-kasauli-pines',
     input: {
       name: 'The Kasauli Pines',
       destination: 'Himachal',
@@ -94,7 +97,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-cedar-valley-homestay',
     input: {
       name: 'Cedar Valley Homestay',
       destination: 'Himachal',
@@ -117,7 +119,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-manali-backpacker-hostel',
     input: {
       name: 'Manali Backpacker Hostel',
       destination: 'Himachal',
@@ -150,7 +151,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-spiti-eco-camp',
     input: {
       name: 'Spiti Eco Camp',
       destination: 'Spiti',
@@ -174,7 +174,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-kaza-grand-hotel',
     input: {
       name: 'Kaza Grand Hotel',
       destination: 'Spiti',
@@ -198,7 +197,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-spiti-stone-house',
     input: {
       name: 'Spiti Stone House',
       destination: 'Spiti',
@@ -222,7 +220,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-leh-heritage-villa',
     input: {
       name: 'Leh Heritage Villa',
       destination: 'Ladakh',
@@ -256,7 +253,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-pangong-lake-view-resort',
     input: {
       name: 'Pangong Lake View Resort',
       destination: 'Ladakh',
@@ -287,7 +283,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-nubra-valley-camp',
     input: {
       name: 'Nubra Valley Camp',
       destination: 'Ladakh',
@@ -310,7 +305,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-rishikesh-riverside-hostel',
     input: {
       name: 'Rishikesh Riverside Hostel',
       destination: 'Uttarakhand',
@@ -353,7 +347,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-mussoorie-cloud-nine-resort',
     input: {
       name: 'Mussoorie Cloud Nine Resort',
       destination: 'Uttarakhand',
@@ -389,7 +382,6 @@ const SAMPLE_STAYS: Array<{ id: string; input: LegacyStayInput }> = [
     },
   },
   {
-    id: 'stay-auli-ski-chalet',
     input: {
       name: 'Auli Ski Chalet',
       destination: 'Uttarakhand',
@@ -433,39 +425,32 @@ async function seed(): Promise<void> {
 
   const stayRepository = new MongooseStayRepository();
   const optionRepository = new MongooseSupplyOptionRepository();
-  const idGenerator = new CryptoIdGenerator();
-  const options = await seedSupplyOptions(optionRepository, idGenerator);
+  const options = await seedSupplyOptions(optionRepository);
 
   for (const sample of SAMPLE_STAYS) {
     const { type, hotelCategory, roomOptions, amenities, ...rest } = sample.input;
     const input: StayInput = {
       ...rest,
-      typeId: (await ensureSupplyOption(optionRepository, idGenerator, options, 'stay_type', type))
-        .id,
+      typeId: (await ensureSupplyOption(optionRepository, options, 'stay_type', type)).id,
       hotelCategoryId: (
-        await ensureSupplyOption(
-          optionRepository,
-          idGenerator,
-          options,
-          'hotel_category',
-          hotelCategory,
-        )
+        await ensureSupplyOption(optionRepository, options, 'hotel_category', hotelCategory)
       ).id,
       roomOptionIds: await Promise.all(
         roomOptions.map(
           async (name) =>
-            (await ensureSupplyOption(optionRepository, idGenerator, options, 'room_option', name))
-              .id,
+            (await ensureSupplyOption(optionRepository, options, 'room_option', name)).id,
         ),
       ),
       amenityIds: await Promise.all(
         amenities.map(
-          async (name) =>
-            (await ensureSupplyOption(optionRepository, idGenerator, options, 'amenity', name)).id,
+          async (name) => (await ensureSupplyOption(optionRepository, options, 'amenity', name)).id,
         ),
       ),
     };
-    await stayRepository.save(Stay.create(input, sample.id));
+    const existingDoc = await StayModel.findOne({ name: input.name }).lean<StayRecord | null>();
+    const existingStay = existingDoc ? toStayEntity(existingDoc) : null;
+    const stay = existingStay ? Stay.update(existingStay.toProps(), input) : Stay.create(input);
+    await stayRepository.save(stay);
   }
 
   process.stdout.write(

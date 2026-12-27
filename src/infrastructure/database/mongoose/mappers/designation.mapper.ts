@@ -1,10 +1,11 @@
 import { Designation } from '../../../../domain/entities/designation.entity.js';
+import { toIdString, type MongooseId } from '../object-id.js';
 
 export interface DesignationRecord {
-  id: string;
+  _id: MongooseId;
   name: string;
 }
 
 export function toDesignationEntity(record: DesignationRecord): Designation {
-  return Designation.restore({ id: record.id, name: record.name });
+  return Designation.restore({ id: toIdString(record._id), name: record.name });
 }

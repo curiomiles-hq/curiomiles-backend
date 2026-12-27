@@ -16,7 +16,6 @@ import { StayModel } from '../../src/infrastructure/database/mongoose/models/sta
 import { SupplyOptionModel } from '../../src/infrastructure/database/mongoose/models/supply-option.model.js';
 import { TransportModel } from '../../src/infrastructure/database/mongoose/models/transport.model.js';
 import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
-import { CryptoIdGenerator } from '../../src/infrastructure/id/crypto-id-generator.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
 import { buildContainer } from '../../src/main/container.js';
@@ -51,10 +50,7 @@ describe('Supply options HTTP API', () => {
     await ActivityModel.init();
     await StayModel.init();
 
-    options = await seedSupplyOptions(
-      new MongooseSupplyOptionRepository(),
-      new CryptoIdGenerator(),
-    );
+    options = await seedSupplyOptions(new MongooseSupplyOptionRepository());
 
     accessToken = await createTestAccessToken(env);
     app = createApp({ env, logger: createLogger(env), container: buildContainer(env) });
@@ -109,7 +105,7 @@ describe('Supply options HTTP API', () => {
       name: 'Pottery Workshop',
     });
     const createdId = createResponse.body.data.id as string;
-    expect(typeof createdId).toBe('string');
+    expect(createdId).toMatch(/^[a-f\d]{24}$/);
 
     const duplicateResponse = await request(app)
       .post('/api/v1/supply/options')
@@ -240,7 +236,6 @@ describe('Supply options HTTP API', () => {
     });
 
     await StayModel.create({
-      id: 'stay-test',
       name: 'Test Stay',
       destination: 'Himachal',
       location: '',

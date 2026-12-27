@@ -8,6 +8,7 @@ import { StayModel } from '../models/stay.model.js';
 import { TransportModel } from '../models/transport.model.js';
 import { SupplyOptionModel } from '../models/supply-option.model.js';
 import { toSupplyOptionEntity, type SupplyOptionRecord } from '../mappers/supply-option.mapper.js';
+import { parseObjectId } from '../object-id.js';
 
 export class MongooseSupplyOptionRepository implements SupplyOptionRepository {
   async listAll(): Promise<SupplyOption[]> {
@@ -25,7 +26,11 @@ export class MongooseSupplyOptionRepository implements SupplyOptionRepository {
   }
 
   async findById(id: string): Promise<SupplyOption | null> {
-    const doc = await SupplyOptionModel.findOne({ id }).lean<SupplyOptionRecord | null>();
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      return null;
+    }
+    const doc = await SupplyOptionModel.findById(objectId).lean<SupplyOptionRecord | null>();
     return doc ? toSupplyOptionEntity(doc) : null;
   }
 
@@ -33,7 +38,15 @@ export class MongooseSupplyOptionRepository implements SupplyOptionRepository {
     if (ids.length === 0) {
       return [];
     }
-    const docs = await SupplyOptionModel.find({ id: { $in: ids } }).lean<SupplyOptionRecord[]>();
+    const objectIds = ids
+      .map((id) => parseObjectId(id))
+      .filter((id): id is NonNullable<typeof id> => id !== null);
+    if (objectIds.length === 0) {
+      return [];
+    }
+    const docs = await SupplyOptionModel.find({ _id: { $in: objectIds } }).lean<
+      SupplyOptionRecord[]
+    >();
     return docs.map(toSupplyOptionEntity);
   }
 
@@ -46,18 +59,25 @@ export class MongooseSupplyOptionRepository implements SupplyOptionRepository {
   }
 
   async save(option: SupplyOption): Promise<SupplyOption> {
-    const props = option.toProps();
-    await SupplyOptionModel.updateOne(
-      { id: props.id },
-      {
-        $set: {
-          ...props,
-          nameKey: props.name.trim().toLowerCase(),
-        },
-      },
-      { upsert: true },
-    );
-    return option;
+    const { id, ...fields } = option.toProps();
+    const documentFields = { ...fields, nameKey: fields.name.trim().toLowerCase() };
+    if (!id) {
+      const created = await SupplyOptionModel.create(documentFields);
+      return toSupplyOptionEntity(created.toObject() as unknown as SupplyOptionRecord);
+    }
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      throw new Error(`Invalid supply option id: ${id}`);
+    }
+    const updated = await SupplyOptionModel.findByIdAndUpdate(
+      objectId,
+      { $set: documentFields },
+      { returnDocument: 'after' },
+    ).lean<SupplyOptionRecord | null>();
+    if (!updated) {
+      throw new Error(`Supply option not found while saving: ${id}`);
+    }
+    return toSupplyOptionEntity(updated);
   }
 
   async isInUse(id: string): Promise<boolean> {
@@ -72,6 +92,10 @@ export class MongooseSupplyOptionRepository implements SupplyOptionRepository {
   }
 
   async remove(id: string): Promise<void> {
-    await SupplyOptionModel.deleteOne({ id });
+    const objectId = parseObjectId(id);
+    if (!objectId) {
+      return;
+    }
+    await SupplyOptionModel.deleteOne({ _id: objectId });
   }
 }

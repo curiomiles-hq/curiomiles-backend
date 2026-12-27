@@ -13,21 +13,27 @@ import { UpdateSupplyOptionUseCase } from '../application/use-cases/supply-optio
 import { CreateTransportUseCase } from '../application/use-cases/transports/create-transport.use-case.js';
 import { ListTransportsUseCase } from '../application/use-cases/transports/list-transports.use-case.js';
 import { UpdateTransportUseCase } from '../application/use-cases/transports/update-transport.use-case.js';
+import { CreateUserUseCase } from '../application/use-cases/users/create-user.use-case.js';
+import { ListUsersUseCase } from '../application/use-cases/users/list-users.use-case.js';
+import { UpdateUserUseCase } from '../application/use-cases/users/update-user.use-case.js';
 import { MongooseActivityRepository } from '../infrastructure/database/mongoose/repositories/mongoose-activity.repository.js';
 import { MongooseStayRepository } from '../infrastructure/database/mongoose/repositories/mongoose-stay.repository.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { MongooseTransportRepository } from '../infrastructure/database/mongoose/repositories/mongoose-transport.repository.js';
+import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
 import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
 import { ActivityController } from '../presentation/http/controllers/activity.controller.js';
 import { StayController } from '../presentation/http/controllers/stay.controller.js';
 import { SupplyOptionController } from '../presentation/http/controllers/supply-option.controller.js';
 import { TransportController } from '../presentation/http/controllers/transport.controller.js';
+import { UserController } from '../presentation/http/controllers/user.controller.js';
 
 export interface Container {
   activityController: ActivityController;
   stayController: StayController;
   supplyOptionController: SupplyOptionController;
   transportController: TransportController;
+  userController: UserController;
 }
 
 export function buildContainer(): Container {
@@ -35,6 +41,7 @@ export function buildContainer(): Container {
   const stayRepository = new MongooseStayRepository();
   const supplyOptionRepository = new MongooseSupplyOptionRepository();
   const transportRepository = new MongooseTransportRepository();
+  const userRepository = new MongooseUserRepository();
   const idGenerator = new CryptoIdGenerator();
 
   return {
@@ -60,6 +67,11 @@ export function buildContainer(): Container {
       new ListTransportsUseCase(transportRepository, supplyOptionRepository),
       new CreateTransportUseCase(transportRepository, supplyOptionRepository, idGenerator),
       new UpdateTransportUseCase(transportRepository, supplyOptionRepository),
+    ),
+    userController: new UserController(
+      new ListUsersUseCase(userRepository),
+      new CreateUserUseCase(userRepository, idGenerator),
+      new UpdateUserUseCase(userRepository),
     ),
   };
 }

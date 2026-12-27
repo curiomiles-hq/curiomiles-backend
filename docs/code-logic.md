@@ -316,6 +316,68 @@ optionsById)` resolves category id to `{ id, name }`.
   (`npm run migrate:activities-options`) — converts legacy `category` strings
   into `categoryId` option ids.
 
+## Users
+
+### Domain
+
+- `src/domain/entities/user.entity.ts` — `UserProps`/`UserInput`, and `User`
+  with `create(input, id)`, `update(existing, input)`, `restore(props)`, `id`,
+  and `toProps()`. `normalizeUserInput` trims first/last name (1–60),
+  designation (1–80), and department (1–80), lowercases email and validates it
+  (max 254), validates `phoneCountryCode` (`+` + 1–4 digits) and validates
+  `phoneNumber` with `libphonenumber-js` (stored as national digits), throwing
+  `DomainError` with `USER_*` codes.
+- `src/domain/repositories/user.repository.ts` — `UserListQuery` (`page`,
+  `limit`, `q?`, `department?`, `designation?`), `UserFacets`
+  (`departments`, `designations`), `UserListPage` (`items`, `total`, `facets`),
+  and `UserRepository` (`list`, `findById`, `findByEmail`, `save`).
+
+### Application
+
+- `src/application/dtos/user.dto.ts` — `UserDTO`, `UserListFacetsDTO`, and
+  `UserListMeta` (`page`, `limit`, `total`, `totalPages`, `facets`).
+- `src/application/mappers/user.mapper.ts` — `toUserDTO`.
+- `src/application/use-cases/users/list-users.use-case.ts` — lists users, sorts
+  department/designation facets, computes `totalPages`.
+- `src/application/use-cases/users/create-user.use-case.ts` — creates with
+  generated id, checks existing email (`ConflictError`, `USER_EMAIL_TAKEN`),
+  saves and returns DTO.
+- `src/application/use-cases/users/update-user.use-case.ts` — loads existing
+  (`USER_NOT_FOUND`), updates keeping the id, checks duplicate email excluding
+  self (`USER_EMAIL_TAKEN`), saves and returns DTO.
+
+### Infrastructure
+
+- `src/infrastructure/database/mongoose/models/user.model.ts` — collection
+  `users`; `id` and `email` unique, `department`/`designation` indexed,
+  timestamps.
+- `src/infrastructure/database/mongoose/mappers/user.mapper.ts` — restores
+  `User` from `UserRecord`.
+- `src/infrastructure/database/mongoose/repositories/mongoose-user.repository.ts`
+  — `list` builds token-based `$and`/`$or` case-insensitive search over first
+  name, last name, and email, filters exact department/designation, sorts
+  `{ firstName: 1, lastName: 1, id: 1 }`, applies skip/limit, and returns total
+  plus distinct department/designation facets. `findById`, `findByEmail`
+  (lowercased), and `save` upserts by `id`.
+
+### Presentation
+
+- `src/presentation/http/schemas/user.schemas.ts` — `userBodySchema` (Zod for
+  names, phone country code/number, email, designation, department),
+  `userIdParamSchema`, and `listUsersQuerySchema` (`page` default 1, `limit`
+  default 9, `q`, `department`, `designation`).
+- `src/presentation/http/controllers/user.controller.ts` — `list`
+  (`{ data, meta }`), `create` (`201 { data }`), `update` (`200 { data }`).
+- `src/presentation/http/routes/user.routes.ts` — `GET /`, `POST /`,
+  `PATCH /:id` mounted at `/users` under `/api/v1`.
+
+### Wiring and seed
+
+- `src/main/container.ts` — constructs `MongooseUserRepository`, user use
+  cases, and `UserController`.
+- `src/main/seed-users-sample.ts` (`npm run seed:users-sample`) — upserts 6
+  sample users across departments/designations and disconnects.
+
 ## HTTP application
 
 ### `src/main/app.ts`
@@ -393,3 +455,9 @@ optionsById)` resolves category id to `{ id, name }`.
   create/rename/delete, duplicate name conflicts, not-found handling, in-use
   deletion guard for stays/transports/activities, and renamed options
   propagating to records.
+- `tests/unit/domain/user.entity.test.ts` — normalization, lowercase email,
+  phone digit stripping, validation codes, id preservation on update.
+- `tests/integration/users.routes.test.ts` — create/list/pagination, name/email
+  search, department/designation filters and facets, case-insensitive duplicate
+  email conflicts, update, 404 unknown id, and validation failures against
+  in-memory MongoDB.

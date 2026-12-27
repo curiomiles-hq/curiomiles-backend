@@ -12,6 +12,8 @@ Collections:
   capacity, description, photo URL).
 - `supply_activities` — activity records (name, destination, `categoryId`,
   start/end location, duration in minutes, description, photo URLs).
+- `users` — internal users (first name, last name, phone, unique email,
+  designation, department) for future department/designation access control.
 
 ## Health
 
@@ -464,6 +466,107 @@ Replaces the activity payload and keeps the same id.
 - Unknown id → `404 ACTIVITY_NOT_FOUND`.
 - Invalid payload/duration/unknown option id → `400` (`VALIDATION_ERROR` or an
   `ACTIVITY_*` domain code).
+
+## Users
+
+### User body
+
+Used by `POST /users` and `PATCH /users/:id` (PATCH replaces the full payload).
+
+| Field              | Type   | Rules                                                                                    |
+| ------------------ | ------ | ---------------------------------------------------------------------------------------- |
+| `firstName`        | string | 1–60 chars                                                                               |
+| `lastName`         | string | 1–60 chars                                                                               |
+| `phoneCountryCode` | string | calling code such as `+91`                                                               |
+| `phoneNumber`      | string | national phone number; combined with country code and validated with `libphonenumber-js` |
+| `email`            | string | valid email, max 254 chars; stored lowercase; unique case-insensitively                  |
+| `designation`      | string | 1–80 chars                                                                               |
+| `department`       | string | 1–80 chars                                                                               |
+
+```json
+{
+  "firstName": "Rohit",
+  "lastName": "Thakur",
+  "phoneCountryCode": "+91",
+  "phoneNumber": "9816044210",
+  "email": "rohit.thakur@curiomiles.com",
+  "designation": "Operations Executive",
+  "department": "Operations"
+}
+```
+
+### `GET /users`
+
+Paginated list, sorted by `firstName`, `lastName`, then `id`.
+
+Query parameters (all optional):
+
+| Param         | Default | Notes                                                                        |
+| ------------- | ------- | ---------------------------------------------------------------------------- |
+| `page`        | `1`     | integer ≥ 1                                                                  |
+| `limit`       | `9`     | integer 1–50                                                                 |
+| `q`           | —       | case-insensitive search across first name, last name, and email (multi-term) |
+| `department`  | —       | exact match                                                                  |
+| `designation` | —       | exact match                                                                  |
+
+**Response `200`**
+
+```json
+{
+  "data": [
+    {
+      "id": "user-aarav-sharma",
+      "firstName": "Aarav",
+      "lastName": "Sharma",
+      "phoneCountryCode": "+91",
+      "phoneNumber": "9816044210",
+      "email": "aarav.sharma@curiomiles.com",
+      "designation": "Operations Executive",
+      "department": "Operations"
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "limit": 9,
+    "total": 6,
+    "totalPages": 1,
+    "facets": {
+      "departments": ["Finance", "Operations", "Sales", "Supply", "Technology"],
+      "designations": ["Finance Executive", "Operations Executive", "Operations Manager"]
+    }
+  }
+}
+```
+
+`facets` lists departments and designations present across all users for filter
+dropdowns.
+
+### `POST /users`
+
+Creates a user.
+
+**Response `201`**
+
+```json
+{ "data": { "id": "…", "firstName": "Rohit", "lastName": "Thakur", "…": "…" } }
+```
+
+- Duplicate email (case-insensitive) → `409 USER_EMAIL_TAKEN`.
+- Invalid payload/phone → `400` (`VALIDATION_ERROR` or a `USER_*` domain code).
+
+### `PATCH /users/:id`
+
+Replaces the user payload and keeps the same id.
+
+**Response `200`**
+
+```json
+{ "data": { "id": "…", "firstName": "Updated", "…": "…" } }
+```
+
+- Unknown id → `404 USER_NOT_FOUND`.
+- Duplicate email → `409 USER_EMAIL_TAKEN`.
+- Invalid payload/phone → `400`.
 
 ## Error envelope
 

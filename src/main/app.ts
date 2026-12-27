@@ -69,6 +69,7 @@ export function createApp({ env, logger, container, beforeApiRoutes }: AppDepend
       stayController: container.stayController,
       supplyOptionController: container.supplyOptionController,
       transportController: container.transportController,
+      userController: container.userController,
     }),
   );
 

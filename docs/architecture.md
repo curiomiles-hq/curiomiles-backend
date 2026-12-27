@@ -22,11 +22,12 @@ src/
 │   ├── entities/supply-option.entity.ts     # Supply option master records
 │   ├── entities/transport.entity.ts         # Transport invariants + validation
 │   ├── entities/activity.entity.ts          # Activity invariants + validation
-│   ├── repositories/{stay,supply-option,transport,activity}.repository.ts
+│   ├── entities/user.entity.ts              # User invariants + validation
+│   ├── repositories/{stay,supply-option,transport,activity,user}.repository.ts
 │   └── errors/domain.error.ts               # transport-agnostic business errors
 ├── application/
-│   ├── dtos/{stay,supply-option,transport,activity}.dto.ts
-│   ├── mappers/{stay,supply-option,transport,activity}.mapper.ts
+│   ├── dtos/{stay,supply-option,transport,activity,user}.dto.ts
+│   ├── mappers/{stay,supply-option,transport,activity,user}.mapper.ts
 │   ├── services/supply-option-validator.ts  # validates option ids by category
 │   ├── ports/id-generator.port.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
@@ -34,6 +35,7 @@ src/
 │   ├── use-cases/transports/{list,create,update}-transport.use-case.ts
 │   ├── use-cases/activities/{list,create,update}-activity.use-case.ts
 │   ├── use-cases/supply-options/{list,create,update,delete}-supply-option.use-case.ts
+│   ├── use-cases/users/{list,create,update}-user.use-case.ts
 │   └── errors/application.error.ts          # use-case errors mapped to HTTP
 ├── infrastructure/
 │   ├── config/env.ts                        # Zod-validated environment
@@ -41,13 +43,13 @@ src/
 │   ├── id/crypto-id-generator.ts            # UUID id generator
 │   └── database/mongoose/
 │       ├── connection.ts                    # connect/disconnect helpers
-│       ├── models/{stay,supply-option,transport,activity}.model.ts
-│       ├── mappers/{stay,supply-option,transport,activity}.mapper.ts
-│       └── repositories/mongoose-{stay,supply-option,transport,activity}.repository.ts
+│       ├── models/{stay,supply-option,transport,activity,user}.model.ts
+│       ├── mappers/{stay,supply-option,transport,activity,user}.mapper.ts
+│       └── repositories/mongoose-{stay,supply-option,transport,activity,user}.repository.ts
 ├── presentation/http/
-│   ├── controllers/{stay,transport,activity,supply-option}.controller.ts
-│   ├── schemas/{stay,transport,activity,supply-option}.schemas.ts
-│   ├── routes/{api,stay,transport,activity,supply-option}.routes.ts
+│   ├── controllers/{stay,transport,activity,supply-option,user}.controller.ts
+│   ├── schemas/{stay,transport,activity,supply-option,user}.schemas.ts
+│   ├── routes/{api,stay,transport,activity,supply-option,user}.routes.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 ├── main/
 │   ├── container.ts                         # ports → adapters → use cases
@@ -57,6 +59,7 @@ src/
 │   ├── seed-stays-sample.ts                 # Sample options + stays seed
 │   ├── seed-transports-sample.ts            # Sample transports seed
 │   ├── seed-activities-sample.ts            # Sample activities seed
+│   ├── seed-users-sample.ts                 # Sample internal users seed
 │   ├── migrate-stays-to-option-ids.ts       # Legacy stay names → option ids
 │   ├── migrate-transports-to-option-ids.ts  # Legacy transport enums → option ids
 │   └── migrate-activities-to-option-ids.ts  # Legacy activity categories → option ids
@@ -104,11 +107,12 @@ The base app also exposes `GET /health`, which does not touch MongoDB.
 
 `src/main/container.ts` constructs `MongooseStayRepository`,
 `MongooseSupplyOptionRepository`, `MongooseTransportRepository`,
-`MongooseActivityRepository`, `CryptoIdGenerator`, stay/option/transport/
-activity/supply-option use cases, `StayController`, `TransportController`,
-`ActivityController`, and `SupplyOptionController`, then `createApp` injects
-the controllers into the API router. No other layer instantiates adapters. New
-modules extend the container and router.
+`MongooseActivityRepository`, `MongooseUserRepository`, `CryptoIdGenerator`,
+stay/option/transport/activity/supply-option/user use cases, `StayController`,
+`TransportController`, `ActivityController`, `SupplyOptionController`, and
+`UserController`, then `createApp` injects the controllers into the API router.
+No other layer instantiates adapters. New modules extend the container and
+router.
 
 ## Configuration and observability
 
@@ -149,14 +153,19 @@ modules extend the container and router.
   stored as strings; the future media service will supply the gallery used by
   these forms (each form currently opens a media-gallery placeholder dialog
   instead of accepting pasted URLs).
+- MongoDB collection `users` stores internal users with `firstName`,
+  `lastName`, `phoneCountryCode`, `phoneNumber`, unique lowercase `email`,
+  `designation`, and `department` (captured per user for future
+  department/designation-level access control). `npm run seed:users-sample`
+  upserts 6 sample users.
 
 ## Testing
 
-- Unit tests (`tests/unit/`) cover config and `Stay`/`Transport`/`Activity`
-  entity validation without I/O.
+- Unit tests (`tests/unit/`) cover config and
+  `Stay`/`Transport`/`Activity`/`User` entity validation without I/O.
 - Integration tests (`tests/integration/`) use Supertest against `createApp`
   and an in-memory MongoDB (`mongodb-memory-server`) for stays, transports,
-  activities, and supply options routes.
+  activities, supply options, and users routes.
 - `tests/support/` is available for shared fakes/fixtures as features grow.
 
 ## Decisions

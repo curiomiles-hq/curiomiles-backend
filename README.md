@@ -4,8 +4,9 @@ Backend for Curiomiles, built with Clean Architecture on Express 5 and MongoDB.
 The base scaffold provides configuration, logging, database connection, error
 handling, tests, and server/Vercel entrypoints. Feature modules are the
 **Supply Catalogue — Stays** (`/api/v1/supply/stays`), **Transport**
-(`/api/v1/supply/transports`), **Activities** (`/api/v1/supply/activities`), and
-**Supply Options** (`/api/v1/supply/options`) APIs.
+(`/api/v1/supply/transports`), **Activities** (`/api/v1/supply/activities`),
+**Supply Options** (`/api/v1/supply/options`), and **Users** (`/api/v1/users`)
+APIs.
 
 ## Tech stack
 
@@ -44,11 +45,12 @@ src/
 │   ├── entities/supply-option.entity.ts   # Supply option masters (all categories)
 │   ├── entities/transport.entity.ts       # Transport invariants + validation
 │   ├── entities/activity.entity.ts        # Activity invariants + validation
-│   ├── repositories/{stay,supply-option,transport,activity}.repository.ts
+│   ├── entities/user.entity.ts            # User invariants + validation
+│   ├── repositories/{stay,supply-option,transport,activity,user}.repository.ts
 │   └── errors/domain.error.ts
 ├── application/
-│   ├── dtos/{stay,supply-option,transport,activity}.dto.ts
-│   ├── mappers/{stay,supply-option,transport,activity}.mapper.ts
+│   ├── dtos/{stay,supply-option,transport,activity,user}.dto.ts
+│   ├── mappers/{stay,supply-option,transport,activity,user}.mapper.ts
 │   ├── services/supply-option-validator.ts
 │   ├── ports/id-generator.port.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
@@ -56,6 +58,7 @@ src/
 │   ├── use-cases/transports/{list,create,update}-transport.use-case.ts
 │   ├── use-cases/activities/{list,create,update}-activity.use-case.ts
 │   ├── use-cases/supply-options/{list,create,update,delete}-supply-option.use-case.ts
+│   ├── use-cases/users/{list,create,update}-user.use-case.ts
 │   └── errors/application.error.ts
 ├── infrastructure/
 │   ├── config/env.ts
@@ -63,13 +66,13 @@ src/
 │   ├── id/crypto-id-generator.ts
 │   └── database/mongoose/
 │       ├── connection.ts
-│       ├── models/{stay,supply-option,transport,activity}.model.ts
-│       ├── mappers/{stay,supply-option,transport,activity}.mapper.ts
-│       └── repositories/mongoose-{stay,supply-option,transport,activity}.repository.ts
+│       ├── models/{stay,supply-option,transport,activity,user}.model.ts
+│       ├── mappers/{stay,supply-option,transport,activity,user}.mapper.ts
+│       └── repositories/mongoose-{stay,supply-option,transport,activity,user}.repository.ts
 ├── presentation/http/
-│   ├── controllers/{stay,transport,activity,supply-option}.controller.ts
-│   ├── schemas/{stay,transport,activity,supply-option}.schemas.ts
-│   ├── routes/{api,stay,transport,activity,supply-option}.routes.ts
+│   ├── controllers/{stay,transport,activity,supply-option,user}.controller.ts
+│   ├── schemas/{stay,transport,activity,supply-option,user}.schemas.ts
+│   ├── routes/{api,stay,transport,activity,supply-option,user}.routes.ts
 │   └── middlewares/{error-handler,not-found}.middleware.ts
 ├── main/
 │   ├── container.ts   # dependency wiring
@@ -79,6 +82,7 @@ src/
 │   ├── seed-stays-sample.ts               # sample options + stays
 │   ├── seed-transports-sample.ts          # sample transports
 │   ├── seed-activities-sample.ts          # sample activities
+│   ├── seed-users-sample.ts               # sample users
 │   ├── migrate-stays-to-option-ids.ts     # legacy stay names → option ids
 │   ├── migrate-transports-to-option-ids.ts
 │   └── migrate-activities-to-option-ids.ts
@@ -103,6 +107,7 @@ npm run db:up               # optional: start MongoDB with Docker
 npm run seed:stays-sample         # seed 12 sample stays
 npm run seed:transports-sample    # seed 6 sample transports
 npm run seed:activities-sample    # seed sample activities
+npm run seed:users-sample         # seed sample users
 npm run dev
 ```
 
@@ -146,6 +151,7 @@ See `.env.example`. Variables are validated at startup by
 | `npm run seed:stays-sample`          | Seed option masters + sample stays      |
 | `npm run seed:transports-sample`     | Seed sample transports                  |
 | `npm run seed:activities-sample`     | Seed sample activities                  |
+| `npm run seed:users-sample`          | Seed sample users                       |
 | `npm run migrate:stays-options`      | Migrate legacy stays to option ids      |
 | `npm run migrate:transports-options` | Migrate legacy transports to option ids |
 | `npm run migrate:activities-options` | Migrate legacy activities to option ids |
@@ -187,6 +193,11 @@ SUPPLY_OPTION_IN_USE` when referenced).
   (`201`).
 - `PATCH /supply/activities/:id` → update an activity (`200`,
   `404 ACTIVITY_NOT_FOUND`).
+- `GET /users` → paginated user list with filters (`page`, `limit`, `q`,
+  `department`, `designation`) and department/designation `facets`.
+- `POST /users` → onboard a user (`201`; duplicate email → `409
+USER_EMAIL_TAKEN`).
+- `PATCH /users/:id` → update a user (`200`, `404 USER_NOT_FOUND`).
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 

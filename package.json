@@ -30,7 +30,8 @@
     "seed:transports-sample": "tsx src/main/seed-transports-sample.ts",
     "seed:activities-sample": "tsx src/main/seed-activities-sample.ts",
     "migrate:transports-options": "tsx src/main/migrate-transports-to-option-ids.ts",
-    "migrate:activities-options": "tsx src/main/migrate-activities-to-option-ids.ts"
+    "migrate:activities-options": "tsx src/main/migrate-activities-to-option-ids.ts",
+    "seed:users-sample": "tsx src/main/seed-users-sample.ts"
   },
   "lint-staged": {
     "*.ts": [

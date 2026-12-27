@@ -30,37 +30,27 @@ export class MongooseUserRepository implements UserRepository {
         });
       }
     }
-    if (query.department) {
-      filter.department = query.department;
+    if (query.departmentId) {
+      filter.departmentId = query.departmentId;
     }
-    if (query.designation) {
-      filter.designation = query.designation;
+    if (query.designationId) {
+      filter.designationId = query.designationId;
     }
 
     const skip = (query.page - 1) * query.limit;
 
-    const [docs, total, departments, designations] = await Promise.all([
+    const [docs, total] = await Promise.all([
       UserModel.find(filter)
         .sort({ firstName: 1, lastName: 1, id: 1 })
         .skip(skip)
         .limit(query.limit)
         .lean<UserRecord[]>(),
       UserModel.countDocuments(filter),
-      UserModel.distinct<string>('department'),
-      UserModel.distinct<string>('designation'),
     ]);
 
     return {
       items: docs.map(toUserEntity),
       total,
-      facets: {
-        departments: departments.filter(
-          (value): value is string => typeof value === 'string' && value.trim().length > 0,
-        ),
-        designations: designations.filter(
-          (value): value is string => typeof value === 'string' && value.trim().length > 0,
-        ),
-      },
     };
   }
 

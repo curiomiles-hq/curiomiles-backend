@@ -8,8 +8,9 @@ const userSchema = new Schema(
     phoneCountryCode: { type: String, required: true },
     phoneNumber: { type: String, required: true },
     email: { type: String, required: true, unique: true, index: true },
-    designation: { type: String, required: true, index: true },
-    department: { type: String, required: true, index: true },
+    designationId: { type: String, required: true, index: true },
+    departmentId: { type: String, required: true, index: true },
+    googleId: { type: String, default: null },
   },
   { collection: 'users', timestamps: true },
 );

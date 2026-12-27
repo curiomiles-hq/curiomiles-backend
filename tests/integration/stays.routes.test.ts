@@ -1,6 +1,6 @@
 import type { Express } from 'express';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import request from 'supertest';
+import { authedRequest, createTestAccessToken } from '../support/http.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type {
   SupplyOption,
@@ -19,6 +19,9 @@ import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
 import { buildContainer } from '../../src/main/container.js';
 import { seedSupplyOptions, supplyOptionKey } from '../../src/main/supply-option-seed.js';
+
+let accessToken = '';
+const request = authedRequest(() => accessToken);
 
 describe('Stays HTTP API', () => {
   let mongo: MongoMemoryServer | undefined;
@@ -70,7 +73,8 @@ describe('Stays HTTP API', () => {
       vendorPocNumber: '9816044210',
     };
 
-    app = createApp({ env, logger: createLogger(env), container: buildContainer() });
+    accessToken = await createTestAccessToken(env);
+    app = createApp({ env, logger: createLogger(env), container: buildContainer(env) });
   }, 180_000);
 
   afterAll(async () => {

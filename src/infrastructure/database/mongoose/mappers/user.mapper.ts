@@ -7,8 +7,9 @@ export interface UserRecord {
   phoneCountryCode: string;
   phoneNumber: string;
   email: string;
-  designation: string;
-  department: string;
+  designationId?: string;
+  departmentId?: string;
+  googleId?: string | null;
 }
 
 export function toUserEntity(record: UserRecord): User {
@@ -19,7 +20,8 @@ export function toUserEntity(record: UserRecord): User {
     phoneCountryCode: record.phoneCountryCode,
     phoneNumber: record.phoneNumber,
     email: record.email,
-    designation: record.designation,
-    department: record.department,
+    designationId: record.designationId ?? '',
+    departmentId: record.departmentId ?? '',
+    googleId: record.googleId ?? null,
   });
 }

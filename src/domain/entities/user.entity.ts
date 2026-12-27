@@ -8,15 +8,18 @@ export interface UserProps {
   phoneCountryCode: string;
   phoneNumber: string;
   email: string;
-  designation: string;
-  department: string;
+  designationId: string;
+  departmentId: string;
+  googleId: string | null;
 }
 
-export type UserInput = Omit<UserProps, 'id'>;
+export type UserInput = Omit<UserProps, 'id' | 'googleId'>;
+
+type UserInputFields = UserInput;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function normalizeUserInput(input: UserInput): UserInput {
+function normalizeUserInput(input: UserInputFields): UserInputFields {
   const firstName = typeof input.firstName === 'string' ? input.firstName.trim() : '';
   if (firstName.length < 1 || firstName.length > 60) {
     throw new DomainError('First name is required (max 60 characters).', 'USER_FIRST_NAME_INVALID');
@@ -56,17 +59,14 @@ function normalizeUserInput(input: UserInput): UserInput {
     throw new DomainError('Enter a valid email address.', 'USER_EMAIL_INVALID');
   }
 
-  const designation = typeof input.designation === 'string' ? input.designation.trim() : '';
-  if (designation.length < 1 || designation.length > 80) {
-    throw new DomainError(
-      'Designation is required (max 80 characters).',
-      'USER_DESIGNATION_INVALID',
-    );
+  const designationId = typeof input.designationId === 'string' ? input.designationId.trim() : '';
+  if (designationId.length < 1 || designationId.length > 100) {
+    throw new DomainError('Choose a valid designation.', 'USER_DESIGNATION_INVALID');
   }
 
-  const department = typeof input.department === 'string' ? input.department.trim() : '';
-  if (department.length < 1 || department.length > 80) {
-    throw new DomainError('Department is required (max 80 characters).', 'USER_DEPARTMENT_INVALID');
+  const departmentId = typeof input.departmentId === 'string' ? input.departmentId.trim() : '';
+  if (departmentId.length < 1 || departmentId.length > 100) {
+    throw new DomainError('Choose a valid department.', 'USER_DEPARTMENT_INVALID');
   }
 
   return {
@@ -75,8 +75,8 @@ function normalizeUserInput(input: UserInput): UserInput {
     phoneCountryCode,
     phoneNumber,
     email,
-    designation,
-    department,
+    designationId,
+    departmentId,
   };
 }
 
@@ -87,19 +87,44 @@ export class User {
     if (!id.trim()) {
       throw new DomainError('User id is required.', 'USER_ID_INVALID');
     }
-    return new User({ ...normalizeUserInput(input), id });
+    return new User({ ...normalizeUserInput(input), id, googleId: null });
   }
 
   static update(existing: UserProps, input: UserInput): User {
-    return new User({ ...normalizeUserInput(input), id: existing.id });
+    return new User({
+      ...normalizeUserInput(input),
+      id: existing.id,
+      googleId: existing.googleId,
+    });
   }
 
   static restore(props: UserProps): User {
-    return new User({ ...props });
+    return new User({ ...props, googleId: props.googleId ?? null });
   }
 
   get id(): string {
     return this.props.id;
+  }
+
+  get googleId(): string | null {
+    return this.props.googleId;
+  }
+
+  linkGoogleAccount(googleId: string): User {
+    const normalized = typeof googleId === 'string' ? googleId.trim() : '';
+    if (normalized.length < 1 || normalized.length > 255) {
+      throw new DomainError('Google account id is invalid.', 'GOOGLE_ID_INVALID');
+    }
+    if (this.props.googleId !== null && this.props.googleId !== normalized) {
+      throw new DomainError(
+        'This account is linked to a different Google identity.',
+        'GOOGLE_ACCOUNT_MISMATCH',
+      );
+    }
+    if (this.props.googleId === normalized) {
+      return this;
+    }
+    return new User({ ...this.props, googleId: normalized });
   }
 
   toProps(): UserProps {

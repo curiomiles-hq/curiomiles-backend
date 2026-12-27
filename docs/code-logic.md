@@ -320,52 +320,60 @@ optionsById)` resolves category id to `{ id, name }`.
 
 ### Domain
 
-- `src/domain/entities/user.entity.ts` — `UserProps`/`UserInput`, and `User`
-  with `create(input, id)`, `update(existing, input)`, `restore(props)`, `id`,
-  and `toProps()`. `normalizeUserInput` trims first/last name (1–60),
-  designation (1–80), and department (1–80), lowercases email and validates it
-  (max 254), validates `phoneCountryCode` (`+` + 1–4 digits) and validates
-  `phoneNumber` with `libphonenumber-js` (stored as national digits), throwing
-  `DomainError` with `USER_*` codes.
+- `src/domain/entities/user.entity.ts` — `UserProps`/`UserInput` (`departmentId`,
+  `designationId`; `googleId` is internal and not part of create/update input),
+  and `User` with `create(input, id)`, `update(existing, input)`,
+  `linkGoogleAccount(googleId)`, `restore(props)`, `id`, `googleId`, and
+  `toProps()`. `normalizeUserInput` trims first/last name (1–60), lowercases
+  email and validates it (max 254), validates `phoneCountryCode` (`+` + 1–4
+  digits), validates `phoneNumber` with `libphonenumber-js` (stored as national
+  digits), and requires non-empty department/designation ids, throwing
+  `DomainError` with `USER_*` codes. `linkGoogleAccount` sets `googleId` once
+  (`GOOGLE_ID_INVALID`, `GOOGLE_ACCOUNT_MISMATCH`); updates preserve it.
 - `src/domain/repositories/user.repository.ts` — `UserListQuery` (`page`,
-  `limit`, `q?`, `department?`, `designation?`), `UserFacets`
-  (`departments`, `designations`), `UserListPage` (`items`, `total`, `facets`),
-  and `UserRepository` (`list`, `findById`, `findByEmail`, `save`).
+  `limit`, `q?`, `departmentId?`, `designationId?`), `UserListPage`
+  (`items`, `total`), and `UserRepository` (`list`, `findById`, `findByEmail`,
+  `save`).
 
 ### Application
 
-- `src/application/dtos/user.dto.ts` — `UserDTO`, `UserListFacetsDTO`, and
-  `UserListMeta` (`page`, `limit`, `total`, `totalPages`, `facets`).
-- `src/application/mappers/user.mapper.ts` — `toUserDTO`.
-- `src/application/use-cases/users/list-users.use-case.ts` — lists users, sorts
-  department/designation facets, computes `totalPages`.
+- `src/application/dtos/user.dto.ts` — `UserDTO` (department/designation as
+  `NamedRefDTO`) and `UserListMeta` (`page`, `limit`, `total`, `totalPages`).
+- `src/application/mappers/user.mapper.ts` — `toUserDTO(user, department,
+designation)`.
+- `src/application/services/user-reference-validator.ts` —
+  `resolveUserReferences` loads department/designation ids and throws
+  `ValidationError` (`USER_DEPARTMENT_INVALID`, `USER_DESIGNATION_INVALID`)
+  when missing.
+- `src/application/use-cases/users/list-users.use-case.ts` — lists users,
+  departments, and designations, resolves names into refs, computes
+  `totalPages`.
 - `src/application/use-cases/users/create-user.use-case.ts` — creates with
-  generated id, checks existing email (`ConflictError`, `USER_EMAIL_TAKEN`),
-  saves and returns DTO.
+  generated id, resolves references, checks existing email (`ConflictError`,
+  `USER_EMAIL_TAKEN`), saves and returns DTO with resolved refs.
 - `src/application/use-cases/users/update-user.use-case.ts` — loads existing
-  (`USER_NOT_FOUND`), updates keeping the id, checks duplicate email excluding
-  self (`USER_EMAIL_TAKEN`), saves and returns DTO.
+  (`USER_NOT_FOUND`), updates keeping the id, resolves references, checks
+  duplicate email excluding self (`USER_EMAIL_TAKEN`), saves and returns DTO.
 
 ### Infrastructure
 
 - `src/infrastructure/database/mongoose/models/user.model.ts` — collection
-  `users`; `id` and `email` unique, `department`/`designation` indexed,
-  timestamps.
+  `users`; `id` and `email` unique, `departmentId`/`designationId` indexed,
+  nullable `googleId`, timestamps.
 - `src/infrastructure/database/mongoose/mappers/user.mapper.ts` — restores
-  `User` from `UserRecord`.
+  `User` from `UserRecord` (defaulting `googleId` to null).
 - `src/infrastructure/database/mongoose/repositories/mongoose-user.repository.ts`
   — `list` builds token-based `$and`/`$or` case-insensitive search over first
-  name, last name, and email, filters exact department/designation, sorts
-  `{ firstName: 1, lastName: 1, id: 1 }`, applies skip/limit, and returns total
-  plus distinct department/designation facets. `findById`, `findByEmail`
-  (lowercased), and `save` upserts by `id`.
+  name, last name, and email, filters `departmentId`/`designationId`, sorts
+  `{ firstName: 1, lastName: 1, id: 1 }`, applies skip/limit, and returns
+  total. `findById`, `findByEmail` (lowercased), and `save` upserts by `id`.
 
 ### Presentation
 
 - `src/presentation/http/schemas/user.schemas.ts` — `userBodySchema` (Zod for
-  names, phone country code/number, email, designation, department),
+  names, phone country code/number, email, `designationId`, `departmentId`),
   `userIdParamSchema`, and `listUsersQuerySchema` (`page` default 1, `limit`
-  default 9, `q`, `department`, `designation`).
+  default 9, `q`, `departmentId`, `designationId`).
 - `src/presentation/http/controllers/user.controller.ts` — `list`
   (`{ data, meta }`), `create` (`201 { data }`), `update` (`200 { data }`).
 - `src/presentation/http/routes/user.routes.ts` — `GET /`, `POST /`,
@@ -374,9 +382,90 @@ optionsById)` resolves category id to `{ id, name }`.
 ### Wiring and seed
 
 - `src/main/container.ts` — constructs `MongooseUserRepository`, user use
-  cases, and `UserController`.
-- `src/main/seed-users-sample.ts` (`npm run seed:users-sample`) — upserts 6
-  sample users across departments/designations and disconnects.
+  cases (wired to department/designation repositories), and `UserController`.
+- `src/main/access-seed.ts` — default departments and designations plus
+  `seedAccessMasters`, `ensureDepartment`, and `ensureDesignation`.
+- `src/main/seed-users-sample.ts` (`npm run seed:users-sample`) — seeds access
+  masters, upserts sample users including `pratiyush@curiomiles.com`
+  (Management / Founder), preserves linked `googleId` on existing users, and
+  grants the Founder designation all permission keys.
+- `src/main/migrate-users-to-entity-ids.ts` (`npm run migrate:users-access`) —
+  seeds masters and converts legacy string `department`/`designation` fields on
+  users into `departmentId`/`designationId`.
+
+## Authentication (Google SSO)
+
+- Ports: `src/application/ports/google-identity-verifier.port.ts` and
+  `src/application/ports/token-service.port.ts`.
+- Adapters: `src/infrastructure/auth/google-auth-library-identity-verifier.ts`
+  verifies Google ID tokens with `google-auth-library` using
+  `GOOGLE_CLIENT_ID`; `src/infrastructure/auth/jose-token-service.ts` signs and
+  verifies HS256 JWTs (`JWT_SECRET`, `JWT_EXPIRES_IN`).
+- `src/application/services/effective-permissions.ts` — `combinePermissions`
+  and `resolveUserPermissions` union rule sets and make `users.manage` imply
+  `users.view`; shared by permission lookup and auth responses.
+- `src/application/use-cases/auth/login-with-google.use-case.ts` — public
+  Google login: checks SSO configuration (`SSO_NOT_CONFIGURED`), verifies ID
+  token (`INVALID_GOOGLE_TOKEN`), requires verified email
+  (`SSO_EMAIL_NOT_VERIFIED`), enforces `GOOGLE_ALLOWED_DOMAIN` including hosted
+  domain (`SSO_DOMAIN_NOT_ALLOWED`), requires an onboarded user by email
+  (`SSO_ACCOUNT_NOT_PROVISIONED`), links `googleId` on first login
+  (`GOOGLE_ACCOUNT_MISMATCH` on mismatch), and returns `accessToken`,
+  `tokenType`, `expiresIn`, resolved user DTO, and effective permissions.
+- `src/application/use-cases/auth/get-current-session.use-case.ts` — loads the
+  user from token subject (`ACCOUNT_INACTIVE` if missing), resolves
+  department/designation refs and effective permissions for `/auth/me`.
+- `src/application/use-cases/auth/verify-access-token.use-case.ts` — verifies
+  Bearer tokens and throws `INVALID_TOKEN` on failure.
+- `src/presentation/http/middlewares/auth.middleware.ts` — requires
+  `Authorization: Bearer <token>` (`AUTHENTICATION_REQUIRED`), attaches
+  `request.authUserId`, and exposes `getAuthenticatedUserId`.
+- `src/presentation/http/schemas/auth.schemas.ts`,
+  `src/presentation/http/controllers/auth.controller.ts` — validate `{ idToken }`
+  and serve `/auth/google` and `/auth/me`.
+- `src/presentation/http/routes/api.routes.ts` — registers public
+  `POST /auth/google`, applies `authMiddleware`, then registers
+  `GET /auth/me` and all protected resource routers.
+
+## Access control (departments, designations, permissions)
+
+- `src/domain/entities/department.entity.ts` — `Department` (`create`, `rename`,
+  `restore`, `id`, `name`, `toProps`); name 1–60 chars; codes
+  `DEPARTMENT_NAME_INVALID`, `DEPARTMENT_ID_INVALID`.
+- `src/domain/entities/designation.entity.ts` — `Designation` with the same
+  shape; codes `DESIGNATION_NAME_INVALID`, `DESIGNATION_ID_INVALID`.
+- `src/domain/entities/permission-rule.entity.ts` — `PERMISSION_KEYS`,
+  `PERMISSION_TARGET_TYPES` (`department` | `designation`), and
+  `PermissionRule` (`create`, `update`, `restore`, `toProps`). Permissions are
+  deduplicated and ordered by `PERMISSION_KEYS`; invalid keys/targets throw
+  `PERMISSION_KEY_INVALID`/`PERMISSION_TARGET_INVALID`.
+- `src/domain/repositories/{department,designation,permission-rule}.repository.ts`
+  — list/find/save/remove ports; department/designation repos expose `isInUse`.
+- `src/application/constants/permission-catalog.ts` — labels, groups
+  (`tab`/`action`), and descriptions for each permission key.
+- `src/application/dtos/access.dto.ts` — settings DTO (catalog +
+  departments/designations with permissions), rule DTO, user permissions DTO.
+- `src/application/use-cases/departments/*` and `.../designations/*` — list,
+  create (duplicate → `*_NAME_TAKEN`), update (rename; not found →
+  `*_NOT_FOUND`), delete (in use → `*_IN_USE`).
+- `src/application/use-cases/permissions/get-permission-settings.use-case.ts`
+  — combines masters and rules into settings for the Permissions page.
+- `src/application/use-cases/permissions/set-permission-rule.use-case.ts` —
+  validates target existence, upserts rule by `{ targetType, targetId }`.
+- `src/application/use-cases/permissions/get-user-permissions.use-case.ts` —
+  loads user (`USER_NOT_FOUND`), unions department/designation rules, adds
+  `users.view` when `users.manage` is granted, returns ordered key list.
+- Infrastructure: models/mappers/repos for `departments`, `designations`
+  (`nameKey` unique) and `permission_rules` (unique target index);
+  `MongooseDepartmentRepository.isInUse`/`MongooseDesignationRepository.isInUse`
+  check `users` references and `permission_rules` targets.
+- Presentation: `access.schemas.ts`, `department.controller.ts`,
+  `designation.controller.ts`, `permission.controller.ts`; routes mounted at
+  `/access/departments`, `/access/designations`, and `/access` (`/permissions`,
+  `/users/:userId/permissions`).
+- Enforcement is frontend-only: frontend stores the "View as" user id and uses
+  `GET /access/users/:userId/permissions` to decide sidebar links, routes, and
+  user-management actions; the backend does not reject API calls by permission.
 
 ## HTTP application
 
@@ -458,6 +547,21 @@ optionsById)` resolves category id to `{ id, name }`.
 - `tests/unit/domain/user.entity.test.ts` — normalization, lowercase email,
   phone digit stripping, validation codes, id preservation on update.
 - `tests/integration/users.routes.test.ts` — create/list/pagination, name/email
-  search, department/designation filters and facets, case-insensitive duplicate
-  email conflicts, update, 404 unknown id, and validation failures against
-  in-memory MongoDB.
+  search, `departmentId`/`designationId` filters, resolved refs,
+  case-insensitive duplicate email conflicts, update, 404 unknown id, invalid
+  department/designation ids, and validation failures against in-memory MongoDB.
+- `tests/unit/domain/access.entity.test.ts` — department/designation/rule
+  validation, name normalization, permission dedupe/ordering, updates.
+- `tests/integration/access.routes.test.ts` — department/designation CRUD,
+  duplicate-name conflicts, in-use delete guards, permission settings/rules
+  upsert, validation errors, and effective user permission union resolution.
+- `tests/unit/application/auth.use-cases.test.ts` — Google login success/
+  linking/permissions and error codes (`SSO_NOT_CONFIGURED`,
+  `INVALID_GOOGLE_TOKEN`, `SSO_EMAIL_NOT_VERIFIED`, `SSO_DOMAIN_NOT_ALLOWED`,
+  `SSO_ACCOUNT_NOT_PROVISIONED`, `GOOGLE_ACCOUNT_MISMATCH`), plus current
+  session resolution.
+- `tests/integration/auth.routes.test.ts` — 401 responses without/with invalid
+  Bearer tokens, unconfigured Google login 503, `/auth/me` profile and
+  permissions with a signed token, and missing-account `ACCOUNT_INACTIVE`.
+- `tests/support/http.ts` — test JWT helper and authed Supertest wrapper used
+  by integration tests.

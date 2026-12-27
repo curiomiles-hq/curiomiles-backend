@@ -46,46 +46,58 @@ src/
 │   ├── entities/transport.entity.ts       # Transport invariants + validation
 │   ├── entities/activity.entity.ts        # Activity invariants + validation
 │   ├── entities/user.entity.ts            # User invariants + validation
-│   ├── repositories/{stay,supply-option,transport,activity,user}.repository.ts
+│   ├── entities/department.entity.ts      # Department master record
+│   ├── entities/designation.entity.ts     # Designation master record
+│   ├── entities/permission-rule.entity.ts # Permission keys + target types
+│   ├── repositories/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
 │   └── errors/domain.error.ts
 ├── application/
-│   ├── dtos/{stay,supply-option,transport,activity,user}.dto.ts
-│   ├── mappers/{stay,supply-option,transport,activity,user}.mapper.ts
-│   ├── services/supply-option-validator.ts
-│   ├── ports/id-generator.port.ts
+│   ├── constants/permission-catalog.ts
+│   ├── dtos/{stay,supply-option,transport,activity,user,access,ref}.dto.ts
+│   ├── mappers/{stay,supply-option,transport,activity,user,access}.mapper.ts
+│   ├── services/{supply-option,user-reference}-validator.ts
+│   ├── services/effective-permissions.ts
+│   ├── ports/{id-generator,token-service,google-identity-verifier}.port.ts
+│   ├── use-cases/auth/{login-with-google,get-current-session,verify-access-token}.use-case.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
 │   ├── use-cases/transports/{list,create,update}-transport.use-case.ts
 │   ├── use-cases/activities/{list,create,update}-activity.use-case.ts
 │   ├── use-cases/supply-options/{list,create,update,delete}-supply-option.use-case.ts
 │   ├── use-cases/users/{list,create,update}-user.use-case.ts
+│   ├── use-cases/departments/{list,create,update,delete}-department.use-case.ts
+│   ├── use-cases/designations/{list,create,update,delete}-designation.use-case.ts
+│   ├── use-cases/permissions/{get-permission-settings,set-permission-rule,get-user-permissions}.use-case.ts
 │   └── errors/application.error.ts
 ├── infrastructure/
+│   ├── auth/{google-auth-library-identity-verifier,jose-token-service}.ts
 │   ├── config/env.ts
 │   ├── logging/logger.ts
 │   ├── id/crypto-id-generator.ts
 │   └── database/mongoose/
 │       ├── connection.ts
-│       ├── models/{stay,supply-option,transport,activity,user}.model.ts
-│       ├── mappers/{stay,supply-option,transport,activity,user}.mapper.ts
-│       └── repositories/mongoose-{stay,supply-option,transport,activity,user}.repository.ts
+│       ├── models/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.model.ts
+│       ├── mappers/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.mapper.ts
+│       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
 ├── presentation/http/
-│   ├── controllers/{stay,transport,activity,supply-option,user}.controller.ts
-│   ├── schemas/{stay,transport,activity,supply-option,user}.schemas.ts
-│   ├── routes/{api,stay,transport,activity,supply-option,user}.routes.ts
-│   └── middlewares/{error-handler,not-found}.middleware.ts
+│   ├── controllers/{auth,stay,transport,activity,supply-option,user,department,designation,permission}.controller.ts
+│   ├── schemas/{auth,stay,transport,activity,supply-option,user,access}.schemas.ts
+│   ├── routes/{api,stay,transport,activity,supply-option,user,department,designation,permission}.routes.ts
+│   └── middlewares/{auth,error-handler,not-found}.middleware.ts
 ├── main/
 │   ├── container.ts   # dependency wiring
 │   ├── app.ts         # Express app factory (used by tests too)
 │   ├── server.ts      # bootstrap + graceful shutdown
 │   ├── supply-option-seed.ts              # standard option masters (all categories)
+│   ├── access-seed.ts                     # default departments/designations
 │   ├── seed-stays-sample.ts               # sample options + stays
 │   ├── seed-transports-sample.ts          # sample transports
 │   ├── seed-activities-sample.ts          # sample activities
-│   ├── seed-users-sample.ts               # sample users
+│   ├── seed-users-sample.ts               # sample masters/users + pratiyush admin
 │   ├── migrate-stays-to-option-ids.ts     # legacy stay names → option ids
 │   ├── migrate-transports-to-option-ids.ts
-│   └── migrate-activities-to-option-ids.ts
+│   ├── migrate-activities-to-option-ids.ts
+│   └── migrate-users-to-entity-ids.ts     # legacy user department/designation → ids
 └── server.ts          # Vercel serverless entrypoint (default-exports the app)
 
 tests/
@@ -107,15 +119,17 @@ npm run db:up               # optional: start MongoDB with Docker
 npm run seed:stays-sample         # seed 12 sample stays
 npm run seed:transports-sample    # seed 6 sample transports
 npm run seed:activities-sample    # seed sample activities
-npm run seed:users-sample         # seed sample users
+npm run seed:users-sample         # seed sample users + pratiyush admin
 npm run dev
 ```
 
-The service listens on `PORT` (default `4000`). Verify:
+The service listens on `PORT` (default `4000`). `/health` is public; all other
+API routes require `Authorization: Bearer <accessToken>` from Google SSO:
 
 ```bash
 curl http://localhost:4000/health
-curl "http://localhost:4000/api/v1/supply/stays?page=1&limit=9"
+curl -X POST http://localhost:4000/api/v1/auth/google \
+  -H "Content-Type: application/json" -d '{"idToken":"<google-id-token>"}'
 ```
 
 ## Environment variables
@@ -123,44 +137,57 @@ curl "http://localhost:4000/api/v1/supply/stays?page=1&limit=9"
 See `.env.example`. Variables are validated at startup by
 `src/infrastructure/config/env.ts`.
 
-| Variable          | Required | Default       | Notes                                    |
-| ----------------- | -------- | ------------- | ---------------------------------------- |
-| `NODE_ENV`        | no       | `development` | `development` enables pretty logs        |
-| `PORT`            | no       | `4000`        |                                          |
-| `MONGODB_URL`     | yes      | —             | Connection URL without the database name |
-| `MONGODB_DB_NAME` | yes      | —             | Database name                            |
-| `CORS_ORIGIN`     | no       | `*`           | Comma-separated origin list              |
-| `LOG_LEVEL`       | no       | `info`        | pino level                               |
+| Variable                | Required    | Default          | Notes                                                    |
+| ----------------------- | ----------- | ---------------- | -------------------------------------------------------- |
+| `NODE_ENV`              | no          | `development`    | `development` enables pretty logs                        |
+| `PORT`                  | no          | `4000`           |                                                          |
+| `MONGODB_URL`           | yes         | —                | Connection URL without the database name                 |
+| `MONGODB_DB_NAME`       | yes         | —                | Database name                                            |
+| `CORS_ORIGIN`           | no          | `*`              | Comma-separated origin list                              |
+| `LOG_LEVEL`             | no          | `info`           | pino level                                               |
+| `JWT_SECRET`            | prod        | dev placeholder  | HS256 signing secret; production rejects the placeholder |
+| `JWT_EXPIRES_IN`        | no          | `8h`             | Access token lifetime                                    |
+| `GOOGLE_CLIENT_ID`      | yes for SSO | `''`             | Google OAuth Web client ID; empty disables login         |
+| `GOOGLE_ALLOWED_DOMAIN` | no          | `curiomiles.com` | Allowed Google email/hosted domain                       |
+| `GOOGLE_ADMIN_EMAIL`    | no          | `''`             | Reserved admin email                                     |
 
 ## Scripts
 
-| Script                               | Purpose                                 |
-| ------------------------------------ | --------------------------------------- |
-| `npm run dev`                        | Start with tsx watch                    |
-| `npm run build`                      | Compile to `dist/`                      |
-| `npm start`                          | Run the compiled server                 |
-| `npm run typecheck`                  | Type-check without emitting             |
-| `npm run lint` / `lint:fix`          | ESLint                                  |
-| `npm run format` / `format:check`    | Prettier                                |
-| `npm test`                           | All Vitest tests                        |
-| `npm run test:unit`                  | Unit tests                              |
-| `npm run test:integration`           | Integration tests                       |
-| `npm run test:watch`                 | Vitest watch mode                       |
-| `npm run test:coverage`              | Coverage report                         |
-| `npm run db:up` / `db:down`          | Start/stop MongoDB via Docker Compose   |
-| `npm run seed:stays-sample`          | Seed option masters + sample stays      |
-| `npm run seed:transports-sample`     | Seed sample transports                  |
-| `npm run seed:activities-sample`     | Seed sample activities                  |
-| `npm run seed:users-sample`          | Seed sample users                       |
-| `npm run migrate:stays-options`      | Migrate legacy stays to option ids      |
-| `npm run migrate:transports-options` | Migrate legacy transports to option ids |
-| `npm run migrate:activities-options` | Migrate legacy activities to option ids |
+| Script                               | Purpose                                            |
+| ------------------------------------ | -------------------------------------------------- |
+| `npm run dev`                        | Start with tsx watch                               |
+| `npm run build`                      | Compile to `dist/`                                 |
+| `npm start`                          | Run the compiled server                            |
+| `npm run typecheck`                  | Type-check without emitting                        |
+| `npm run lint` / `lint:fix`          | ESLint                                             |
+| `npm run format` / `format:check`    | Prettier                                           |
+| `npm test`                           | All Vitest tests                                   |
+| `npm run test:unit`                  | Unit tests                                         |
+| `npm run test:integration`           | Integration tests                                  |
+| `npm run test:watch`                 | Vitest watch mode                                  |
+| `npm run test:coverage`              | Coverage report                                    |
+| `npm run db:up` / `db:down`          | Start/stop MongoDB via Docker Compose              |
+| `npm run seed:stays-sample`          | Seed option masters + sample stays                 |
+| `npm run seed:transports-sample`     | Seed sample transports                             |
+| `npm run seed:activities-sample`     | Seed sample activities                             |
+| `npm run seed:users-sample`          | Seed sample users                                  |
+| `npm run migrate:stays-options`      | Migrate legacy stays to option ids                 |
+| `npm run migrate:transports-options` | Migrate legacy transports to option ids            |
+| `npm run migrate:activities-options` | Migrate legacy activities to option ids            |
+| `npm run migrate:users-access`       | Migrate legacy users to department/designation ids |
 
 ## API
 
-Base path: `/api/v1`.
+Base path: `/api/v1`. All routes except `POST /auth/google` require
+`Authorization: Bearer <accessToken>` (`401 AUTHENTICATION_REQUIRED` /
+`INVALID_TOKEN`).
 
 - `GET /health` → `200` with `{ status, service, timestamp, uptime }`.
+- `POST /auth/google` → public Google SSO login with `{ idToken }`; returns
+  `{ accessToken, tokenType, expiresIn, user, permissions }`. Only onboarded
+  `@curiomiles.com` users can sign in; `npm run seed:users-sample` onboards
+  `pratiyush@curiomiles.com` (Management / Founder with all permissions).
+- `GET /auth/me` → current user profile and effective permissions.
 - `GET /supply/options` → all option groups (`stayTypes`, `hotelCategories`,
   `roomOptions`, `amenities`, `transportKinds`, `transportDrivenBy`,
   `activityCategories`).
@@ -194,10 +221,19 @@ SUPPLY_OPTION_IN_USE` when referenced).
 - `PATCH /supply/activities/:id` → update an activity (`200`,
   `404 ACTIVITY_NOT_FOUND`).
 - `GET /users` → paginated user list with filters (`page`, `limit`, `q`,
-  `department`, `designation`) and department/designation `facets`.
-- `POST /users` → onboard a user (`201`; duplicate email → `409
-USER_EMAIL_TAKEN`).
+  `departmentId`, `designationId`); department/designation resolve to
+  `{ id, name }`.
+- `POST /users` → onboard a user with `departmentId`/`designationId` (`201`;
+  duplicate email → `409 USER_EMAIL_TAKEN`).
 - `PATCH /users/:id` → update a user (`200`, `404 USER_NOT_FOUND`).
+- `GET/POST /access/departments`, `PATCH/DELETE /access/departments/:id` →
+  manage departments.
+- `GET/POST /access/designations`, `PATCH/DELETE /access/designations/:id` →
+  manage designations.
+- `GET /access/permissions` → permission catalog + department/designation rules.
+- `PUT /access/permissions` → upsert rule `{ targetType, targetId, permissions }`.
+- `GET /access/users/:userId/permissions` → effective permission keys (union of
+  department and designation rules) used by the frontend UI gating.
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 

@@ -4,19 +4,13 @@ export interface UserListQuery {
   page: number;
   limit: number;
   q?: string;
-  department?: string;
-  designation?: string;
-}
-
-export interface UserFacets {
-  departments: string[];
-  designations: string[];
+  departmentId?: string;
+  designationId?: string;
 }
 
 export interface UserListPage {
   items: User[];
   total: number;
-  facets: UserFacets;
 }
 
 export interface UserRepository {

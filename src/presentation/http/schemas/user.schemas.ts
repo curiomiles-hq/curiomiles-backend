@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const optionIdSchema = z.string().trim().min(1).max(100);
 
 export const userBodySchema = z.object({
   firstName: z.string().trim().min(1).max(60),
@@ -20,8 +21,8 @@ export const userBodySchema = z.object({
     .trim()
     .max(254)
     .refine((value) => EMAIL_PATTERN.test(value), 'Enter a valid email address'),
-  designation: z.string().trim().min(1).max(80),
-  department: z.string().trim().min(1).max(80),
+  designationId: optionIdSchema,
+  departmentId: optionIdSchema,
 });
 
 export const userIdParamSchema = z.object({
@@ -44,6 +45,6 @@ export const listUsersQuerySchema = z.object({
   page: defaultedQueryValue(z.coerce.number().int().min(1).default(1)),
   limit: defaultedQueryValue(z.coerce.number().int().min(1).max(50).default(9)),
   q: optionalQueryValue(z.string().trim().max(120)),
-  department: optionalQueryValue(z.string().trim().max(80)),
-  designation: optionalQueryValue(z.string().trim().max(80)),
+  departmentId: optionalQueryValue(optionIdSchema),
+  designationId: optionalQueryValue(optionIdSchema),
 });

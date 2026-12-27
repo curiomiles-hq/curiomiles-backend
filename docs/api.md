@@ -2,6 +2,10 @@
 
 Base path: `/api/v1`. All requests and responses are JSON.
 
+Authentication: all routes require `Authorization: Bearer <accessToken>` except
+`POST /auth/google` and `GET /health`. Missing/invalid tokens return
+`401 AUTHENTICATION_REQUIRED` / `401 INVALID_TOKEN`.
+
 Collections:
 
 - `supply_stays` — stay records; taxonomy fields store option IDs.
@@ -13,7 +17,12 @@ Collections:
 - `supply_activities` — activity records (name, destination, `categoryId`,
   start/end location, duration in minutes, description, photo URLs).
 - `users` — internal users (first name, last name, phone, unique email,
-  designation, department) for future department/designation access control.
+  `departmentId`, `designationId`; `googleId` is linked on first Google SSO
+  login).
+- `departments` / `designations` — access-control masters referenced by users
+  and permission rules.
+- `permission_rules` — permission key lists targeted at a department or
+  designation (unique `{ targetType, targetId }`).
 
 ## Health
 
@@ -108,6 +117,53 @@ Deletes an unused option.
 
 - Unknown id → `404 SUPPLY_OPTION_NOT_FOUND`.
 - Referenced by a stay, transport, or activity → `409 SUPPLY_OPTION_IN_USE`.
+
+## Authentication
+
+### `POST /auth/google`
+
+Public Google SSO login. The frontend obtains a Google Identity Services ID
+token and sends it here; only `@curiomiles.com` (or
+`GOOGLE_ALLOWED_DOMAIN`) accounts already onboarded in `users` can sign in.
+
+**Request**
+
+```json
+{ "idToken": "google-id-token" }
+```
+
+**Response `200`**
+
+```json
+{
+  "data": {
+    "accessToken": "jwt…",
+    "tokenType": "Bearer",
+    "expiresIn": "8h",
+    "user": {
+      "id": "user-pratiyush",
+      "firstName": "Pratiyush",
+      "lastName": "Ray",
+      "phoneCountryCode": "+91",
+      "phoneNumber": "9816044210",
+      "email": "pratiyush@curiomiles.com",
+      "designation": { "id": "…", "name": "Founder" },
+      "department": { "id": "…", "name": "Management" }
+    },
+    "permissions": ["supply.stays", "supply.transport", "…"]
+  }
+}
+```
+
+Errors: `503 SSO_NOT_CONFIGURED`, `401 INVALID_GOOGLE_TOKEN`,
+`403 SSO_EMAIL_NOT_VERIFIED`, `403 SSO_DOMAIN_NOT_ALLOWED`,
+`403 SSO_ACCOUNT_NOT_PROVISIONED`, `403 GOOGLE_ACCOUNT_MISMATCH`.
+
+### `GET /auth/me`
+
+Requires Bearer token. Returns `{ data: { user, permissions } }` for the
+authenticated user (re-resolving effective permissions); missing user →
+`401 ACCOUNT_INACTIVE`.
 
 ## Stays (`Supply`)
 
@@ -480,8 +536,8 @@ Used by `POST /users` and `PATCH /users/:id` (PATCH replaces the full payload).
 | `phoneCountryCode` | string | calling code such as `+91`                                                               |
 | `phoneNumber`      | string | national phone number; combined with country code and validated with `libphonenumber-js` |
 | `email`            | string | valid email, max 254 chars; stored lowercase; unique case-insensitively                  |
-| `designation`      | string | 1–80 chars                                                                               |
-| `department`       | string | 1–80 chars                                                                               |
+| `designationId`    | string | existing id in `designations` (otherwise `400 USER_DESIGNATION_INVALID`)                 |
+| `departmentId`     | string | existing id in `departments` (otherwise `400 USER_DEPARTMENT_INVALID`)                   |
 
 ```json
 {
@@ -490,24 +546,25 @@ Used by `POST /users` and `PATCH /users/:id` (PATCH replaces the full payload).
   "phoneCountryCode": "+91",
   "phoneNumber": "9816044210",
   "email": "rohit.thakur@curiomiles.com",
-  "designation": "Operations Executive",
-  "department": "Operations"
+  "designationId": "…",
+  "departmentId": "…"
 }
 ```
 
 ### `GET /users`
 
-Paginated list, sorted by `firstName`, `lastName`, then `id`.
+Paginated list, sorted by `firstName`, `lastName`, then `id`. Responses resolve
+`departmentId`/`designationId` to `{ id, name }`.
 
 Query parameters (all optional):
 
-| Param         | Default | Notes                                                                        |
-| ------------- | ------- | ---------------------------------------------------------------------------- |
-| `page`        | `1`     | integer ≥ 1                                                                  |
-| `limit`       | `9`     | integer 1–50                                                                 |
-| `q`           | —       | case-insensitive search across first name, last name, and email (multi-term) |
-| `department`  | —       | exact match                                                                  |
-| `designation` | —       | exact match                                                                  |
+| Param           | Default | Notes                                                                        |
+| --------------- | ------- | ---------------------------------------------------------------------------- |
+| `page`          | `1`     | integer ≥ 1                                                                  |
+| `limit`         | `9`     | integer 1–50                                                                 |
+| `q`             | —       | case-insensitive search across first name, last name, and email (multi-term) |
+| `departmentId`  | —       | department id                                                                |
+| `designationId` | —       | designation id                                                               |
 
 **Response `200`**
 
@@ -521,25 +578,13 @@ Query parameters (all optional):
       "phoneCountryCode": "+91",
       "phoneNumber": "9816044210",
       "email": "aarav.sharma@curiomiles.com",
-      "designation": "Operations Executive",
-      "department": "Operations"
+      "designation": { "id": "…", "name": "Operations Executive" },
+      "department": { "id": "…", "name": "Operations" }
     }
   ],
-  "meta": {
-    "page": 1,
-    "limit": 9,
-    "total": 6,
-    "totalPages": 1,
-    "facets": {
-      "departments": ["Finance", "Operations", "Sales", "Supply", "Technology"],
-      "designations": ["Finance Executive", "Operations Executive", "Operations Manager"]
-    }
-  }
+  "meta": { "page": 1, "limit": 9, "total": 6, "totalPages": 1 }
 }
 ```
-
-`facets` lists departments and designations present across all users for filter
-dropdowns.
 
 ### `POST /users`
 
@@ -566,7 +611,125 @@ Replaces the user payload and keeps the same id.
 
 - Unknown id → `404 USER_NOT_FOUND`.
 - Duplicate email → `409 USER_EMAIL_TAKEN`.
-- Invalid payload/phone → `400`.
+- Invalid payload/phone/department/designation → `400` (`VALIDATION_ERROR` or a
+  `USER_*` domain code).
+
+## Access control
+
+### Departments and designations
+
+`GET /access/departments` and `GET /access/designations` return
+`{ data: [{ id, name }] }` sorted by name.
+
+`POST /access/departments` / `POST /access/designations` with `{ "name": "…" }`
+creates a record (`201 { data: { id, name } }`). Names are trimmed, 1–60 chars,
+and unique case-insensitively.
+
+`PATCH /access/departments/:id` / `PATCH /access/designations/:id` renames a
+record (`200 { data: { id, name } }`).
+
+`DELETE /access/departments/:id` / `DELETE /access/designations/:id` deletes an
+unused record (`200 { data: { id } }`).
+
+Errors:
+
+- Duplicate name → `409 DEPARTMENT_NAME_TAKEN` / `DESIGNATION_NAME_TAKEN`.
+- Unknown id → `404 DEPARTMENT_NOT_FOUND` / `DESIGNATION_NOT_FOUND`.
+- Referenced by a user or permission rule → `409 DEPARTMENT_IN_USE` /
+  `DESIGNATION_IN_USE`.
+- Invalid name → `400 VALIDATION_ERROR` / `DEPARTMENT_NAME_INVALID` /
+  `DESIGNATION_NAME_INVALID`.
+
+### `GET /access/permissions`
+
+Returns the permission catalog and all department/designation rules.
+
+```json
+{
+  "data": {
+    "catalog": [
+      {
+        "key": "supply.stays",
+        "label": "Stays",
+        "group": "tab",
+        "description": "See the Stays tab under Supply."
+      }
+    ],
+    "departments": [
+      {
+        "id": "…",
+        "name": "Operations",
+        "permissions": ["supply.stays", "supply.transport", "supply.activities", "supply.options"]
+      }
+    ],
+    "designations": [
+      { "id": "…", "name": "Operations Manager", "permissions": ["users.view", "users.manage"] }
+    ]
+  }
+}
+```
+
+Permission keys: `supply.stays`, `supply.transport`, `supply.activities`,
+`supply.options`, `users.view`, `users.manage`, `access.departments`,
+`access.designations`, `access.permissions`.
+
+### `PUT /access/permissions`
+
+Upserts the rule for a target.
+
+**Request**
+
+```json
+{
+  "targetType": "department",
+  "targetId": "…",
+  "permissions": ["supply.stays", "supply.transport"]
+}
+```
+
+**Response `200`**
+
+```json
+{
+  "data": {
+    "targetType": "department",
+    "targetId": "…",
+    "permissions": ["supply.stays", "supply.transport"]
+  }
+}
+```
+
+- Unknown permission key → `400 PERMISSION_KEY_INVALID`.
+- Unknown target → `404 DEPARTMENT_NOT_FOUND` / `DESIGNATION_NOT_FOUND`.
+
+### `GET /access/users/:userId/permissions`
+
+Returns the effective permission keys for a user: the union of the rule for the
+user's department and the rule for the user's designation (`users.manage`
+implies `users.view`).
+
+```json
+{
+  "data": {
+    "userId": "…",
+    "permissions": [
+      "supply.stays",
+      "supply.transport",
+      "supply.activities",
+      "supply.options",
+      "users.view",
+      "users.manage"
+    ]
+  }
+}
+```
+
+- Unknown user → `404 USER_NOT_FOUND`.
+
+Permission-based visibility is enforced on the frontend only for now (sidebar
+links, route access, and actions such as onboarding/editing users); backend
+endpoints require authentication (Bearer token) but do not reject requests
+based on individual permission keys.
 
 ## Error envelope
 

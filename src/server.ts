@@ -34,7 +34,7 @@ function connectDatabase(): Promise<void> {
 const configuredApp = createApp({
   env,
   logger,
-  container: buildContainer(),
+  container: buildContainer(env),
   beforeApiRoutes: async (_request, _response, next) => {
     try {
       await connectDatabase();

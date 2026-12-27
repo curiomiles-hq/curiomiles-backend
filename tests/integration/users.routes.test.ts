@@ -1,21 +1,41 @@
 import type { Express } from 'express';
 import { MongoMemoryServer } from 'mongodb-memory-server';
-import request from 'supertest';
+import { authedRequest, createTestAccessToken } from '../support/http.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { loadEnv } from '../../src/infrastructure/config/env.js';
 import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../../src/infrastructure/database/mongoose/connection.js';
+import { DepartmentModel } from '../../src/infrastructure/database/mongoose/models/department.model.js';
+import { DesignationModel } from '../../src/infrastructure/database/mongoose/models/designation.model.js';
+import { PermissionRuleModel } from '../../src/infrastructure/database/mongoose/models/permission-rule.model.js';
 import { UserModel } from '../../src/infrastructure/database/mongoose/models/user.model.js';
+import { MongooseDepartmentRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-department.repository.js';
+import { MongooseDesignationRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
+import { CryptoIdGenerator } from '../../src/infrastructure/id/crypto-id-generator.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
+import { seedAccessMasters } from '../../src/main/access-seed.js';
 import { createApp } from '../../src/main/app.js';
 import { buildContainer } from '../../src/main/container.js';
+
+let accessToken = '';
+const request = authedRequest(() => accessToken);
 
 describe('Users HTTP API', () => {
   let mongo: MongoMemoryServer | undefined;
   let app: Express;
+  let departments: Map<string, { id: string; name: string }>;
+  let designations: Map<string, { id: string; name: string }>;
   let basePayload: Record<string, unknown>;
+
+  function departmentId(name: string): string {
+    return departments.get(name.toLowerCase())!.id;
+  }
+
+  function designationId(name: string): string {
+    return designations.get(name.toLowerCase())!.id;
+  }
 
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
@@ -30,6 +50,27 @@ describe('Users HTTP API', () => {
 
     await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
     await UserModel.init();
+    await DepartmentModel.init();
+    await DesignationModel.init();
+    await PermissionRuleModel.init();
+
+    const seeded = await seedAccessMasters(
+      new MongooseDepartmentRepository(),
+      new MongooseDesignationRepository(),
+      new CryptoIdGenerator(),
+    );
+    departments = new Map(
+      Array.from(seeded.departments.entries()).map(([key, department]) => [
+        key,
+        { id: department.id, name: department.name },
+      ]),
+    );
+    designations = new Map(
+      Array.from(seeded.designations.entries()).map(([key, designation]) => [
+        key,
+        { id: designation.id, name: designation.name },
+      ]),
+    );
 
     basePayload = {
       firstName: 'Rohit',
@@ -37,11 +78,12 @@ describe('Users HTTP API', () => {
       phoneCountryCode: '+91',
       phoneNumber: '9816044210',
       email: 'rohit.thakur@curiomiles.com',
-      designation: 'Operations Executive',
-      department: 'Operations',
+      designationId: designationId('Operations Executive'),
+      departmentId: departmentId('Operations'),
     };
 
-    app = createApp({ env, logger: createLogger(env), container: buildContainer() });
+    accessToken = await createTestAccessToken(env);
+    app = createApp({ env, logger: createLogger(env), container: buildContainer(env) });
   }, 180_000);
 
   afterAll(async () => {
@@ -62,7 +104,7 @@ describe('Users HTTP API', () => {
     return response.body.data as Record<string, unknown>;
   }
 
-  it('creates a user and lists it with pagination meta and facets', async () => {
+  it('creates a user and lists it with resolved department/designation refs and pagination meta', async () => {
     const created = await createUser({ email: '  Rohit.Thakur@Curiomiles.com ' });
 
     expect(typeof created.id).toBe('string');
@@ -72,8 +114,11 @@ describe('Users HTTP API', () => {
       phoneCountryCode: '+91',
       phoneNumber: '9816044210',
       email: 'rohit.thakur@curiomiles.com',
-      designation: 'Operations Executive',
-      department: 'Operations',
+      designation: {
+        id: designationId('Operations Executive'),
+        name: 'Operations Executive',
+      },
+      department: { id: departmentId('Operations'), name: 'Operations' },
     });
 
     const listResponse = await request(app).get('/api/v1/users');
@@ -86,10 +131,6 @@ describe('Users HTTP API', () => {
       limit: 9,
       total: 1,
       totalPages: 1,
-      facets: {
-        departments: ['Operations'],
-        designations: ['Operations Executive'],
-      },
     });
   });
 
@@ -98,29 +139,29 @@ describe('Users HTTP API', () => {
       firstName: 'Aarav',
       lastName: 'Sharma',
       email: 'aarav.sharma@curiomiles.com',
-      designation: 'Operations Executive',
-      department: 'Operations',
+      designationId: designationId('Operations Executive'),
+      departmentId: departmentId('Operations'),
     });
     await createUser({
       firstName: 'Diya',
       lastName: 'Patel',
       email: 'diya.patel@curiomiles.com',
-      designation: 'Supply Manager',
-      department: 'Supply',
+      designationId: designationId('Supply Manager'),
+      departmentId: departmentId('Supply'),
     });
     await createUser({
       firstName: 'Kabir',
       lastName: 'Singh',
       email: 'kabir.singh@curiomiles.com',
-      designation: 'Travel Consultant',
-      department: 'Sales',
+      designationId: designationId('Travel Consultant'),
+      departmentId: departmentId('Sales'),
     });
     await createUser({
       firstName: 'Rohan',
       lastName: 'Mehta',
       email: 'rohan.mehta@curiomiles.com',
-      designation: 'Operations Manager',
-      department: 'Operations',
+      designationId: designationId('Operations Manager'),
+      departmentId: departmentId('Operations'),
     });
 
     const pageOne = await request(app).get('/api/v1/users').query({ page: 1, limit: 2 });
@@ -156,31 +197,25 @@ describe('Users HTTP API', () => {
 
     const byDepartment = await request(app)
       .get('/api/v1/users')
-      .query({ department: 'Operations' });
+      .query({ departmentId: departmentId('Operations') });
     expect(byDepartment.body.data.map((user: { firstName: string }) => user.firstName)).toEqual([
       'Aarav',
       'Rohan',
     ]);
-    expect(byDepartment.body.meta.facets).toEqual({
-      departments: ['Operations', 'Sales', 'Supply'],
-      designations: [
-        'Operations Executive',
-        'Operations Manager',
-        'Supply Manager',
-        'Travel Consultant',
-      ],
-    });
 
     const byDesignation = await request(app)
       .get('/api/v1/users')
-      .query({ designation: 'Supply Manager' });
+      .query({ designationId: designationId('Supply Manager') });
     expect(byDesignation.body.data.map((user: { firstName: string }) => user.firstName)).toEqual([
       'Diya',
     ]);
 
     const combined = await request(app)
       .get('/api/v1/users')
-      .query({ department: 'Operations', designation: 'Operations Manager' });
+      .query({
+        departmentId: departmentId('Operations'),
+        designationId: designationId('Operations Manager'),
+      });
     expect(combined.body.data.map((user: { firstName: string }) => user.firstName)).toEqual([
       'Rohan',
     ]);
@@ -199,8 +234,8 @@ describe('Users HTTP API', () => {
       firstName: 'Diya',
       lastName: 'Patel',
       email: 'diya.patel@curiomiles.com',
-      designation: 'Supply Manager',
-      department: 'Supply',
+      designationId: designationId('Supply Manager'),
+      departmentId: departmentId('Supply'),
     });
     const id = other.id as string;
 
@@ -211,8 +246,8 @@ describe('Users HTTP API', () => {
         firstName: 'Diya',
         lastName: 'Patel',
         email: 'diya.patel@curiomiles.com',
-        designation: 'Senior Supply Manager',
-        department: 'Operations',
+        designationId: designationId('Operations Manager'),
+        departmentId: departmentId('Operations'),
       });
 
     expect(updateResponse.status).toBe(200);
@@ -221,8 +256,11 @@ describe('Users HTTP API', () => {
       firstName: 'Diya',
       lastName: 'Patel',
       email: 'diya.patel@curiomiles.com',
-      designation: 'Senior Supply Manager',
-      department: 'Operations',
+      designation: {
+        id: designationId('Operations Manager'),
+        name: 'Operations Manager',
+      },
+      department: { id: departmentId('Operations'), name: 'Operations' },
     });
 
     const conflictingUpdate = await request(app)
@@ -245,7 +283,7 @@ describe('Users HTTP API', () => {
     });
   });
 
-  it('rejects invalid payloads', async () => {
+  it('rejects invalid payloads and unknown department/designation ids', async () => {
     const missingFirstName = await request(app)
       .post('/api/v1/users')
       .send({ ...basePayload, firstName: '' });
@@ -272,14 +310,20 @@ describe('Users HTTP API', () => {
       error: { code: 'USER_PHONE_NUMBER_INVALID' },
     });
 
-    const emptyDesignation = await request(app)
+    const unknownDepartment = await request(app)
       .post('/api/v1/users')
-      .send({ ...basePayload, designation: '' });
-    expect(emptyDesignation.status).toBe(400);
+      .send({ ...basePayload, departmentId: 'missing-department' });
+    expect(unknownDepartment.status).toBe(400);
+    expect(unknownDepartment.body).toMatchObject({
+      error: { code: 'USER_DEPARTMENT_INVALID' },
+    });
 
-    const emptyDepartment = await request(app)
+    const unknownDesignation = await request(app)
       .post('/api/v1/users')
-      .send({ ...basePayload, department: '' });
-    expect(emptyDepartment.status).toBe(400);
+      .send({ ...basePayload, designationId: 'missing-designation' });
+    expect(unknownDesignation.status).toBe(400);
+    expect(unknownDesignation.body).toMatchObject({
+      error: { code: 'USER_DESIGNATION_INVALID' },
+    });
   });
 });

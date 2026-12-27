@@ -22,7 +22,7 @@ async function bootstrap(): Promise<void> {
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
   logger.info('Connected to MongoDB.');
 
-  const app = createApp({ env, logger, container: buildContainer() });
+  const app = createApp({ env, logger, container: buildContainer(env) });
 
   const server = app.listen(env.PORT, () => {
     logger.info({ port: env.PORT, nodeEnv: env.NODE_ENV }, 'Curiomiles backend is listening.');

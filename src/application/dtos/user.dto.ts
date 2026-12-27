@@ -1,3 +1,5 @@
+import type { NamedRefDTO } from './ref.dto.js';
+
 export interface UserDTO {
   id: string;
   firstName: string;
@@ -5,13 +7,8 @@ export interface UserDTO {
   phoneCountryCode: string;
   phoneNumber: string;
   email: string;
-  designation: string;
-  department: string;
-}
-
-export interface UserListFacetsDTO {
-  departments: string[];
-  designations: string[];
+  designation: NamedRefDTO;
+  department: NamedRefDTO;
 }
 
 export interface UserListMeta {
@@ -19,5 +16,4 @@ export interface UserListMeta {
   limit: number;
   total: number;
   totalPages: number;
-  facets: UserListFacetsDTO;
 }

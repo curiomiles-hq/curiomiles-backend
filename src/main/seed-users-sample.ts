@@ -1,12 +1,40 @@
+import { PERMISSION_KEYS, PermissionRule } from '../domain/entities/permission-rule.entity.js';
 import { User, type UserInput } from '../domain/entities/user.entity.js';
 import { loadEnv } from '../infrastructure/config/env.js';
 import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../infrastructure/database/mongoose/connection.js';
+import { MongooseDepartmentRepository } from '../infrastructure/database/mongoose/repositories/mongoose-department.repository.js';
+import { MongooseDesignationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
+import { MongoosePermissionRuleRepository } from '../infrastructure/database/mongoose/repositories/mongoose-permission-rule.repository.js';
 import { MongooseUserRepository } from '../infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
+import { CryptoIdGenerator } from '../infrastructure/id/crypto-id-generator.js';
+import { seedAccessMasters } from './access-seed.js';
 
-const SAMPLE_USERS: Array<{ id: string; input: UserInput }> = [
+interface LegacyUserInput {
+  firstName: string;
+  lastName: string;
+  phoneCountryCode: string;
+  phoneNumber: string;
+  email: string;
+  designation: string;
+  department: string;
+}
+
+const SAMPLE_USERS: Array<{ id: string; input: LegacyUserInput }> = [
+  {
+    id: 'user-pratiyush',
+    input: {
+      firstName: 'Pratiyush',
+      lastName: 'Ray',
+      phoneCountryCode: '+91',
+      phoneNumber: '9816044210',
+      email: 'pratiyush@curiomiles.com',
+      designation: 'Founder',
+      department: 'Management',
+    },
+  },
   {
     id: 'user-aarav-sharma',
     input: {
@@ -91,12 +119,61 @@ async function seed(): Promise<void> {
   const env = loadEnv();
   await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
 
+  const idGenerator = new CryptoIdGenerator();
+  const departmentRepository = new MongooseDepartmentRepository();
+  const designationRepository = new MongooseDesignationRepository();
+  const permissionRuleRepository = new MongoosePermissionRuleRepository();
   const userRepository = new MongooseUserRepository();
+  const { departments, designations } = await seedAccessMasters(
+    departmentRepository,
+    designationRepository,
+    idGenerator,
+  );
+
   for (const sample of SAMPLE_USERS) {
-    await userRepository.save(User.create(sample.input, sample.id));
+    const department = departments.get(sample.input.department.trim().toLowerCase());
+    const designation = designations.get(sample.input.designation.trim().toLowerCase());
+    if (!department || !designation) {
+      throw new Error(`Missing seeded access master for ${sample.id}`);
+    }
+    const input: UserInput = {
+      firstName: sample.input.firstName,
+      lastName: sample.input.lastName,
+      phoneCountryCode: sample.input.phoneCountryCode,
+      phoneNumber: sample.input.phoneNumber,
+      email: sample.input.email,
+      designationId: designation.id,
+      departmentId: department.id,
+    };
+    const existing =
+      (await userRepository.findById(sample.id)) ??
+      (await userRepository.findByEmail(sample.input.email));
+    const user = existing ? User.update(existing.toProps(), input) : User.create(input, sample.id);
+    await userRepository.save(user);
   }
 
-  process.stdout.write(`Seeded ${SAMPLE_USERS.length} users into ${env.MONGODB_DB_NAME}.\n`);
+  const founderDesignation = designations.get('founder');
+  if (founderDesignation) {
+    const existingRule = await permissionRuleRepository.findByTarget(
+      'designation',
+      founderDesignation.id,
+    );
+    const rule = existingRule
+      ? PermissionRule.update(existingRule.toProps(), [...PERMISSION_KEYS])
+      : PermissionRule.create(
+          {
+            targetType: 'designation',
+            targetId: founderDesignation.id,
+            permissions: [...PERMISSION_KEYS],
+          },
+          idGenerator.generate(),
+        );
+    await permissionRuleRepository.save(rule);
+  }
+
+  process.stdout.write(
+    `Seeded ${departments.size} departments, ${designations.size} designations, ${SAMPLE_USERS.length} users and founder permissions into ${env.MONGODB_DB_NAME}.\n`,
+  );
   await disconnectFromDatabase();
 }
 

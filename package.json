@@ -31,7 +31,8 @@
     "seed:activities-sample": "tsx src/main/seed-activities-sample.ts",
     "migrate:transports-options": "tsx src/main/migrate-transports-to-option-ids.ts",
     "migrate:activities-options": "tsx src/main/migrate-activities-to-option-ids.ts",
-    "seed:users-sample": "tsx src/main/seed-users-sample.ts"
+    "seed:users-sample": "tsx src/main/seed-users-sample.ts",
+    "migrate:users-access": "tsx src/main/migrate-users-to-entity-ids.ts"
   },
   "lint-staged": {
     "*.ts": [
@@ -45,7 +46,9 @@
   "dependencies": {
     "cors": "^2.8.6",
     "express": "^5.3.0",
+    "google-auth-library": "^11.4.1",
     "helmet": "^9.0.0",
+    "jose": "^6.3.1",
     "libphonenumber-js": "^1.13.19",
     "mongoose": "^9.13.4",
     "pino": "^10.4.0",

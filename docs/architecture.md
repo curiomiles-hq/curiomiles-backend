@@ -23,46 +23,58 @@ src/
 │   ├── entities/transport.entity.ts         # Transport invariants + validation
 │   ├── entities/activity.entity.ts          # Activity invariants + validation
 │   ├── entities/user.entity.ts              # User invariants + validation
-│   ├── repositories/{stay,supply-option,transport,activity,user}.repository.ts
+│   ├── entities/department.entity.ts        # Department master record
+│   ├── entities/designation.entity.ts       # Designation master record
+│   ├── entities/permission-rule.entity.ts   # Permission keys + target types
+│   ├── repositories/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
 │   └── errors/domain.error.ts               # transport-agnostic business errors
 ├── application/
-│   ├── dtos/{stay,supply-option,transport,activity,user}.dto.ts
-│   ├── mappers/{stay,supply-option,transport,activity,user}.mapper.ts
-│   ├── services/supply-option-validator.ts  # validates option ids by category
-│   ├── ports/id-generator.port.ts
+│   ├── constants/permission-catalog.ts      # Permission key labels/descriptions
+│   ├── dtos/{stay,supply-option,transport,activity,user,access,ref}.dto.ts
+│   ├── mappers/{stay,supply-option,transport,activity,user,access}.mapper.ts
+│   ├── services/{supply-option,user-reference}-validator.ts
+│   ├── services/effective-permissions.ts    # combines department + designation rules
+│   ├── ports/{id-generator,token-service,google-identity-verifier}.port.ts
+│   ├── use-cases/auth/{login-with-google,get-current-session,verify-access-token}.use-case.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
 │   ├── use-cases/transports/{list,create,update}-transport.use-case.ts
 │   ├── use-cases/activities/{list,create,update}-activity.use-case.ts
 │   ├── use-cases/supply-options/{list,create,update,delete}-supply-option.use-case.ts
 │   ├── use-cases/users/{list,create,update}-user.use-case.ts
+│   ├── use-cases/departments/{list,create,update,delete}-department.use-case.ts
+│   ├── use-cases/designations/{list,create,update,delete}-designation.use-case.ts
+│   ├── use-cases/permissions/{get-permission-settings,set-permission-rule,get-user-permissions}.use-case.ts
 │   └── errors/application.error.ts          # use-case errors mapped to HTTP
 ├── infrastructure/
-│   ├── config/env.ts                        # Zod-validated environment
+│   ├── auth/{google-auth-library-identity-verifier,jose-token-service}.ts
+│   ├── config/env.ts                        # Zod-validated environment + JWT/Google SSO vars
 │   ├── logging/logger.ts                    # pino factory
 │   ├── id/crypto-id-generator.ts            # UUID id generator
 │   └── database/mongoose/
 │       ├── connection.ts                    # connect/disconnect helpers
-│       ├── models/{stay,supply-option,transport,activity,user}.model.ts
-│       ├── mappers/{stay,supply-option,transport,activity,user}.mapper.ts
-│       └── repositories/mongoose-{stay,supply-option,transport,activity,user}.repository.ts
+│       ├── models/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.model.ts
+│       ├── mappers/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.mapper.ts
+│       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
 ├── presentation/http/
-│   ├── controllers/{stay,transport,activity,supply-option,user}.controller.ts
-│   ├── schemas/{stay,transport,activity,supply-option,user}.schemas.ts
-│   ├── routes/{api,stay,transport,activity,supply-option,user}.routes.ts
-│   └── middlewares/{error-handler,not-found}.middleware.ts
+│   ├── controllers/{auth,stay,transport,activity,supply-option,user,department,designation,permission}.controller.ts
+│   ├── schemas/{auth,stay,transport,activity,supply-option,user,access}.schemas.ts
+│   ├── routes/{api,stay,transport,activity,supply-option,user,department,designation,permission}.routes.ts
+│   └── middlewares/{auth,error-handler,not-found}.middleware.ts
 ├── main/
 │   ├── container.ts                         # ports → adapters → use cases
 │   ├── app.ts                               # Express app factory (testable)
 │   ├── server.ts                            # Bootstrap + graceful shutdown
 │   ├── supply-option-seed.ts                # Standard option seeds (all categories)
+│   ├── access-seed.ts                       # Default departments/designations
 │   ├── seed-stays-sample.ts                 # Sample options + stays seed
 │   ├── seed-transports-sample.ts            # Sample transports seed
 │   ├── seed-activities-sample.ts            # Sample activities seed
-│   ├── seed-users-sample.ts                 # Sample internal users seed
+│   ├── seed-users-sample.ts                 # Sample masters/users + pratiyush admin + founder rule
 │   ├── migrate-stays-to-option-ids.ts       # Legacy stay names → option ids
 │   ├── migrate-transports-to-option-ids.ts  # Legacy transport enums → option ids
-│   └── migrate-activities-to-option-ids.ts  # Legacy activity categories → option ids
+│   ├── migrate-activities-to-option-ids.ts  # Legacy activity categories → option ids
+│   └── migrate-users-to-entity-ids.ts       # Legacy user department/designation → ids
 └── server.ts                                # Vercel serverless entrypoint
 ```
 
@@ -105,20 +117,23 @@ The base app also exposes `GET /health`, which does not touch MongoDB.
 
 ## Composition root
 
-`src/main/container.ts` constructs `MongooseStayRepository`,
-`MongooseSupplyOptionRepository`, `MongooseTransportRepository`,
-`MongooseActivityRepository`, `MongooseUserRepository`, `CryptoIdGenerator`,
-stay/option/transport/activity/supply-option/user use cases, `StayController`,
-`TransportController`, `ActivityController`, `SupplyOptionController`, and
-`UserController`, then `createApp` injects the controllers into the API router.
-No other layer instantiates adapters. New modules extend the container and
-router.
+`src/main/container.ts` constructs the Mongoose repositories (including
+department, designation, permission-rule, and user), `CryptoIdGenerator`,
+`JoseTokenService`, `GoogleAuthLibraryIdentityVerifier`, the stay/option/
+transport/activity/supply-option/user/access/auth use cases, the auth
+middleware, and the controllers (`AuthController`, `StayController`,
+`TransportController`, `ActivityController`, `SupplyOptionController`,
+`UserController`, `DepartmentController`, `DesignationController`,
+`PermissionController`), then `createApp` injects them into the API router. No
+other layer instantiates adapters. New modules extend the container and router.
 
 ## Configuration and observability
 
 - `src/infrastructure/config/env.ts` validates `NODE_ENV`, `PORT`,
-  `MONGODB_URL`, `MONGODB_DB_NAME`, `CORS_ORIGIN`, and `LOG_LEVEL`. Invalid
-  configuration fails fast at startup.
+  `MONGODB_URL`, `MONGODB_DB_NAME`, `CORS_ORIGIN`, `LOG_LEVEL`, `JWT_SECRET`,
+  `JWT_EXPIRES_IN`, `GOOGLE_CLIENT_ID`, `GOOGLE_ALLOWED_DOMAIN`, and
+  `GOOGLE_ADMIN_EMAIL`. Invalid configuration fails fast at startup; production
+  rejects the built-in development `JWT_SECRET`.
 - `src/infrastructure/logging/logger.ts` creates pino (pretty in development).
 - `GET /health` reports service status without touching the database.
 - Errors are logged by `createErrorHandler`; responses never leak stack traces.
@@ -155,17 +170,30 @@ router.
   instead of accepting pasted URLs).
 - MongoDB collection `users` stores internal users with `firstName`,
   `lastName`, `phoneCountryCode`, `phoneNumber`, unique lowercase `email`,
-  `designation`, and `department` (captured per user for future
-  department/designation-level access control). `npm run seed:users-sample`
-  upserts 6 sample users.
+  `departmentId`, `designationId`, and nullable `googleId` linked on first
+  Google SSO login. `npm run seed:users-sample` seeds default
+  departments/designations, upserts sample users including
+  `pratiyush@curiomiles.com` (Management / Founder), and grants the Founder
+  designation all permissions; `npm run migrate:users-access` converts legacy
+  name-based users to ids.
+- MongoDB collections `departments` and `designations` store access-control
+  masters (unique case-insensitive `nameKey`). `permission_rules` stores one
+  `{ targetType, targetId, permissions[] }` rule per department or designation.
+- Authentication is enforced by the backend: Google ID tokens are verified and
+  exchanged for HS256 JWT access tokens; every `/api/v1` route except
+  `POST /auth/google` requires a Bearer token. Permission-based RBAC visibility
+  remains frontend-only; the API stores permission rules and resolves effective
+  permissions via the union of department and designation rules.
 
 ## Testing
 
 - Unit tests (`tests/unit/`) cover config and
-  `Stay`/`Transport`/`Activity`/`User` entity validation without I/O.
+  `Stay`/`Transport`/`Activity`/`User`/`Department`/`Designation`/
+  `PermissionRule` entity validation without I/O.
 - Integration tests (`tests/integration/`) use Supertest against `createApp`
-  and an in-memory MongoDB (`mongodb-memory-server`) for stays, transports,
-  activities, supply options, and users routes.
+  and an in-memory MongoDB (`mongodb-memory-server`) for auth, stays, transports,
+  activities, supply options, users, and access control routes; `tests/support`
+  provides a test JWT helper so requests include Bearer tokens.
 - `tests/support/` is available for shared fakes/fixtures as features grow.
 
 ## Decisions

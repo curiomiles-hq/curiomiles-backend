@@ -12,7 +12,7 @@ const env = loadEnv({
   LOG_LEVEL: 'silent',
 });
 
-const app = createApp({ env, logger: createLogger(env), container: buildContainer() });
+const app = createApp({ env, logger: createLogger(env), container: buildContainer(env) });
 
 describe('base HTTP app', () => {
   it('serves the health check', async () => {

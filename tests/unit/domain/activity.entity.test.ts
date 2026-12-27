@@ -31,9 +31,12 @@ describe('Activity entity', () => {
     expect(halfDay.toProps()).toEqual({
       id: '',
       name: 'Kasauli Heritage Walk',
+      destinationId: null,
       destination: 'Himachal',
       categoryId: 'activity-category-sightseeing',
+      startLocationId: null,
       startLocation: 'Mall Road, Kasauli',
+      endLocationId: null,
       endLocation: 'Gilbert Trail, Kasauli',
       durationMinutes: 240,
       description: 'Guided ridge walk.',

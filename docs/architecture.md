@@ -43,9 +43,9 @@ src/
 │   ├── mappers/{stay,supply-option,transport,activity,user,access}.mapper.ts
 │   ├── mappers/{geo,destination}.mapper.ts
 │   ├── services/{supply-option,user-reference}-validator.ts
-│   ├── services/{geo-lookup,destination-lookup}.ts
+│   ├── services/{geo-lookup,destination-lookup,destination-reference-resolver}.ts
 │   ├── services/effective-permissions.ts    # combines department + designation rules
-│   ├── ports/{token-service,google-identity-verifier}.port.ts
+│   ├── ports/{token-service,google-identity-verifier,destination-reference}.port.ts
 │   ├── use-cases/auth/{login-with-google,get-current-session,verify-access-token}.use-case.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
@@ -67,6 +67,7 @@ src/
 │   ├── auth/{google-auth-library-identity-verifier,jose-token-service}.ts
 │   ├── config/env.ts                        # Zod-validated environment + JWT/Google SSO vars
 │   ├── logging/logger.ts                    # pino factory
+│   ├── destination/destination-reference.adapter.ts # Destination link resolver adapter
 │   ├── geo-import/geonames-importer.ts       # Streaming GeoNames importer
 │   └── database/mongoose/
 │       ├── connection.ts                    # connect/disconnect helpers
@@ -179,7 +180,11 @@ other layer instantiates adapters. New modules extend the container and router.
   records. `npm run migrate:mongodb-ids` converts legacy custom-id data and
   drops the old `id_1` indexes.
 - MongoDB collection `supply_stays` stores stays; photos are embedded
-  subdocuments with `url`, `tag`, and optional `alt`.
+  subdocuments with `url`, `tag`, and optional `alt`. Stays store optional
+  `destinationId`/`locationId` references to curated destinations (display
+  `destination`/`location` strings remain); `supply_activities` likewise stores
+  optional `destinationId`/`startLocationId`/`endLocationId` references resolved
+  through the destination reference adapter.
 - MongoDB collection `supply_options` stores option masters across categories
   `stay_type`, `hotel_category`, `room_option`, `amenity`, `transport_kind`,
   `transport_driven_by`, and `activity_category`. Stays

@@ -7,16 +7,26 @@ export type ActivityDurationMinutes = (typeof ACTIVITY_DURATIONS)[number];
 export interface ActivityProps {
   id: string;
   name: string;
+  destinationId: string | null;
   destination: string;
   categoryId: string;
+  startLocationId: string | null;
   startLocation: string;
+  endLocationId: string | null;
   endLocation: string;
   durationMinutes: number;
   description: string;
   photos: string[];
 }
 
-export type ActivityInput = Omit<ActivityProps, 'id'>;
+export type ActivityInput = Omit<
+  ActivityProps,
+  'id' | 'destinationId' | 'startLocationId' | 'endLocationId'
+> & {
+  destinationId?: string | null;
+  startLocationId?: string | null;
+  endLocationId?: string | null;
+};
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -27,7 +37,16 @@ function isHttpUrl(value: string): boolean {
   }
 }
 
-function normalizeActivityInput(input: ActivityInput): ActivityInput {
+function normalizeOptionalId(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (trimmed.length > 100) {
+    throw new DomainError('Destination reference is invalid.', 'ACTIVITY_DESTINATION_INVALID');
+  }
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizeActivityInput(input: ActivityInput): Omit<ActivityProps, 'id'> {
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   if (name.length < 2 || name.length > 120) {
     throw new DomainError(
@@ -37,9 +56,9 @@ function normalizeActivityInput(input: ActivityInput): ActivityInput {
   }
 
   const destination = typeof input.destination === 'string' ? input.destination.trim() : '';
-  if (destination.length < 1 || destination.length > 80) {
+  if (destination.length < 1 || destination.length > 160) {
     throw new DomainError(
-      'Destination is required (max 80 characters).',
+      'Destination is required (max 160 characters).',
       'ACTIVITY_DESTINATION_INVALID',
     );
   }
@@ -50,17 +69,17 @@ function normalizeActivityInput(input: ActivityInput): ActivityInput {
   }
 
   const startLocation = typeof input.startLocation === 'string' ? input.startLocation.trim() : '';
-  if (startLocation.length < 1 || startLocation.length > 120) {
+  if (startLocation.length < 1 || startLocation.length > 160) {
     throw new DomainError(
-      'Start location is required (max 120 characters).',
+      'Start location is required (max 160 characters).',
       'ACTIVITY_START_LOCATION_INVALID',
     );
   }
 
   const endLocation = typeof input.endLocation === 'string' ? input.endLocation.trim() : '';
-  if (endLocation.length < 1 || endLocation.length > 120) {
+  if (endLocation.length < 1 || endLocation.length > 160) {
     throw new DomainError(
-      'End location is required (max 120 characters).',
+      'End location is required (max 160 characters).',
       'ACTIVITY_END_LOCATION_INVALID',
     );
   }
@@ -99,9 +118,12 @@ function normalizeActivityInput(input: ActivityInput): ActivityInput {
 
   return {
     name,
+    destinationId: normalizeOptionalId(input.destinationId),
     destination,
     categoryId,
+    startLocationId: normalizeOptionalId(input.startLocationId),
     startLocation,
+    endLocationId: normalizeOptionalId(input.endLocationId),
     endLocation,
     durationMinutes: input.durationMinutes,
     description,
@@ -117,7 +139,18 @@ export class Activity {
   }
 
   static update(existing: ActivityProps, input: ActivityInput): Activity {
-    return new Activity({ ...normalizeActivityInput(input), id: existing.id });
+    return new Activity({
+      ...normalizeActivityInput({
+        ...input,
+        destinationId:
+          input.destinationId === undefined ? existing.destinationId : input.destinationId,
+        startLocationId:
+          input.startLocationId === undefined ? existing.startLocationId : input.startLocationId,
+        endLocationId:
+          input.endLocationId === undefined ? existing.endLocationId : input.endLocationId,
+      }),
+      id: existing.id,
+    });
   }
 
   static restore(props: ActivityProps): Activity {

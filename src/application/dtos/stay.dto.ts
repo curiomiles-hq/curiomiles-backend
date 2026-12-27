@@ -14,7 +14,9 @@ export interface StayPhotoDTO {
 export interface StayDTO {
   id: string;
   name: string;
+  destinationId: string | null;
   destination: string;
+  locationId: string | null;
   location: string;
   type: SupplyOptionRefDTO;
   hotelCategory: SupplyOptionRefDTO;

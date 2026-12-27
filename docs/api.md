@@ -188,8 +188,10 @@ combined `GET /supply/options`).
 | Field                  | Type                          | Rules                                                                                                                                                                                                             |
 | ---------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`                 | string                        | 2–120 chars                                                                                                                                                                                                       |
-| `destination`          | string                        | 1–80 chars (dropdown later via destination management)                                                                                                                                                            |
-| `location`             | string                        | optional, max 120 chars (dropdown later)                                                                                                                                                                          |
+| `destinationId`        | string \| null                | optional curated destination id attached from Destination service; when present its name replaces `destination`                                                                                                   |
+| `destination`          | string                        | 1–160 chars (required; legacy text remains supported without an attached id)                                                                                                                                      |
+| `locationId`           | string \| null                | optional curated destination id attached for the location field                                                                                                                                                   |
+| `location`             | string                        | optional, max 160 chars (legacy/location display text; synced from attached destination when `locationId` is provided)                                                                                            |
 | `typeId`               | string                        | existing option id in category `stay_type`                                                                                                                                                                        |
 | `hotelCategoryId`      | string                        | existing option id in category `hotel_category`                                                                                                                                                                   |
 | `starRating`           | integer                       | 1–5                                                                                                                                                                                                               |
@@ -284,7 +286,9 @@ Query parameters (all optional):
     {
       "id": "6b302290e707a765443106ce",
       "name": "The Kasauli Pines",
+      "destinationId": "6b30a907e707a76544314960",
       "destination": "Himachal",
+      "locationId": "6b30a907e707a76544314961",
       "location": "Kasauli",
       "type": { "id": "…", "name": "Hotel" },
       "hotelCategory": { "id": "…", "name": "Premium" },
@@ -442,16 +446,19 @@ Replaces the transport payload and keeps the same id.
 Used by `POST /supply/activities` and `PATCH /supply/activities/:id` (PATCH
 replaces the full payload).
 
-| Field             | Type     | Rules                                                                                                                                                                           |
-| ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`            | string   | 2–120 chars                                                                                                                                                                     |
-| `destination`     | string   | 1–80 chars (dropdown later via destination management)                                                                                                                          |
-| `categoryId`      | string   | existing option id in category `activity_category` (seed values: Sightseeing, Excursion, Adventure, Experience, Culture, Food, Nightlife, Theme Park, Trek, Wildlife, Wellness) |
-| `startLocation`   | string   | 1–120 chars                                                                                                                                                                     |
-| `endLocation`     | string   | 1–120 chars                                                                                                                                                                     |
-| `durationMinutes` | integer  | `240` (Half Day, 4 Hrs) or `480` (Full Day, 8 Hrs); other values fail with `ACTIVITY_DURATION_INVALID`                                                                          |
-| `description`     | string   | optional, max 1000 chars (default `""`)                                                                                                                                         |
-| `photos`          | string[] | optional, max 20 http(s) URLs; the form picks photos from the media gallery once the media service exists                                                                       |
+| Field             | Type           | Rules                                                                                                                                                                           |
+| ----------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`            | string         | 2–120 chars                                                                                                                                                                     |
+| `destinationId`   | string \| null | optional curated destination id attached from Destination service; when present its name replaces `destination`                                                                 |
+| `destination`     | string         | 1–160 chars (required; legacy text remains supported without an attached id)                                                                                                    |
+| `categoryId`      | string         | existing option id in category `activity_category` (seed values: Sightseeing, Excursion, Adventure, Experience, Culture, Food, Nightlife, Theme Park, Trek, Wildlife, Wellness) |
+| `startLocationId` | string \| null | optional curated destination id attached for start location                                                                                                                     |
+| `startLocation`   | string         | 1–160 chars (synced from attached destination when `startLocationId` is provided)                                                                                               |
+| `endLocationId`   | string \| null | optional curated destination id attached for end location                                                                                                                       |
+| `endLocation`     | string         | 1–160 chars (synced from attached destination when `endLocationId` is provided)                                                                                                 |
+| `durationMinutes` | integer        | `240` (Half Day, 4 Hrs) or `480` (Full Day, 8 Hrs); other values fail with `ACTIVITY_DURATION_INVALID`                                                                          |
+| `description`     | string         | optional, max 1000 chars (default `""`)                                                                                                                                         |
+| `photos`          | string[]       | optional, max 20 http(s) URLs; the form picks photos from the media gallery once the media service exists                                                                       |
 
 ```json
 {
@@ -489,9 +496,12 @@ Query parameters (all optional):
     {
       "id": "6b30367ee707a765443111e5",
       "name": "Kasauli Heritage Walk",
+      "destinationId": "6b30a907e707a76544314960",
       "destination": "Himachal",
       "category": { "id": "…", "name": "Sightseeing" },
+      "startLocationId": "6b30a907e707a76544314961",
       "startLocation": "Mall Road, Kasauli",
+      "endLocationId": "6b30a907e707a76544314962",
       "endLocation": "Gilbert Trail, Kasauli",
       "durationMinutes": 240,
       "description": "A guided walk through colonial-era churches and pine lanes.",

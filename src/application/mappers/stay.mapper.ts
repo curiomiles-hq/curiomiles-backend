@@ -12,7 +12,9 @@ export function toStayDTO(stay: Stay, optionsById: Map<string, SupplyOption>): S
   return {
     id: props.id,
     name: props.name,
+    destinationId: props.destinationId,
     destination: props.destination,
+    locationId: props.locationId,
     location: props.location,
     type: toRef(props.typeId),
     hotelCategory: toRef(props.hotelCategoryId),

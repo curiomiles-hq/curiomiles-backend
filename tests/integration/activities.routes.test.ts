@@ -6,12 +6,14 @@ import type {
   SupplyOption,
   SupplyOptionCategory,
 } from '../../src/domain/entities/supply-option.entity.js';
+import { Destination } from '../../src/domain/entities/destination.entity.js';
 import { loadEnv } from '../../src/infrastructure/config/env.js';
 import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../../src/infrastructure/database/mongoose/connection.js';
 import { ActivityModel } from '../../src/infrastructure/database/mongoose/models/activity.model.js';
+import { MongooseDestinationRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-destination.repository.js';
 import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
 import { createApp } from '../../src/main/app.js';
@@ -26,6 +28,9 @@ describe('Activities HTTP API', () => {
   let app: Express;
   let options: Map<string, SupplyOption>;
   let basePayload: Record<string, unknown>;
+  let destinationOneId = '';
+  let destinationTwoId = '';
+  let destinationThreeId = '';
 
   function optionId(category: SupplyOptionCategory, name: string): string {
     return options.get(supplyOptionKey(category, name))!.id;
@@ -46,6 +51,26 @@ describe('Activities HTTP API', () => {
     await ActivityModel.init();
 
     options = await seedSupplyOptions(new MongooseSupplyOptionRepository());
+
+    const destinationRepository = new MongooseDestinationRepository();
+    const seedDestination = async (name: string) =>
+      (
+        await destinationRepository.save(
+          Destination.create(
+            {
+              name,
+              categoryId: 'category-test',
+              countryCode: 'IN',
+              latitude: 31.9,
+              longitude: 77.1,
+            },
+            'test-actor',
+          ),
+        )
+      ).id;
+    destinationOneId = await seedDestination('Kasauli');
+    destinationTwoId = await seedDestination('Mall Road');
+    destinationThreeId = await seedDestination('Gilbert Trail');
 
     basePayload = {
       name: 'Kasauli Heritage Walk',
@@ -234,6 +259,64 @@ describe('Activities HTTP API', () => {
     expect(missingResponse.body).toMatchObject({
       error: { code: 'ACTIVITY_NOT_FOUND' },
     });
+  });
+
+  it('attaches activity destination, start, and end locations to curated destinations', async () => {
+    const created = await request(app)
+      .post('/api/v1/supply/activities')
+      .send({
+        ...basePayload,
+        destinationId: destinationOneId,
+        destination: 'stale destination',
+        startLocationId: destinationTwoId,
+        startLocation: 'stale start',
+        endLocationId: destinationThreeId,
+        endLocation: 'stale end',
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({
+      destinationId: destinationOneId,
+      destination: 'Kasauli',
+      startLocationId: destinationTwoId,
+      startLocation: 'Mall Road',
+      endLocationId: destinationThreeId,
+      endLocation: 'Gilbert Trail',
+    });
+
+    const id = created.body.data.id as string;
+    const updated = await request(app)
+      .patch(`/api/v1/supply/activities/${id}`)
+      .send({
+        ...basePayload,
+        destinationId: destinationThreeId,
+        destination: 'ignored',
+        startLocationId: destinationOneId,
+        startLocation: 'ignored',
+        endLocationId: destinationTwoId,
+        endLocation: 'ignored',
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({
+      destinationId: destinationThreeId,
+      destination: 'Gilbert Trail',
+      startLocationId: destinationOneId,
+      startLocation: 'Kasauli',
+      endLocationId: destinationTwoId,
+      endLocation: 'Mall Road',
+    });
+
+    const cases: Array<[string, string]> = [
+      ['destinationId', 'ACTIVITY_DESTINATION_INVALID'],
+      ['startLocationId', 'ACTIVITY_START_LOCATION_INVALID'],
+      ['endLocationId', 'ACTIVITY_END_LOCATION_INVALID'],
+    ];
+    for (const [field, code] of cases) {
+      const response = await request(app)
+        .post('/api/v1/supply/activities')
+        .send({ ...basePayload, [field]: 'missing-destination' });
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { code } });
+    }
   });
 
   it('rejects invalid payloads, unknown option ids, and wrong-category option ids', async () => {

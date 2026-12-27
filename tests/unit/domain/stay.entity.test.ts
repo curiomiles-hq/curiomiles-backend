@@ -58,7 +58,7 @@ describe('Stay entity', () => {
     expect(() => Stay.create(makeStayInput({ vendorPocCountryCode: '91' }))).toThrowError(
       /country code/i,
     );
-    expect(() => Stay.create(makeStayInput({ location: 'x'.repeat(121) }))).toThrowError(
+    expect(() => Stay.create(makeStayInput({ location: 'x'.repeat(161) }))).toThrowError(
       /Location/,
     );
     expect(() => Stay.create(makeStayInput({ typeId: '' }))).toThrowError(/stay type/i);

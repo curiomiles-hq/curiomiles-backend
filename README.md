@@ -225,7 +225,7 @@ SUPPLY_OPTION_IN_USE` when referenced).
   `destination`, `location`, `typeId`, `hotelCategoryId`, `starRating`,
   `status`, `roomOptionIds`, `amenityIds`) and `meta` including destination and
   location `facets`. Stay responses resolve option ids to `{ id, name }`.
-- `POST /supply/stays` → create a stay with option ids (`201`).
+- `POST /supply/stays` → create a stay with option ids and optional attached `destinationId`/`locationId` (`201`).
 - `PATCH /supply/stays/:id` → update a stay (`200`, `404 STAY_NOT_FOUND`).
 - `GET /supply/transports` → paginated transport list with filters (`page`,
   `limit`, `q`, `kindId`, `drivenById`). Responses resolve option ids to
@@ -237,8 +237,8 @@ SUPPLY_OPTION_IN_USE` when referenced).
   `limit`, `q`, `destination`, `categoryId`, `durationMinutes`) and destination
   `facets`. Durations are stored in minutes (`240` Half Day, `480` Full Day) and
   the category resolves to `{ id, name }`.
-- `POST /supply/activities` → create an activity with a category option id
-  (`201`).
+- `POST /supply/activities` → create an activity with a category option id and
+  optional attached `destinationId`/`startLocationId`/`endLocationId` (`201`).
 - `PATCH /supply/activities/:id` → update an activity (`200`,
   `404 ACTIVITY_NOT_FOUND`).
 - `GET /users` → paginated user list with filters (`page`, `limit`, `q`,

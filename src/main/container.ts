@@ -73,6 +73,7 @@ import { CreateUserUseCase } from '../application/use-cases/users/create-user.us
 import { ListUsersUseCase } from '../application/use-cases/users/list-users.use-case.js';
 import { UpdateUserUseCase } from '../application/use-cases/users/update-user.use-case.js';
 import type { PermissionKey } from '../domain/entities/permission-rule.entity.js';
+import { MongooseDestinationReferenceAdapter } from '../infrastructure/destination/destination-reference.adapter.js';
 import { GoogleAuthLibraryIdentityVerifier } from '../infrastructure/auth/google-auth-library-identity-verifier.js';
 import { JoseTokenService } from '../infrastructure/auth/jose-token-service.js';
 import type { Env } from '../infrastructure/config/env.js';
@@ -130,6 +131,7 @@ export function buildContainer(env: Env): Container {
   const departmentRepository = new MongooseDepartmentRepository();
   const designationRepository = new MongooseDesignationRepository();
   const destinationCategoryRepository = new MongooseDestinationCategoryRepository();
+  const destinationReferenceAdapter = new MongooseDestinationReferenceAdapter();
   const destinationRepository = new MongooseDestinationRepository();
   const geoRepository = new MongooseGeoRepository();
   const importJobRepository = new MongooseImportJobRepository();
@@ -164,8 +166,16 @@ export function buildContainer(env: Env): Container {
   return {
     activityController: new ActivityController(
       new ListActivitiesUseCase(activityRepository, supplyOptionRepository),
-      new CreateActivityUseCase(activityRepository, supplyOptionRepository),
-      new UpdateActivityUseCase(activityRepository, supplyOptionRepository),
+      new CreateActivityUseCase(
+        activityRepository,
+        supplyOptionRepository,
+        destinationReferenceAdapter,
+      ),
+      new UpdateActivityUseCase(
+        activityRepository,
+        supplyOptionRepository,
+        destinationReferenceAdapter,
+      ),
     ),
     authController: new AuthController(
       new LoginWithGoogleUseCase(
@@ -279,8 +289,8 @@ export function buildContainer(env: Env): Container {
     requirePermission,
     stayController: new StayController(
       new ListStaysUseCase(stayRepository, supplyOptionRepository),
-      new CreateStayUseCase(stayRepository, supplyOptionRepository),
-      new UpdateStayUseCase(stayRepository, supplyOptionRepository),
+      new CreateStayUseCase(stayRepository, supplyOptionRepository, destinationReferenceAdapter),
+      new UpdateStayUseCase(stayRepository, supplyOptionRepository, destinationReferenceAdapter),
       new ListStayOptionsUseCase(supplyOptionRepository),
       new CreateAmenityUseCase(supplyOptionRepository),
     ),

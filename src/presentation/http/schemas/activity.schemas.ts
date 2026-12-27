@@ -16,13 +16,17 @@ const httpUrlSchema = z
   .refine((value) => isHttpUrl(value), 'Must be a valid http(s) URL');
 
 const optionIdSchema = z.string().trim().min(1).max(100);
+const optionalDestinationIdSchema = z.string().trim().max(100).nullable().optional();
 
 export const activityBodySchema = z.object({
   name: z.string().trim().min(2).max(120),
-  destination: z.string().trim().min(1).max(80),
+  destinationId: optionalDestinationIdSchema,
+  destination: z.string().trim().min(1).max(160),
   categoryId: optionIdSchema,
-  startLocation: z.string().trim().min(1).max(120),
-  endLocation: z.string().trim().min(1).max(120),
+  startLocationId: optionalDestinationIdSchema,
+  startLocation: z.string().trim().min(1).max(160),
+  endLocationId: optionalDestinationIdSchema,
+  endLocation: z.string().trim().min(1).max(160),
   durationMinutes: z.number().int().min(1).max(1440),
   description: z.string().trim().max(1000).default(''),
   photos: z.array(httpUrlSchema).max(20).default([]),

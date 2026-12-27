@@ -27,7 +27,9 @@ export interface StayPhoto {
 export interface StayProps {
   id: string;
   name: string;
+  destinationId: string | null;
   destination: string;
+  locationId: string | null;
   location: string;
   typeId: string;
   hotelCategoryId: string;
@@ -42,7 +44,10 @@ export interface StayProps {
   vendorPocNumber: string;
 }
 
-export type StayInput = Omit<StayProps, 'id'>;
+export type StayInput = Omit<StayProps, 'id' | 'destinationId' | 'locationId'> & {
+  destinationId?: string | null;
+  locationId?: string | null;
+};
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -86,23 +91,32 @@ function normalizeIdList(
   return ids;
 }
 
-function normalizeStayInput(input: StayInput): StayInput {
+function normalizeOptionalId(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (trimmed.length > 100) {
+    throw new DomainError('Destination reference is invalid.', 'STAY_DESTINATION_INVALID');
+  }
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizeStayInput(input: StayInput): Omit<StayProps, 'id'> {
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   if (name.length < 2 || name.length > 120) {
     throw new DomainError('Stay name must be between 2 and 120 characters.', 'STAY_NAME_INVALID');
   }
 
   const destination = typeof input.destination === 'string' ? input.destination.trim() : '';
-  if (destination.length < 1 || destination.length > 80) {
+  if (destination.length < 1 || destination.length > 160) {
     throw new DomainError(
-      'Destination is required (max 80 characters).',
+      'Destination is required (max 160 characters).',
       'STAY_DESTINATION_INVALID',
     );
   }
 
   const location = typeof input.location === 'string' ? input.location.trim() : '';
-  if (location.length > 120) {
-    throw new DomainError('Location must be 120 characters or fewer.', 'STAY_LOCATION_INVALID');
+  if (location.length > 160) {
+    throw new DomainError('Location must be 160 characters or fewer.', 'STAY_LOCATION_INVALID');
   }
 
   const typeId = typeof input.typeId === 'string' ? input.typeId.trim() : '';
@@ -211,7 +225,9 @@ function normalizeStayInput(input: StayInput): StayInput {
 
   return {
     name,
+    destinationId: normalizeOptionalId(input.destinationId),
     destination,
+    locationId: normalizeOptionalId(input.locationId),
     location,
     typeId,
     hotelCategoryId,
@@ -235,7 +251,15 @@ export class Stay {
   }
 
   static update(existing: StayProps, input: StayInput): Stay {
-    return new Stay({ ...normalizeStayInput(input), id: existing.id });
+    return new Stay({
+      ...normalizeStayInput({
+        ...input,
+        destinationId:
+          input.destinationId === undefined ? existing.destinationId : input.destinationId,
+        locationId: input.locationId === undefined ? existing.locationId : input.locationId,
+      }),
+      id: existing.id,
+    });
   }
 
   static restore(props: StayProps): Stay {

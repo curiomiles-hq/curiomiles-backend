@@ -6,11 +6,13 @@ import type {
   SupplyOption,
   SupplyOptionCategory,
 } from '../../src/domain/entities/supply-option.entity.js';
+import { Destination } from '../../src/domain/entities/destination.entity.js';
 import { loadEnv } from '../../src/infrastructure/config/env.js';
 import {
   connectToDatabase,
   disconnectFromDatabase,
 } from '../../src/infrastructure/database/mongoose/connection.js';
+import { MongooseDestinationRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-destination.repository.js';
 import { SupplyOptionModel } from '../../src/infrastructure/database/mongoose/models/supply-option.model.js';
 import { StayModel } from '../../src/infrastructure/database/mongoose/models/stay.model.js';
 import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
@@ -27,6 +29,8 @@ describe('Stays HTTP API', () => {
   let app: Express;
   let options: Map<string, SupplyOption>;
   let basePayload: Record<string, unknown>;
+  let himachalDestinationId = '';
+  let kulluDestinationId = '';
 
   function optionId(category: SupplyOptionCategory, name: string): string {
     return options.get(supplyOptionKey(category, name))!.id;
@@ -48,6 +52,34 @@ describe('Stays HTTP API', () => {
     await SupplyOptionModel.init();
 
     options = await seedSupplyOptions(new MongooseSupplyOptionRepository());
+
+    const destinationRepository = new MongooseDestinationRepository();
+    const himachalDestination = await destinationRepository.save(
+      Destination.create(
+        {
+          name: 'Himachal Hills',
+          categoryId: 'category-test',
+          countryCode: 'IN',
+          latitude: 31.9,
+          longitude: 77.1,
+        },
+        'test-actor',
+      ),
+    );
+    const kulluDestination = await destinationRepository.save(
+      Destination.create(
+        {
+          name: 'Kullu Valley',
+          categoryId: 'category-test',
+          countryCode: 'IN',
+          latitude: 31.95,
+          longitude: 77.1,
+        },
+        'test-actor',
+      ),
+    );
+    himachalDestinationId = himachalDestination.id;
+    kulluDestinationId = kulluDestination.id;
 
     basePayload = {
       name: 'The Kasauli Pines',
@@ -324,6 +356,59 @@ describe('Stays HTTP API', () => {
     expect(wrongCategoryResponse.status).toBe(400);
     expect(wrongCategoryResponse.body).toMatchObject({
       error: { code: 'STAY_TYPE_INVALID' },
+    });
+  });
+
+  it('attaches stay destination and location to curated destinations', async () => {
+    const created = await request(app)
+      .post('/api/v1/supply/stays')
+      .send({
+        ...basePayload,
+        destinationId: himachalDestinationId,
+        destination: 'stale destination text',
+        locationId: kulluDestinationId,
+        location: 'stale location text',
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.data).toMatchObject({
+      destinationId: himachalDestinationId,
+      destination: 'Himachal Hills',
+      locationId: kulluDestinationId,
+      location: 'Kullu Valley',
+    });
+
+    const id = created.body.data.id as string;
+    const updated = await request(app)
+      .patch(`/api/v1/supply/stays/${id}`)
+      .send({
+        ...basePayload,
+        destinationId: himachalDestinationId,
+        destination: 'ignored',
+        locationId: null,
+        location: '',
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data).toMatchObject({
+      destinationId: himachalDestinationId,
+      destination: 'Himachal Hills',
+      locationId: null,
+      location: '',
+    });
+
+    const invalidDestination = await request(app)
+      .post('/api/v1/supply/stays')
+      .send({ ...basePayload, destinationId: 'missing-destination' });
+    expect(invalidDestination.status).toBe(400);
+    expect(invalidDestination.body).toMatchObject({
+      error: { code: 'STAY_DESTINATION_INVALID' },
+    });
+
+    const invalidLocation = await request(app)
+      .post('/api/v1/supply/stays')
+      .send({ ...basePayload, locationId: 'missing-location' });
+    expect(invalidLocation.status).toBe(400);
+    expect(invalidLocation.body).toMatchObject({
+      error: { code: 'STAY_LOCATION_INVALID' },
     });
   });
 

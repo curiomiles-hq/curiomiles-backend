@@ -10,7 +10,9 @@ interface StayPhotoRecord {
 export interface StayRecord {
   _id: MongooseId;
   name: string;
+  destinationId?: string | null;
   destination: string;
+  locationId?: string | null;
   location?: string;
   typeId?: string;
   hotelCategoryId?: string;
@@ -29,7 +31,9 @@ export function toStayEntity(record: StayRecord): Stay {
   return Stay.restore({
     id: toIdString(record._id),
     name: record.name,
+    destinationId: record.destinationId ?? null,
     destination: record.destination,
+    locationId: record.locationId ?? null,
     location: record.location ?? '',
     typeId: record.typeId ?? '',
     hotelCategoryId: record.hotelCategoryId ?? '',

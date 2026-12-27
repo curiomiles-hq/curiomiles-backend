@@ -12,7 +12,9 @@ const stayPhotoSchema = new Schema(
 const staySchema = new Schema(
   {
     name: { type: String, required: true },
+    destinationId: { type: String, default: null, index: true },
     destination: { type: String, required: true },
+    locationId: { type: String, default: null, index: true },
     location: { type: String, default: '' },
     typeId: { type: String, required: true, index: true },
     hotelCategoryId: { type: String, required: true, index: true },

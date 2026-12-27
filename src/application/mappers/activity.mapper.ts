@@ -16,9 +16,12 @@ export function toActivityDTO(
   return {
     id: props.id,
     name: props.name,
+    destinationId: props.destinationId,
     destination: props.destination,
     category,
+    startLocationId: props.startLocationId,
     startLocation: props.startLocation,
+    endLocationId: props.endLocationId,
     endLocation: props.endLocation,
     durationMinutes: props.durationMinutes,
     description: props.description,

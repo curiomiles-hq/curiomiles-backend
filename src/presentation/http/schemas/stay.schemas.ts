@@ -23,11 +23,14 @@ const stayPhotoSchema = z.object({
 });
 
 const optionIdSchema = z.string().trim().min(1).max(100);
+const optionalDestinationIdSchema = z.string().trim().max(100).nullable().optional();
 
 export const stayBodySchema = z.object({
   name: z.string().trim().min(2).max(120),
-  destination: z.string().trim().min(1).max(80),
-  location: z.string().trim().max(120).default(''),
+  destinationId: optionalDestinationIdSchema,
+  destination: z.string().trim().min(1).max(160),
+  locationId: optionalDestinationIdSchema,
+  location: z.string().trim().max(160).default(''),
   typeId: optionIdSchema,
   hotelCategoryId: optionIdSchema,
   starRating: z.number().int().min(1).max(5),

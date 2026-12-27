@@ -114,13 +114,16 @@ How each module works.
 - `src/application/use-cases/stays/list-stays.use-case.ts` — lists stays and
   options in parallel, maps DTOs with resolved names, computes `totalPages` and
   sorted destination/location facets.
-- `src/application/use-cases/stays/create-stay.use-case.ts` — `Stay.create`
-  without a custom id (Mongo assigns `_id` on save), validates option ids via
-  `resolveStayOptions`, saves, returns DTO whose `id` is the generated ObjectId
-  string.
+- `src/application/use-cases/stays/create-stay.use-case.ts` — resolves optional
+  `destinationId`/`locationId` via `DestinationReferencePort`
+  (`STAY_DESTINATION_INVALID`/`STAY_LOCATION_INVALID`), uses attached destination
+  names for display strings, then `Stay.create` without a custom id (Mongo
+  assigns `_id` on save), validates option ids via `resolveStayOptions`, saves,
+  returns DTO whose `id` is the generated ObjectId string.
 - `src/application/use-cases/stays/update-stay.use-case.ts` — loads stay
-  (`STAY_NOT_FOUND` if missing), `Stay.update`, validates option ids, saves,
-  returns DTO.
+  (`STAY_NOT_FOUND` if missing), resolves explicitly provided destination/location
+  IDs (undefined ids preserve existing links), `Stay.update` keeps the id,
+  validates option ids, saves, returns DTO.
 - `src/application/use-cases/stays/list-stay-options.use-case.ts` — groups
   `supply_options` into types, hotelCategories, roomOptions, amenities.
 - `src/application/use-cases/stays/create-amenity.use-case.ts` — trims name
@@ -314,12 +317,15 @@ optionsById)` resolves category id to `{ id, name }`.
 - `src/application/use-cases/activities/list-activities.use-case.ts` — lists
   activities and options in parallel, maps DTOs, sorts destination facets,
   computes `totalPages`.
-- `src/application/use-cases/activities/create-activity.use-case.ts` — creates
-  without a custom id (Mongo assigns `_id`), validates category id via
-  `resolveActivityOptions`, saves.
+- `src/application/use-cases/activities/create-activity.use-case.ts` — resolves
+  optional `destinationId`/`startLocationId`/`endLocationId` via
+  `DestinationReferencePort` (corresponding `ACTIVITY_*_INVALID` codes), syncs
+  names, creates without a custom id (Mongo assigns `_id`), validates category
+  id via `resolveActivityOptions`, saves.
 - `src/application/use-cases/activities/update-activity.use-case.ts` — loads
-  existing (`ACTIVITY_NOT_FOUND`), updates keeping the id, validates category
-  id, saves, returns DTO.
+  existing (`ACTIVITY_NOT_FOUND`), resolves explicit destination/start/end IDs
+  (undefined preserves existing links), updates keeping the id, validates
+  category id, saves, returns DTO.
 
 ### Infrastructure
 

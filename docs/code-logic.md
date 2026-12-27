@@ -519,6 +519,164 @@ designation)`.
   `GET /access/users/:userId/permissions` to decide sidebar links, routes, and
   user-management actions; the backend does not reject API calls by permission.
 
+## Destination module (geographical master + curated destinations)
+
+### Domain
+
+- `src/domain/services/geo-text.ts` — `normalizeGeoText` (NFKD, strip Latin
+  diacritics, lowercase, preserve Unicode letters/marks, collapse whitespace),
+  `tokenizeGeoText`, `escapeRegexLiteral`, `levenshteinDistance`.
+- `src/domain/entities/geo-place.entity.ts` — `GeoPlace` with imported/internal
+  data source, verification status, admin1-4 codes/names, coords/elevation/
+  population/timezone/source metadata, name keys/tokens; `createInternal` sets
+  no GeoNames ID, source `internal`, verified status; `updateInternal` preserves
+  place identity.
+- `src/domain/entities/country.entity.ts` — country metadata (ISO codes,
+  capital, continent, currency, phone, population/area, languages/language
+  names, neighbours, timezones, GeoNames ID, source file).
+- `src/domain/entities/destination-category.entity.ts` — taxonomy validation
+  (name 1–80, unique nameKey derived, optional parent, description, active,
+  sort order); `DestinationCategory.update` rejects self-parenting.
+- `src/domain/entities/destination.entity.ts` — normalized destination fields
+  (name/key, descriptions, category/subcategory, tags, location fields,
+  country, geoPlace link, source type/external reference, images, highlights,
+  best time, notes, workflow status, actors/timestamps); `DestinationInput`
+  status create accepts `draft`/`pending_review`; `Destination.update` preserves
+  workflow/actors; transitions: `submitForReview` (draft/archived →
+  pending_review), `verify` (pending_review → verified), `publish` (verified →
+  published), `archive` (idempotent); derived `verificationStatus` and
+  `publicationStatus`.
+- `src/domain/entities/import-job.entity.ts` — import statuses
+  (`queued/running/completed/completed_with_errors/failed`), counters,
+  stage progress, capped error log, retry parent.
+- `src/domain/entities/audit-log.entity.ts` — audit record props.
+- Repository ports: `geo.repository.ts` (search/list/nearby/place/names/
+  relations/children/ancestors/countries/admin areas/features/stats),
+  `destination.repository.ts` (filtered list, find, save, duplicate lookup,
+  linked-place IDs by category, counts), `destination-category.repository.ts`,
+  `import-job.repository.ts`, `audit-log.repository.ts`.
+- `src/application/ports/geo-import.port.ts` — `GeoImportRunner` validation/run
+  contract implemented by the infrastructure importer.
+
+### Application
+
+- `geo-search.use-cases.ts` — `SearchGeoUseCase` (category filter resolves
+  linked destination geoPlaceIds; passes filters to repo; maps feature/country
+  names), `SuggestGeoUseCase` (bounded limit), `SearchNearbyGeoUseCase`,
+  `ListGeoPlacesUseCase` (paginated; uses search for `q`/category).
+- `geo-details.use-cases.ts` — `GetGeoPlaceUseCase` (detail + names page +
+  relations + ancestors), `GetGeoPlaceNamesUseCase`,
+  `GetGeoPlaceRelationsUseCase` (stored relations + derived admin parents),
+  `GetGeoPlaceChildrenUseCase`, `GetGeoPlaceAncestorsUseCase` (country + admin
+  places top-down), `ListCountriesUseCase`, `GetCountryUseCase`,
+  `ListCountryAdministrativeAreasUseCase` (level 1/2 + parent code),
+  `ListAdministrativeAreaChildrenUseCase` (requires administrative feature
+  class), `ListFeatureClassesUseCase`, `ListFeatureCodesUseCase`.
+- `destinations/destination.use-cases.ts` — `ListDestinationsUseCase`/
+  `SearchDestinationsUseCase` (list + lookup map for category/country/creator/
+  linked place/feature names), `GetDestinationUseCase`,
+  `CreateDestinationUseCase` (active category/subcategory validation, country
+  validation, duplicate destination check, linked place country validation,
+  external-reference requirement, or internal place creation with nearby
+  duplicate guard + admin relations), `UpdateDestinationUseCase` (duplicate
+  check excluding self, link/update internal place, preserve workflow),
+  `TransitionDestinationUseCase` (`submitForReview/verify/publish/archive` +
+  audit), `GetDestinationOverviewUseCase` (live geo/destination/import/audit
+  stats, recent activity/imports, feature classes).
+- `destination-categories/destination-category.use-cases.ts` — list (active
+  filter), create (unique name, parent exists), update (unique name, parent
+  exists, cycle detection with walk-up), audit logs.
+- `geo-imports/geo-import.use-cases.ts` — `ValidateGeoImportUseCase`,
+  `StartGeoImportUseCase` (reject concurrent country job, create queued job,
+  schedule runner via `setImmediate`, audit), `ListGeoImportsUseCase`,
+  `GetGeoImportUseCase`, `RetryGeoImportUseCase` (only failed/
+  completed_with_errors; new job with `retryOf`).
+- `auth/check-permission.use-case.ts` — resolves effective permissions for the
+  authenticated user; missing user → `ACCOUNT_INACTIVE`, missing permission →
+  `ForbiddenError` `PERMISSION_DENIED`.
+- `services/destination-lookup.ts` — batches categories, countries, creators,
+  linked places and feature metadata for destination DTO mapping.
+
+### Infrastructure
+
+- Models (`src/infrastructure/database/mongoose/models/`):
+  `country.model.ts`, `geo-place.model.ts` (unique sparse `geonameId`, feature
+  class/code + country/admin indexes, normalized name/nameTokens indexes,
+  `2dsphere` location, country+population sort index, source/status index; no
+  custom `id`), `geo-place-name.model.ts` (unique sparse `alternateNameId`,
+  geoPlaceId/language, normalizedName/nameTokens indexes),
+  `geo-place-relation.model.ts` (unique from/to/type relation index),
+  `geo-feature-class.model.ts`, `geo-feature-code.model.ts`,
+  `destination-category.model.ts` (unique `nameKey`, parent active index),
+  `destination.model.ts` (unique `{nameKey,countryCode}`, status/category/
+  country indexes, 2dsphere location), `import-job.model.ts`,
+  `audit-log.model.ts`.
+- Mappers `geo.mapper.ts` and `destination.mapper.ts` convert lean documents
+  using `_id.toString()` and normalize optional arrays/date fields.
+- `mongoose-geo.repository.ts` — list/search/nearby/details/names/relations/
+  children/ancestors/countries/admin areas/features/stats. Search combines
+  escaped anchored prefix regexes on normalized primary/ascii names, token
+  `$all`, and alternate-name matches; scores by exact/prefix/alternate match in
+  an aggregation, sorts by score/population/name, then paginates via `$facet`.
+  If no direct result, multi-word queries retry with the first token; a bounded
+  first-3-character prefix candidate set with Levenshtein distance provides
+  basic typo fallback. Nearby uses `$geoNear` (2dsphere) + `$limit`.
+  Children/ancestors use admin codes/feature codes (ADM1→ADM2, ADM2→populated
+  places) with relation fallback; internal place ancestors resolve by admin
+  code/name. Stats use parallel `countDocuments` with indexed predicates.
+- `mongoose-destination.repository.ts` — escaped/anchored search over nameKey/
+  names/admin/city, category/country/creator filters, derived verification/
+  publication status to status sets, updatedAt sort, ObjectId parsing,
+  GeoJSON location maintenance, duplicate lookup, category-linked place IDs.
+- `mongoose-destination-category.repository.ts`,
+  `mongoose-import-job.repository.ts` (list/filter, recent, failed count,
+  active-by-country, capped `$push` error log), `mongoose-audit-log.repository.ts`.
+- `src/infrastructure/geo-import/geonames-importer.ts`:
+  - `validate(countryCode)` checks file presence/required-vs-optional, zip
+    entries (`IN.txt`/`alternateNamesV2.txt`/`hierarchy.txt`), country dump
+    column shape, `countryInfo` country row, hierarchy `parentId childId type`
+    structure, and counts metadata rows.
+  - `run(jobId)` validates, loads metadata (countryInfo, timezones,
+    iso-languagecodes→language names, featureCodes/classes, admin1/admin2 code
+    maps), writes metadata/country/features when not dry-run, streams country
+    dump in batches (1000) via `unzip -p` + stream line splitter (not readline),
+    validates rows (IDs/names/coords/class/code/country), logs malformed rows
+    capped, bulk-upserts places keyed by `geonameId` (sparse index) with
+    `$setOnInsert` verification state so internal records aren't touched,
+    updates progress per batch, then filters `alternateNamesV2.txt` by the compact
+    India GeoNames ID set and bulk-upserts names in batches, writes admin
+    `admin_parent` relations + validated hierarchy relations (parent, child
+    column order), and records completion/errors/audit. Dry-run parses/validates
+    and reports counts without writes (inserted/updated 0). Fatal errors mark
+    job failed. Memory stays bounded except the country ID set used to filter
+    global alternate names.
+- `src/main/import-geonames.ts` (`npm run geo:import -- --country IN
+[--dry-run] [--data-dir PATH]`) — validates, runs synchronously for CLI,
+  prints counts/errors and exits non-zero on failure.
+- `src/main/seed-destination-categories.ts`
+  (`npm run seed:destination-categories`) — idempotently seeds 17 default
+  categories.
+
+### Presentation
+
+- Schemas: `geo.schemas.ts` (search/list/suggest/nearby/children/countries/
+  admin-area/feature queries/params), `destination.schemas.ts` + constants
+  (full destination body with image URL check, update omits status, list
+  filters statuses, category create/partial update, includeInactive query),
+  `geo-import.schemas.ts` (country uppercase, dryRun, job status filter).
+- Controllers: `GeoController`, `DestinationController`,
+  `DestinationCategoryController`, `GeoImportController`.
+- Routes: `/geo/*` (all `destination.read`), `/destinations/*` (read/list/
+  search/overview read; create create; update/submit-review update; verify;
+  publish; archive), `/destination-categories` (read/manage),
+  `/admin/geo/imports` (all `destination.import.manage`, including validate/
+  list/detail/retry), mounted under `/api/v1` after auth middleware.
+- `permission.middleware.ts` — resolves authenticated user and requires the
+  configured permission, returning `403 PERMISSION_DENIED` (or `401` inactive).
+- `src/main/container.ts` wires Mongoose repositories, `GeoNamesImporter`,
+  permission middleware factory, geo/destination/category/import use cases and
+  controllers; `src/main/app.ts` passes them to `createApiRouter`.
+
 ## HTTP application
 
 ### `src/main/app.ts`
@@ -618,5 +776,15 @@ designation)`.
   Bearer tokens, unconfigured Google login 503, seeded department/designation/
   user using Mongo `_id`s, `/auth/me` profile and permissions with a signed
   token, and missing-account `ACCOUNT_INACTIVE`.
+- `tests/unit/domain/destination.entity.test.ts` — destination normalization/
+  validation/status derivation/workflow transitions, category self-parent guard,
+  Unicode geo text normalization and Levenshtein distance.
+- `tests/integration/destinations.routes.test.ts` — fixture GeoNames validate/
+  dry-run/import/re-import idempotency, alternate names, hierarchy, malformed row
+  logging, search/autocomplete/fuzzy/nearby/filters, place detail/names/
+  relations/ancestors/children, countries/admin areas/feature metadata,
+  category CRUD/deactivation, destination create linked/internal/update/
+  duplicate/validation, workflow transitions, overview live stats, backend RBAC,
+  failed import/retry rules.
 - `tests/support/http.ts` — test JWT helper and authed Supertest wrapper used
   by integration tests.

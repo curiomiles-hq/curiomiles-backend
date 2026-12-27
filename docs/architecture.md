@@ -26,13 +26,24 @@ src/
 │   ├── entities/department.entity.ts        # Department master record
 │   ├── entities/designation.entity.ts       # Designation master record
 │   ├── entities/permission-rule.entity.ts   # Permission keys + target types
+│   ├── entities/geo-place.entity.ts          # Raw/internal geographical place invariants
+│   ├── entities/country.entity.ts            # Country metadata
+│   ├── entities/destination.entity.ts        # Curated destination + workflow rules
+│   ├── entities/destination-category.entity.ts # Destination taxonomy
+│   ├── entities/import-job.entity.ts         # Import job progress/error types
+│   ├── entities/audit-log.entity.ts          # Audit log record types
+│   ├── services/geo-text.ts                  # Unicode normalization/tokenize/Levenshtein
 │   ├── repositories/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
+│   ├── repositories/{geo,destination,destination-category,import-job,audit-log}.repository.ts
 │   └── errors/domain.error.ts               # transport-agnostic business errors
 ├── application/
 │   ├── constants/permission-catalog.ts      # Permission key labels/descriptions
 │   ├── dtos/{stay,supply-option,transport,activity,user,access,ref}.dto.ts
+│   ├── dtos/{geo,destination,import-job}.dto.ts
 │   ├── mappers/{stay,supply-option,transport,activity,user,access}.mapper.ts
+│   ├── mappers/{geo,destination}.mapper.ts
 │   ├── services/{supply-option,user-reference}-validator.ts
+│   ├── services/{geo-lookup,destination-lookup}.ts
 │   ├── services/effective-permissions.ts    # combines department + designation rules
 │   ├── ports/{token-service,google-identity-verifier}.port.ts
 │   ├── use-cases/auth/{login-with-google,get-current-session,verify-access-token}.use-case.ts
@@ -45,22 +56,36 @@ src/
 │   ├── use-cases/departments/{list,create,update,delete}-department.use-case.ts
 │   ├── use-cases/designations/{list,create,update,delete}-designation.use-case.ts
 │   ├── use-cases/permissions/{get-permission-settings,set-permission-rule,get-user-permissions}.use-case.ts
+│   ├── use-cases/auth/check-permission.use-case.ts
+│   ├── use-cases/geo/{geo-search,geo-details}.use-cases.ts
+│   ├── use-cases/destinations/destination.use-cases.ts
+│   ├── use-cases/destination-categories/destination-category.use-cases.ts
+│   ├── use-cases/geo-imports/geo-import.use-cases.ts
+│   ├── ports/geo-import.port.ts
 │   └── errors/application.error.ts          # use-case errors mapped to HTTP
 ├── infrastructure/
 │   ├── auth/{google-auth-library-identity-verifier,jose-token-service}.ts
 │   ├── config/env.ts                        # Zod-validated environment + JWT/Google SSO vars
 │   ├── logging/logger.ts                    # pino factory
+│   ├── geo-import/geonames-importer.ts       # Streaming GeoNames importer
 │   └── database/mongoose/
 │       ├── connection.ts                    # connect/disconnect helpers
 │       ├── object-id.ts                     # ObjectId parsing/serialization helpers
+│       ├── strip-document-meta.ts            # Strip domain id/timestamps before writes
 │       ├── models/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.model.ts
+│       ├── models/{country,geo-place,geo-place-name,geo-place-relation,geo-feature-class,geo-feature-code,destination-category,destination,import-job,audit-log}.model.ts
 │       ├── mappers/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.mapper.ts
-│       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
+│       ├── mappers/{geo,destination}.mapper.ts
+│       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule,geo,destination,destination-category,import-job,audit-log}.repository.ts
 ├── presentation/http/
 │   ├── controllers/{auth,stay,transport,activity,supply-option,user,department,designation,permission}.controller.ts
+│   ├── controllers/{geo,destination,destination-category,geo-import}.controller.ts
 │   ├── schemas/{auth,stay,transport,activity,supply-option,user,access}.schemas.ts
+│   ├── schemas/{geo,destination,geo-import}.schemas.ts
 │   ├── routes/{api,stay,transport,activity,supply-option,user,department,designation,permission}.routes.ts
-│   └── middlewares/{auth,error-handler,not-found}.middleware.ts
+│   ├── routes/{geo,destination,destination-category,geo-import}.routes.ts
+│   ├── middlewares/{auth,error-handler,not-found}.middleware.ts
+│   └── middlewares/permission.middleware.ts
 ├── main/
 │   ├── container.ts                         # ports → adapters → use cases
 │   ├── app.ts                               # Express app factory (testable)
@@ -75,7 +100,9 @@ src/
 │   ├── migrate-transports-to-option-ids.ts  # Legacy transport enums → option ids
 │   ├── migrate-activities-to-option-ids.ts  # Legacy activity categories → option ids
 │   ├── migrate-users-to-entity-ids.ts       # Legacy user department/designation → ids
-│   └── migrate-ids-to-mongodb-ids.ts        # Legacy custom ids → MongoDB ObjectId _id
+│   ├── migrate-ids-to-mongodb-ids.ts        # Legacy custom ids → MongoDB ObjectId _id
+│   ├── import-geonames.ts                    # CLI: npm run geo:import -- --country IN
+│   └── seed-destination-categories.ts        # Default destination taxonomy
 └── server.ts                                # Vercel serverless entrypoint
 ```
 
@@ -122,10 +149,13 @@ The base app also exposes `GET /health`, which does not touch MongoDB.
 department, designation, permission-rule, and user), `JoseTokenService`,
 `GoogleAuthLibraryIdentityVerifier`, the stay/option/
 transport/activity/supply-option/user/access/auth use cases, the auth
-middleware, and the controllers (`AuthController`, `StayController`,
-`TransportController`, `ActivityController`, `SupplyOptionController`,
-`UserController`, `DepartmentController`, `DesignationController`,
-`PermissionController`), then `createApp` injects them into the API router. No
+middleware, the destination repositories/use cases, `GeoNamesImporter`,
+`CheckPermissionUseCase` (permission middleware factory), and the controllers
+(`AuthController`, `StayController`, `TransportController`,
+`ActivityController`, `SupplyOptionController`, `UserController`,
+`DepartmentController`, `DesignationController`, `PermissionController`,
+`GeoController`, `DestinationController`, `DestinationCategoryController`,
+`GeoImportController`), then `createApp` injects them into the API router. No
 other layer instantiates adapters. New modules extend the container and router.
 
 ## Configuration and observability
@@ -188,6 +218,51 @@ other layer instantiates adapters. New modules extend the container and router.
 - MongoDB collections `departments` and `designations` store access-control
   masters (unique case-insensitive `nameKey`). `permission_rules` stores one
   `{ targetType, targetId, permissions[] }` rule per department or designation.
+- Destination module collections:
+  - `countries` — one record per imported country with ISO codes, capital,
+    continent, currency, population, languages/language names, neighbours,
+    timezone IDs, GeoNames ID, source file.
+  - `geoPlaces` — imported GeoNames + internal places (`dataSource`), preserving
+    `geonameId` (unique sparse; omitted for internal), feature class/code,
+    country/admin1-4 codes and resolved admin names, coordinates, GeoJSON
+    `location`, elevation, population, timezone, source modified date,
+    provenance, verification status. Indexes cover unique GeoNames ID,
+    country/feature class/code, country/admin codes, country+population, names,
+    token array, 2dsphere `location`, source/status, and name sort.
+  - `geoPlaceNames` — alternate/language-specific names referenced by
+    `geoPlaceId`, unique sparse `alternateNameId`, normalized name/tokens and
+    language flags; no huge alternate-name lists are embedded in places.
+  - `geoPlaceRelations` — `{ fromPlaceId, toPlaceId, relationType, source }`
+    administrative/hierarchy/related links, unique compound index and lookups
+    from/to.
+  - `geoFeatureClasses` / `geoFeatureCodes` — feature metadata imported from
+    `featureCodes_en.txt`.
+  - `destinationCategories` — internal taxonomy with unique `nameKey`, optional
+    `parentId`, active flag, sort order.
+  - `destinations` — curated records linked optionally to `geoPlaces`, with
+    category/subcategory refs, location GeoJSON, tags/highlights/images,
+    source type/external reference, workflow status, workflow actor/time
+    fields, creator/updater audit fields. Indexes: unique
+    `{nameKey,countryCode}`, category/status, status/country, 2dsphere location.
+  - `importJobs` — streamed GeoNames import status/counters/stage/error log/
+    retry parent; indexes on status/country/createdAt.
+  - `auditLogs` — append-only actor/action/entity/summary/metadata records with
+    entity and createdAt indexes.
+- Geo import CLI: `npm run geo:import -- --country IN [--dry-run] [--data-dir PATH]`
+  validates files, streams `IN.zip`/`alternateNamesV2.zip`/`hierarchy.zip` via
+  `unzip -p` without loading complete files in memory, bulk-upserts in batches,
+  preserves internal records, imports alternate names only for the imported
+  country, and is idempotent. `GEONAMES_DATA_DIR` defaults to the local
+  `../../../destination-service` folder. The same importer powers
+  `/api/v1/admin/geo/imports` jobs asynchronously with progress/error logs.
+- Destination RBAC extends `PERMISSION_KEYS` with `destination.read/create/update/
+archive/verify/publish/category.manage/import.manage`; backend permission
+  middleware returns `403 PERMISSION_DENIED` (checked via effective department +
+  designation rule union). Frontend route/sidebar hiding remains complementary.
+- Destination search fallback (no Atlas Search): anchored escaped prefix/token
+  matches over indexed normalized names and alternate names, plus a bounded
+  prefix+Levenshtein typo fallback. Deep arbitrary substring and Atlas-grade
+  ranking/fuzzy semantics are not available without Atlas Search.
 - Authentication is enforced by the backend: Google ID tokens are verified and
   exchanged for HS256 JWT access tokens; every `/api/v1` route except
   `POST /auth/google` requires a Bearer token. Permission-based RBAC visibility

@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { CheckPermissionUseCase } from '../application/use-cases/auth/check-permission.use-case.js';
 import { CreateActivityUseCase } from '../application/use-cases/activities/create-activity.use-case.js';
 import { ListActivitiesUseCase } from '../application/use-cases/activities/list-activities.use-case.js';
 import { UpdateActivityUseCase } from '../application/use-cases/activities/update-activity.use-case.js';
@@ -9,10 +10,50 @@ import { CreateDepartmentUseCase } from '../application/use-cases/departments/cr
 import { DeleteDepartmentUseCase } from '../application/use-cases/departments/delete-department.use-case.js';
 import { ListDepartmentsUseCase } from '../application/use-cases/departments/list-departments.use-case.js';
 import { UpdateDepartmentUseCase } from '../application/use-cases/departments/update-department.use-case.js';
+import {
+  CreateDestinationCategoryUseCase,
+  ListDestinationCategoriesUseCase,
+  UpdateDestinationCategoryUseCase,
+} from '../application/use-cases/destination-categories/destination-category.use-cases.js';
+import {
+  CreateDestinationUseCase,
+  GetDestinationOverviewUseCase,
+  GetDestinationUseCase,
+  ListDestinationsUseCase,
+  SearchDestinationsUseCase,
+  TransitionDestinationUseCase,
+  UpdateDestinationUseCase,
+} from '../application/use-cases/destinations/destination.use-cases.js';
 import { CreateDesignationUseCase } from '../application/use-cases/designations/create-designation.use-case.js';
 import { DeleteDesignationUseCase } from '../application/use-cases/designations/delete-designation.use-case.js';
 import { ListDesignationsUseCase } from '../application/use-cases/designations/list-designations.use-case.js';
 import { UpdateDesignationUseCase } from '../application/use-cases/designations/update-designation.use-case.js';
+import {
+  GetGeoPlaceAncestorsUseCase,
+  GetGeoPlaceChildrenUseCase,
+  GetGeoPlaceNamesUseCase,
+  GetGeoPlaceRelationsUseCase,
+  GetGeoPlaceUseCase,
+  GetCountryUseCase,
+  ListAdministrativeAreaChildrenUseCase,
+  ListCountriesUseCase,
+  ListCountryAdministrativeAreasUseCase,
+  ListFeatureClassesUseCase,
+  ListFeatureCodesUseCase,
+} from '../application/use-cases/geo/geo-details.use-cases.js';
+import {
+  ListGeoPlacesUseCase,
+  SearchGeoUseCase,
+  SearchNearbyGeoUseCase,
+  SuggestGeoUseCase,
+} from '../application/use-cases/geo/geo-search.use-cases.js';
+import {
+  GetGeoImportUseCase,
+  ListGeoImportsUseCase,
+  RetryGeoImportUseCase,
+  StartGeoImportUseCase,
+  ValidateGeoImportUseCase,
+} from '../application/use-cases/geo-imports/geo-import.use-cases.js';
 import { GetPermissionSettingsUseCase } from '../application/use-cases/permissions/get-permission-settings.use-case.js';
 import { GetUserPermissionsUseCase } from '../application/use-cases/permissions/get-user-permissions.use-case.js';
 import { SetPermissionRuleUseCase } from '../application/use-cases/permissions/set-permission-rule.use-case.js';
@@ -31,12 +72,19 @@ import { UpdateTransportUseCase } from '../application/use-cases/transports/upda
 import { CreateUserUseCase } from '../application/use-cases/users/create-user.use-case.js';
 import { ListUsersUseCase } from '../application/use-cases/users/list-users.use-case.js';
 import { UpdateUserUseCase } from '../application/use-cases/users/update-user.use-case.js';
+import type { PermissionKey } from '../domain/entities/permission-rule.entity.js';
 import { GoogleAuthLibraryIdentityVerifier } from '../infrastructure/auth/google-auth-library-identity-verifier.js';
 import { JoseTokenService } from '../infrastructure/auth/jose-token-service.js';
 import type { Env } from '../infrastructure/config/env.js';
+import { GeoNamesImporter } from '../infrastructure/geo-import/geonames-importer.js';
 import { MongooseActivityRepository } from '../infrastructure/database/mongoose/repositories/mongoose-activity.repository.js';
+import { MongooseAuditLogRepository } from '../infrastructure/database/mongoose/repositories/mongoose-audit-log.repository.js';
 import { MongooseDepartmentRepository } from '../infrastructure/database/mongoose/repositories/mongoose-department.repository.js';
 import { MongooseDesignationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
+import { MongooseDestinationCategoryRepository } from '../infrastructure/database/mongoose/repositories/mongoose-destination-category.repository.js';
+import { MongooseDestinationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-destination.repository.js';
+import { MongooseGeoRepository } from '../infrastructure/database/mongoose/repositories/mongoose-geo.repository.js';
+import { MongooseImportJobRepository } from '../infrastructure/database/mongoose/repositories/mongoose-import-job.repository.js';
 import { MongoosePermissionRuleRepository } from '../infrastructure/database/mongoose/repositories/mongoose-permission-rule.repository.js';
 import { MongooseStayRepository } from '../infrastructure/database/mongoose/repositories/mongoose-stay.repository.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
@@ -46,12 +94,17 @@ import { ActivityController } from '../presentation/http/controllers/activity.co
 import { AuthController } from '../presentation/http/controllers/auth.controller.js';
 import { DepartmentController } from '../presentation/http/controllers/department.controller.js';
 import { DesignationController } from '../presentation/http/controllers/designation.controller.js';
+import { DestinationCategoryController } from '../presentation/http/controllers/destination-category.controller.js';
+import { DestinationController } from '../presentation/http/controllers/destination.controller.js';
+import { GeoImportController } from '../presentation/http/controllers/geo-import.controller.js';
+import { GeoController } from '../presentation/http/controllers/geo.controller.js';
 import { PermissionController } from '../presentation/http/controllers/permission.controller.js';
 import { StayController } from '../presentation/http/controllers/stay.controller.js';
 import { SupplyOptionController } from '../presentation/http/controllers/supply-option.controller.js';
 import { TransportController } from '../presentation/http/controllers/transport.controller.js';
 import { UserController } from '../presentation/http/controllers/user.controller.js';
 import { createAuthMiddleware } from '../presentation/http/middlewares/auth.middleware.js';
+import { createPermissionMiddleware } from '../presentation/http/middlewares/permission.middleware.js';
 
 export interface Container {
   activityController: ActivityController;
@@ -59,7 +112,12 @@ export interface Container {
   authMiddleware: RequestHandler;
   departmentController: DepartmentController;
   designationController: DesignationController;
+  destinationCategoryController: DestinationCategoryController;
+  destinationController: DestinationController;
+  geoController: GeoController;
+  geoImportController: GeoImportController;
   permissionController: PermissionController;
+  requirePermission: (permission: PermissionKey) => RequestHandler;
   stayController: StayController;
   supplyOptionController: SupplyOptionController;
   transportController: TransportController;
@@ -68,17 +126,40 @@ export interface Container {
 
 export function buildContainer(env: Env): Container {
   const activityRepository = new MongooseActivityRepository();
+  const auditLogRepository = new MongooseAuditLogRepository();
   const departmentRepository = new MongooseDepartmentRepository();
   const designationRepository = new MongooseDesignationRepository();
+  const destinationCategoryRepository = new MongooseDestinationCategoryRepository();
+  const destinationRepository = new MongooseDestinationRepository();
+  const geoRepository = new MongooseGeoRepository();
+  const importJobRepository = new MongooseImportJobRepository();
   const permissionRuleRepository = new MongoosePermissionRuleRepository();
   const stayRepository = new MongooseStayRepository();
   const supplyOptionRepository = new MongooseSupplyOptionRepository();
   const transportRepository = new MongooseTransportRepository();
   const userRepository = new MongooseUserRepository();
+  const geoImporter = new GeoNamesImporter(
+    env.GEONAMES_DATA_DIR,
+    importJobRepository,
+    auditLogRepository,
+  );
 
   const tokenService = new JoseTokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN);
   const googleIdentities = new GoogleAuthLibraryIdentityVerifier(env.GOOGLE_CLIENT_ID);
   const verifyAccessTokenUseCase = new VerifyAccessTokenUseCase(tokenService);
+  const checkPermissionUseCase = new CheckPermissionUseCase(
+    userRepository,
+    permissionRuleRepository,
+  );
+  const requirePermission = (permission: PermissionKey): RequestHandler =>
+    createPermissionMiddleware(checkPermissionUseCase, permission);
+
+  const listDestinationsUseCase = new ListDestinationsUseCase(
+    destinationRepository,
+    destinationCategoryRepository,
+    geoRepository,
+    userRepository,
+  );
 
   return {
     activityController: new ActivityController(
@@ -116,6 +197,72 @@ export function buildContainer(env: Env): Container {
       new UpdateDesignationUseCase(designationRepository),
       new DeleteDesignationUseCase(designationRepository),
     ),
+    destinationCategoryController: new DestinationCategoryController(
+      new ListDestinationCategoriesUseCase(destinationCategoryRepository),
+      new CreateDestinationCategoryUseCase(destinationCategoryRepository, auditLogRepository),
+      new UpdateDestinationCategoryUseCase(destinationCategoryRepository, auditLogRepository),
+    ),
+    destinationController: new DestinationController(
+      new GetDestinationOverviewUseCase(
+        geoRepository,
+        destinationRepository,
+        importJobRepository,
+        auditLogRepository,
+      ),
+      listDestinationsUseCase,
+      new SearchDestinationsUseCase(listDestinationsUseCase),
+      new GetDestinationUseCase(
+        destinationRepository,
+        destinationCategoryRepository,
+        geoRepository,
+        userRepository,
+      ),
+      new CreateDestinationUseCase(
+        destinationRepository,
+        destinationCategoryRepository,
+        geoRepository,
+        userRepository,
+        auditLogRepository,
+      ),
+      new UpdateDestinationUseCase(
+        destinationRepository,
+        destinationCategoryRepository,
+        geoRepository,
+        userRepository,
+        auditLogRepository,
+      ),
+      new TransitionDestinationUseCase(
+        destinationRepository,
+        destinationCategoryRepository,
+        geoRepository,
+        userRepository,
+        auditLogRepository,
+      ),
+    ),
+    geoController: new GeoController(
+      new SearchGeoUseCase(geoRepository, destinationRepository),
+      new SuggestGeoUseCase(geoRepository, destinationRepository),
+      new SearchNearbyGeoUseCase(geoRepository),
+      new ListGeoPlacesUseCase(geoRepository, destinationRepository),
+      new GetGeoPlaceUseCase(geoRepository),
+      new GetGeoPlaceChildrenUseCase(geoRepository),
+      new GetGeoPlaceAncestorsUseCase(geoRepository),
+      new GetGeoPlaceRelationsUseCase(geoRepository),
+      new GetGeoPlaceNamesUseCase(geoRepository),
+      new ListCountriesUseCase(geoRepository),
+      new GetCountryUseCase(geoRepository),
+      new ListCountryAdministrativeAreasUseCase(geoRepository),
+      new ListAdministrativeAreaChildrenUseCase(geoRepository),
+      new ListFeatureClassesUseCase(geoRepository),
+      new ListFeatureCodesUseCase(geoRepository),
+    ),
+    geoImportController: new GeoImportController(
+      new ValidateGeoImportUseCase(geoImporter),
+      new StartGeoImportUseCase(importJobRepository, geoImporter, auditLogRepository),
+      new ListGeoImportsUseCase(importJobRepository),
+      new GetGeoImportUseCase(importJobRepository),
+      new RetryGeoImportUseCase(importJobRepository, geoImporter, auditLogRepository),
+    ),
     permissionController: new PermissionController(
       new GetPermissionSettingsUseCase(
         departmentRepository,
@@ -129,6 +276,7 @@ export function buildContainer(env: Env): Container {
       ),
       new GetUserPermissionsUseCase(userRepository, permissionRuleRepository),
     ),
+    requirePermission,
     stayController: new StayController(
       new ListStaysUseCase(stayRepository, supplyOptionRepository),
       new CreateStayUseCase(stayRepository, supplyOptionRepository),

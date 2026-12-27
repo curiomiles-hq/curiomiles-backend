@@ -33,6 +33,55 @@ export const PERMISSION_CATALOG: PermissionCatalogItem[] = [
     description: 'See the Supply Options tab under Supply.',
   },
   {
+    key: 'destination.read',
+    label: 'Destination',
+    group: 'tab',
+    description:
+      'See the Destination module (Overview, Explore, All Places, My Destinations, Categories).',
+  },
+  {
+    key: 'destination.create',
+    label: 'Create destinations',
+    group: 'action',
+    description: 'Create curated destinations and internal geographical places.',
+  },
+  {
+    key: 'destination.update',
+    label: 'Edit destinations',
+    group: 'action',
+    description: 'Edit destinations and submit them for review.',
+  },
+  {
+    key: 'destination.archive',
+    label: 'Archive destinations',
+    group: 'action',
+    description: 'Archive curated destinations.',
+  },
+  {
+    key: 'destination.verify',
+    label: 'Verify destinations',
+    group: 'action',
+    description: 'Verify destinations submitted for review.',
+  },
+  {
+    key: 'destination.publish',
+    label: 'Publish destinations',
+    group: 'action',
+    description: 'Publish verified destinations.',
+  },
+  {
+    key: 'destination.category.manage',
+    label: 'Manage destination categories',
+    group: 'action',
+    description: 'Create, edit, and deactivate destination categories.',
+  },
+  {
+    key: 'destination.import.manage',
+    label: 'Manage geo imports',
+    group: 'action',
+    description: 'Run and manage GeoNames import jobs and see Import Management.',
+  },
+  {
     key: 'users.view',
     label: 'Users',
     group: 'tab',

@@ -49,7 +49,10 @@ src/
 │   ├── entities/department.entity.ts      # Department master record
 │   ├── entities/designation.entity.ts     # Designation master record
 │   ├── entities/permission-rule.entity.ts # Permission keys + target types
+│   ├── entities/{geo-place,country,destination,destination-category,import-job,audit-log}.entity.ts
+│   ├── services/geo-text.ts
 │   ├── repositories/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
+│   ├── repositories/{geo,destination,destination-category,import-job,audit-log}.repository.ts
 │   └── errors/domain.error.ts
 ├── application/
 │   ├── constants/permission-catalog.ts
@@ -68,6 +71,12 @@ src/
 │   ├── use-cases/departments/{list,create,update,delete}-department.use-case.ts
 │   ├── use-cases/designations/{list,create,update,delete}-designation.use-case.ts
 │   ├── use-cases/permissions/{get-permission-settings,set-permission-rule,get-user-permissions}.use-case.ts
+│   ├── use-cases/auth/check-permission.use-case.ts
+│   ├── use-cases/geo/{geo-search,geo-details}.use-cases.ts
+│   ├── use-cases/destinations/destination.use-cases.ts
+│   ├── use-cases/destination-categories/destination-category.use-cases.ts
+│   ├── use-cases/geo-imports/geo-import.use-cases.ts
+│   ├── ports/geo-import.port.ts
 │   └── errors/application.error.ts
 ├── infrastructure/
 │   ├── auth/{google-auth-library-identity-verifier,jose-token-service}.ts
@@ -121,8 +130,11 @@ npm run seed:stays-sample         # seed 12 sample stays
 npm run seed:transports-sample    # seed 6 sample transports
 npm run seed:activities-sample    # seed sample activities
 npm run seed:users-sample         # seed sample users + pratiyush admin
+npm run seed:destination-categories # seed destination taxonomy
 # if upgrading an existing database that used legacy custom ids:
 # npm run migrate:mongodb-ids
+# import India GeoNames data (requires GEONAMES_DATA_DIR, default ../../../destination-service):
+npm run geo:import -- --country IN
 npm run dev
 ```
 
@@ -140,45 +152,48 @@ curl -X POST http://localhost:4000/api/v1/auth/google \
 See `.env.example`. Variables are validated at startup by
 `src/infrastructure/config/env.ts`.
 
-| Variable                | Required    | Default          | Notes                                                    |
-| ----------------------- | ----------- | ---------------- | -------------------------------------------------------- |
-| `NODE_ENV`              | no          | `development`    | `development` enables pretty logs                        |
-| `PORT`                  | no          | `4000`           |                                                          |
-| `MONGODB_URL`           | yes         | —                | Connection URL without the database name                 |
-| `MONGODB_DB_NAME`       | yes         | —                | Database name                                            |
-| `CORS_ORIGIN`           | no          | `*`              | Comma-separated origin list                              |
-| `LOG_LEVEL`             | no          | `info`           | pino level                                               |
-| `JWT_SECRET`            | prod        | dev placeholder  | HS256 signing secret; production rejects the placeholder |
-| `JWT_EXPIRES_IN`        | no          | `8h`             | Access token lifetime                                    |
-| `GOOGLE_CLIENT_ID`      | yes for SSO | `''`             | Google OAuth Web client ID; empty disables login         |
-| `GOOGLE_ALLOWED_DOMAIN` | no          | `curiomiles.com` | Allowed Google email/hosted domain                       |
-| `GOOGLE_ADMIN_EMAIL`    | no          | `''`             | Reserved admin email                                     |
+| Variable                | Required    | Default                        | Notes                                                    |
+| ----------------------- | ----------- | ------------------------------ | -------------------------------------------------------- |
+| `NODE_ENV`              | no          | `development`                  | `development` enables pretty logs                        |
+| `PORT`                  | no          | `4000`                         |                                                          |
+| `MONGODB_URL`           | yes         | —                              | Connection URL without the database name                 |
+| `MONGODB_DB_NAME`       | yes         | —                              | Database name                                            |
+| `CORS_ORIGIN`           | no          | `*`                            | Comma-separated origin list                              |
+| `LOG_LEVEL`             | no          | `info`                         | pino level                                               |
+| `JWT_SECRET`            | prod        | dev placeholder                | HS256 signing secret; production rejects the placeholder |
+| `JWT_EXPIRES_IN`        | no          | `8h`                           | Access token lifetime                                    |
+| `GOOGLE_CLIENT_ID`      | yes for SSO | `''`                           | Google OAuth Web client ID; empty disables login         |
+| `GOOGLE_ALLOWED_DOMAIN` | no          | `curiomiles.com`               | Allowed Google email/hosted domain                       |
+| `GOOGLE_ADMIN_EMAIL`    | no          | `''`                           | Reserved admin email                                     |
+| `GEONAMES_DATA_DIR`     | no          | `../../../destination-service` | GeoNames source directory for importer                   |
 
 ## Scripts
 
-| Script                               | Purpose                                             |
-| ------------------------------------ | --------------------------------------------------- |
-| `npm run dev`                        | Start with tsx watch                                |
-| `npm run build`                      | Compile to `dist/`                                  |
-| `npm start`                          | Run the compiled server                             |
-| `npm run typecheck`                  | Type-check without emitting                         |
-| `npm run lint` / `lint:fix`          | ESLint                                              |
-| `npm run format` / `format:check`    | Prettier                                            |
-| `npm test`                           | All Vitest tests                                    |
-| `npm run test:unit`                  | Unit tests                                          |
-| `npm run test:integration`           | Integration tests                                   |
-| `npm run test:watch`                 | Vitest watch mode                                   |
-| `npm run test:coverage`              | Coverage report                                     |
-| `npm run db:up` / `db:down`          | Start/stop MongoDB via Docker Compose               |
-| `npm run seed:stays-sample`          | Seed option masters + sample stays                  |
-| `npm run seed:transports-sample`     | Seed sample transports                              |
-| `npm run seed:activities-sample`     | Seed sample activities                              |
-| `npm run seed:users-sample`          | Seed sample users                                   |
-| `npm run migrate:stays-options`      | Migrate legacy stays to option ids                  |
-| `npm run migrate:transports-options` | Migrate legacy transports to option ids             |
-| `npm run migrate:activities-options` | Migrate legacy activities to option ids             |
-| `npm run migrate:users-access`       | Migrate legacy users to department/designation ids  |
-| `npm run migrate:mongodb-ids`        | Convert legacy custom ids to MongoDB `_id` defaults |
+| Script                                | Purpose                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------ |
+| `npm run dev`                         | Start with tsx watch                                                     |
+| `npm run build`                       | Compile to `dist/`                                                       |
+| `npm start`                           | Run the compiled server                                                  |
+| `npm run typecheck`                   | Type-check without emitting                                              |
+| `npm run lint` / `lint:fix`           | ESLint                                                                   |
+| `npm run format` / `format:check`     | Prettier                                                                 |
+| `npm test`                            | All Vitest tests                                                         |
+| `npm run test:unit`                   | Unit tests                                                               |
+| `npm run test:integration`            | Integration tests                                                        |
+| `npm run test:watch`                  | Vitest watch mode                                                        |
+| `npm run test:coverage`               | Coverage report                                                          |
+| `npm run db:up` / `db:down`           | Start/stop MongoDB via Docker Compose                                    |
+| `npm run seed:stays-sample`           | Seed option masters + sample stays                                       |
+| `npm run seed:transports-sample`      | Seed sample transports                                                   |
+| `npm run seed:activities-sample`      | Seed sample activities                                                   |
+| `npm run seed:users-sample`           | Seed sample users                                                        |
+| `npm run migrate:stays-options`       | Migrate legacy stays to option ids                                       |
+| `npm run migrate:transports-options`  | Migrate legacy transports to option ids                                  |
+| `npm run migrate:activities-options`  | Migrate legacy activities to option ids                                  |
+| `npm run migrate:users-access`        | Migrate legacy users to department/designation ids                       |
+| `npm run migrate:mongodb-ids`         | Convert legacy custom ids to MongoDB `_id` defaults                      |
+| `npm run geo:import -- --country IN`  | Stream/import GeoNames country data (supports `--dry-run`, `--data-dir`) |
+| `npm run seed:destination-categories` | Seed default destination categories                                      |
 
 ## API
 
@@ -240,6 +255,22 @@ SUPPLY_OPTION_IN_USE` when referenced).
 - `PUT /access/permissions` → upsert rule `{ targetType, targetId, permissions }`.
 - `GET /access/users/:userId/permissions` → effective permission keys (union of
   department and designation rules) used by the frontend UI gating.
+- Destination module:
+  - `GET /geo/search`, `/geo/search/suggestions`, `/geo/search/nearby` →
+    search, autocomplete, nearby geo places.
+  - `GET /geo/places`, `/geo/places/:id`, `/places/:id/{children,ancestors,relations,names}`
+    → raw/internal geographical records, detail, hierarchy, names.
+  - `GET /geo/countries`, `/geo/countries/:id`, `/countries/:id/administrative-areas`,
+    `/geo/administrative-areas/:id/children`, `/geo/feature-classes`, `/geo/feature-codes`.
+  - `GET /destinations/overview` → live destination stats + recent activity/imports.
+  - `GET/POST /destinations`, `GET /destinations/search`, `GET/PATCH /destinations/:id`,
+    `POST /destinations/:id/{submit-review,verify,publish,archive}`.
+  - `GET/POST /destination-categories`, `PATCH /destination-categories/:id`.
+  - `POST /admin/geo/imports/validate`, `POST/GET /admin/geo/imports`,
+    `GET /admin/geo/imports/:id`, `POST /admin/geo/imports/:id/retry`.
+  - All destination routes enforce backend RBAC permissions (see
+    `docs/api.md` / `docs/business-rules.md`); map uses Leaflet + OSM in the
+    frontend with no API key required.
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 

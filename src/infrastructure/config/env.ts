@@ -28,6 +28,7 @@ const envSchema = z
     GOOGLE_CLIENT_ID: z.string().trim().default(''),
     GOOGLE_ALLOWED_DOMAIN: z.string().trim().min(1).default('curiomiles.com'),
     GOOGLE_ADMIN_EMAIL: z.string().trim().default(''),
+    GEONAMES_DATA_DIR: z.string().trim().min(1).default('../../../destination-service'),
   })
   .superRefine((value, context) => {
     if (value.NODE_ENV === 'production' && value.JWT_SECRET === DEFAULT_JWT_SECRET) {

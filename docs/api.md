@@ -30,6 +30,11 @@ Collections:
   and permission rules.
 - `permission_rules` — permission key lists targeted at a department or
   designation (unique `{ targetType, targetId }`).
+- `countries`, `geoPlaces`, `geoPlaceNames`, `geoPlaceRelations`,
+  `geoFeatureClasses`, `geoFeatureCodes` — multi-country GeoNames geographical
+  master + internal places (see Destination module below).
+- `destinationCategories`, `destinations`, `importJobs`, `auditLogs` — curated
+  destination taxonomy, destinations, import job history, and audit trail.
 
 ## Health
 
@@ -737,6 +742,166 @@ Permission-based visibility is enforced on the frontend only for now (sidebar
 links, route access, and actions such as onboarding/editing users); backend
 endpoints require authentication (Bearer token) but do not reject requests
 based on individual permission keys.
+
+## Destination module
+
+All Destination APIs require the existing Bearer token. Permission enforcement
+is backend-side using effective department + designation rules:
+
+| Permission                    | Grants                                                          |
+| ----------------------------- | --------------------------------------------------------------- |
+| `destination.read`            | Overview, Explore, All Places, My Destinations, Categories GETs |
+| `destination.create`          | Create destination                                              |
+| `destination.update`          | Edit destination, submit for review                             |
+| `destination.verify`          | Verify pending destination                                      |
+| `destination.publish`         | Publish verified destination                                    |
+| `destination.archive`         | Archive destination                                             |
+| `destination.category.manage` | Create/edit/deactivate categories                               |
+| `destination.import.manage`   | Validate/start/list/detail/retry imports                        |
+
+Missing permission returns `403 { "error": { "code": "PERMISSION_DENIED" } }`.
+
+### Geo search
+
+- `GET /geo/search` — query: `q`, `page` (default 1), `limit` (default 20,
+  max 100), `featureClass`, `featureCode`, `countryCode`, `admin1Code`,
+  `admin2Code`, `dataSource`, `verificationStatus`, `categoryId` (places linked
+  to destinations in that category). Exact/normalized prefix/token/alternate-
+  name matches, server-side paginated; response `{ data, meta: { page, limit,
+total, totalPages, fuzzy } }`.
+- `GET /geo/search/suggestions` — query `q` (required), `limit` (default 8,
+  max 20); returns `{ data: [...] }` lightweight autocomplete items.
+- `GET /geo/search/nearby` — query `latitude`, `longitude`, `radiusKm`
+  (default 25, max 500), `limit` (default 20), optional feature/country filters;
+  returns `{ data: [... with distanceKm], meta }` using a 2dsphere `$geoNear`.
+- Search fallback note: without Atlas Search, arbitrary deep substring/fuzzy
+  parity is not available; anchored indexed prefix/token/alternate matching and
+  bounded prefix/Levenshtein typo fallback are used.
+
+### Geographical places
+
+- `GET /geo/places` — paginated list; same name/filter params as search; response
+  `{ data: GeoPlaceSummary[], meta }` with `id`, `geonameId`, `name`,
+  `featureClass`, `featureCode`, `featureClassName`, `featureCodeName`,
+  `countryCode/Name`, admin codes/names, lat/lng, elevation, population,
+  timezone, dataSource, verificationStatus.
+- `GET /geo/places/:id` — full detail: adds asciiName, admin3/4 codes, feature
+  description, sourceFile, modificationDate, importJobId, creator, alternate
+  `names` (first 20 + totalAlternateNames), `relations`, and `ancestors`.
+  Unknown/malformed id → `404 GEO_PLACE_NOT_FOUND`.
+- `GET /geo/places/:id/children` — query `page`, `limit`, `featureClass`;
+  administrative place returns ADM2/populated descendants by admin codes,
+  generic places fall back to relation children.
+- `GET /geo/places/:id/ancestors` — returns country + administrative ancestors
+  (top-down) with id, type, name, feature code/codes.
+- `GET /geo/places/:id/relations` — stored relations + derived admin parents:
+  `{ data: [{ id, relationType, direction, place: GeoPlaceSummary }] }`.
+- `GET /geo/places/:id/names` — paginated alternate/language-specific names:
+  `{ data: [{ id, name, normalizedName, languageCode, isPreferred, isShort,
+isColloquial, isHistoric }], meta }`.
+
+### Countries and administration
+
+- `GET /geo/countries` — query `q`, `page`, `limit` (max 500); paginated
+  countries (`{ data: CountryDTO[], meta }`).
+- `GET /geo/countries/:id` — country metadata: code, ISO codes, capital,
+  continent, currency, phone, population, area, languages, languageNames,
+  neighbours, timezones, geonameId. Unknown → `404 COUNTRY_NOT_FOUND`.
+- `GET /geo/countries/:id/administrative-areas` — query `level` (1 default /
+  2), `parentAdmin1Code` (for level 2), `page`, `limit`; paginated ADM1/ADM2
+  place summaries.
+- `GET /geo/administrative-areas/:id/children` — paginated children of an
+  administrative area; non-administrative place → `400 GEO_NOT_ADMINISTRATIVE`.
+
+### Feature metadata
+
+- `GET /geo/feature-classes` — `{ data: [{ id, code, name, description }] }`.
+- `GET /geo/feature-codes` — optional `featureClass` filter; `{ data: [{ id,
+classCode, code, fullCode, name, description }] }`.
+
+### Destination categories
+
+- `GET /destination-categories` — query `includeInactive=true|false` (default
+  true); returns flat sorted list with `parentName`:
+  `{ data: [{ id, name, parentId, parentName, description, isActive, sortOrder,
+createdAt, updatedAt }] }`.
+- `POST /destination-categories` — body `{ name, parentId?, description?,
+isActive?, sortOrder? }`; `201 { data }`; duplicate name →
+  `409 DESTINATION_CATEGORY_NAME_TAKEN`; missing parent →
+  `400 DESTINATION_CATEGORY_PARENT_INVALID`.
+- `PATCH /destination-categories/:id` — partial fields above; supports rename,
+  reparent (cycle detection `DESTINATION_CATEGORY_CYCLE`), deactivate via
+  `isActive:false`; unknown → `404 DESTINATION_CATEGORY_NOT_FOUND`.
+
+### Curated destinations
+
+Destination body fields (create requires `name`, `categoryId`, `countryCode`,
+`latitude`, `longitude`; optional `subcategoryId`, descriptions, tags, admin
+fields, `cityName`, `address`, `geoPlaceId`, `sourceType`,
+`externalReference`, `images: [{ url, alt? }]`, `highlights`,
+`bestTimeToVisit`, `notes`, `status: draft|pending_review`). Images must be
+http(s) URLs (max 20). Omitting `geoPlaceId` creates an internal geographical
+place (no GeoNames ID); linking a `geoPlaceId` requires matching country.
+
+- `GET /destinations` — paginated/filterable list: `page`, `limit`, `q`,
+  `categoryId`, `subcategoryId`, `countryCode`, `status`, `verificationStatus`
+  (`unverified|pending|verified`), `publicationStatus`
+  (`draft|published|archived`), `createdBy`; response `{ data, meta }`.
+- `GET /destinations/search` — same filters/pagination as list for search.
+- `GET /destinations/overview` — live stats (`totalPlaces`, `totalCountries`,
+  `totalStates`, `totalCitiesAndVillages`, `totalNaturalFeatures`,
+  `totalCuratedDestinations`, `pendingDestinationReviews`,
+  `totalImportedRecords`, `failedImportJobs`, `totalAlternateNames`,
+  `totalInternalPlaces`), `recentActivity`, `recentImports`, `catalog.featureClasses`.
+- `GET /destinations/:id` — full destination DTO with resolved category/
+  subcategory/country/creator/linked geoPlace summary and workflow timestamps.
+  Unknown → `404 DESTINATION_NOT_FOUND`.
+- `POST /destinations` — creates curated destination; `201 { data }`. Errors:
+  `400` validation/reference errors, `409 DESTINATION_DUPLICATE` (name+country),
+  `409 GEO_PLACE_DUPLICATE` (nearby internal place). Records `destination.created`
+  audit log.
+- `PATCH /destinations/:id` — replaces destination payload fields (status
+  unchanged); `200 { data }`; duplicate excluded self; audit
+  `destination.updated`.
+- `POST /destinations/:id/submit-review` — draft/archived → pending_review
+  (`destination.update`).
+- `POST /destinations/:id/verify` — pending_review → verified
+  (`destination.verify`; else `400 DESTINATION_NOT_PENDING_REVIEW`).
+- `POST /destinations/:id/publish` — verified → published (`destination.publish`;
+  else `400 DESTINATION_NOT_VERIFIED`).
+- `POST /destinations/:id/archive` — any non-archived → archived
+  (`destination.archive`).
+
+### Import management (`/admin/geo/imports`)
+
+All endpoints require `destination.import.manage`.
+
+- `POST /admin/geo/imports/validate` — body `{ countryCode: "IN" }`; returns
+  `{ data: { countryCode, dataDir, valid, files: [{ name, required, exists,
+recordCount? }], issues, warnings } }`.
+- `POST /admin/geo/imports` — body `{ countryCode, dryRun? }`; `202 { data:
+ImportJob }`; starts asynchronous streaming import; concurrent country job →
+  `409 GEO_IMPORT_IN_PROGRESS`; dry run writes nothing.
+- `GET /admin/geo/imports` — query `page`, `limit`, `status`, `countryCode`;
+  `{ data: ImportJob[], meta }` newest first.
+- `GET /admin/geo/imports/:id` — job detail with counters, stage/progress,
+  start/completion times, capped `errorLog`; unknown → `404 IMPORT_JOB_NOT_FOUND`.
+- `POST /admin/geo/imports/:id/retry` — creates a new job with `retryOf` for a
+  failed/completed_with_errors job; non-retryable → `400 IMPORT_JOB_NOT_RETRYABLE`.
+
+### Import commands
+
+```bash
+npm run geo:import -- --country IN
+npm run geo:import -- --country IN --dry-run
+npm run geo:import -- --country IN --data-dir /path/to/geonames
+```
+
+Requires `GEONAMES_DATA_DIR` (default `../../../destination-service`) or
+`--data-dir`, and the `unzip` binary. Alternate names/hierarchy/timezone/language
+files are optional metadata extras; core country dump + metadata files are
+required. The importer preserves internal records, is idempotent, filters
+alternate names to the imported country, and never auto-publishes destinations.
 
 ## Error envelope
 

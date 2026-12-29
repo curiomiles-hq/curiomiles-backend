@@ -42,8 +42,10 @@ What else was considered and why it was rejected.
 
 ## Index
 
-| ADR                                           | Title                                                      | Status   |
-| --------------------------------------------- | ---------------------------------------------------------- | -------- |
-| [0001](0001-clean-architecture-layering.md)   | Clean Architecture layering                                | Accepted |
-| [0002](0002-mongodb-objectid-primary-ids.md)  | MongoDB ObjectId as the sole primary identifier            | Accepted |
-| [0003](0003-destination-geo-master-import.md) | Destination geo master, streaming import, and backend RBAC | Accepted |
+| ADR                                                     | Title                                                      | Status                                                                |
+| ------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------- |
+| [0001](0001-clean-architecture-layering.md)             | Clean Architecture layering                                | Accepted                                                              |
+| [0002](0002-mongodb-objectid-primary-ids.md)            | MongoDB ObjectId as the sole primary identifier            | Accepted                                                              |
+| [0003](0003-destination-geo-master-import.md)           | Destination geo master, streaming import, and backend RBAC | Accepted                                                              |
+| [0004](0004-media-gallery-s3-storage.md)                | Media gallery storage on S3 with backend-proxied uploads   | Superseded by [0005](0005-media-videos-metadata-direct-s3-uploads.md) |
+| [0005](0005-media-videos-metadata-direct-s3-uploads.md) | Media videos, metadata, and direct S3 uploads              | Accepted                                                              |

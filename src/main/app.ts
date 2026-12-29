@@ -58,6 +58,26 @@ export function createApp({ env, logger, container, beforeApiRoutes }: AppDepend
     });
   });
 
+  // Development-only local media storage serves uploaded files without auth,
+  // matching public S3 object URLs used in production.
+  if (container.mediaStaticDir) {
+    app.use(
+      '/api/v1/media/files',
+      express.static(container.mediaStaticDir, {
+        setHeaders: (response) => {
+          // Development media files are loaded cross-origin by the Vite app,
+          // matching public S3 object URLs used in production.
+          response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        },
+      }),
+    );
+    app.use('/api/v1/media/files', (_request, response) => {
+      response.status(404).json({
+        error: { code: 'MEDIA_FILE_NOT_FOUND', message: 'Media file not found.' },
+      });
+    });
+  }
+
   if (beforeApiRoutes) {
     app.use('/api/v1', beforeApiRoutes);
   }
@@ -74,6 +94,8 @@ export function createApp({ env, logger, container, beforeApiRoutes }: AppDepend
       destinationController: container.destinationController,
       geoController: container.geoController,
       geoImportController: container.geoImportController,
+      mediaController: container.mediaController,
+      mediaUploadMiddleware: container.mediaUploadMiddleware,
       permissionController: container.permissionController,
       requirePermission: container.requirePermission,
       stayController: container.stayController,

@@ -1,4 +1,7 @@
 import type { RequestHandler } from 'express';
+import { resolve } from 'node:path';
+import type { MediaDirectUploadPort } from '../application/ports/media-direct-upload.port.js';
+import type { MediaStoragePort } from '../application/ports/media-storage.port.js';
 import { CheckPermissionUseCase } from '../application/use-cases/auth/check-permission.use-case.js';
 import { CreateActivityUseCase } from '../application/use-cases/activities/create-activity.use-case.js';
 import { ListActivitiesUseCase } from '../application/use-cases/activities/list-activities.use-case.js';
@@ -54,6 +57,19 @@ import {
   StartGeoImportUseCase,
   ValidateGeoImportUseCase,
 } from '../application/use-cases/geo-imports/geo-import.use-cases.js';
+import {
+  CompleteMediaUploadUseCase,
+  CreateMediaAssetUseCase,
+  CreateMediaFolderUseCase,
+  DeleteMediaAssetUseCase,
+  DeleteMediaFolderUseCase,
+  ListMediaAssetsUseCase,
+  ListMediaFoldersUseCase,
+  ListMediaTagsUseCase,
+  PresignMediaUploadUseCase,
+  UpdateMediaAssetUseCase,
+  UpdateMediaFolderUseCase,
+} from '../application/use-cases/media/media.use-cases.js';
 import { GetPermissionSettingsUseCase } from '../application/use-cases/permissions/get-permission-settings.use-case.js';
 import { GetUserPermissionsUseCase } from '../application/use-cases/permissions/get-user-permissions.use-case.js';
 import { SetPermissionRuleUseCase } from '../application/use-cases/permissions/set-permission-rule.use-case.js';
@@ -78,6 +94,8 @@ import { GoogleAuthLibraryIdentityVerifier } from '../infrastructure/auth/google
 import { JoseTokenService } from '../infrastructure/auth/jose-token-service.js';
 import type { Env } from '../infrastructure/config/env.js';
 import { GeoNamesImporter } from '../infrastructure/geo-import/geonames-importer.js';
+import { LocalMediaStorageAdapter } from '../infrastructure/media/local-media-storage.adapter.js';
+import { S3MediaStorageAdapter } from '../infrastructure/media/s3-media-storage.adapter.js';
 import { MongooseActivityRepository } from '../infrastructure/database/mongoose/repositories/mongoose-activity.repository.js';
 import { MongooseAuditLogRepository } from '../infrastructure/database/mongoose/repositories/mongoose-audit-log.repository.js';
 import { MongooseDepartmentRepository } from '../infrastructure/database/mongoose/repositories/mongoose-department.repository.js';
@@ -86,6 +104,8 @@ import { MongooseDestinationCategoryRepository } from '../infrastructure/databas
 import { MongooseDestinationRepository } from '../infrastructure/database/mongoose/repositories/mongoose-destination.repository.js';
 import { MongooseGeoRepository } from '../infrastructure/database/mongoose/repositories/mongoose-geo.repository.js';
 import { MongooseImportJobRepository } from '../infrastructure/database/mongoose/repositories/mongoose-import-job.repository.js';
+import { MongooseMediaAssetRepository } from '../infrastructure/database/mongoose/repositories/mongoose-media-asset.repository.js';
+import { MongooseMediaFolderRepository } from '../infrastructure/database/mongoose/repositories/mongoose-media-folder.repository.js';
 import { MongoosePermissionRuleRepository } from '../infrastructure/database/mongoose/repositories/mongoose-permission-rule.repository.js';
 import { MongooseStayRepository } from '../infrastructure/database/mongoose/repositories/mongoose-stay.repository.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
@@ -99,12 +119,14 @@ import { DestinationCategoryController } from '../presentation/http/controllers/
 import { DestinationController } from '../presentation/http/controllers/destination.controller.js';
 import { GeoImportController } from '../presentation/http/controllers/geo-import.controller.js';
 import { GeoController } from '../presentation/http/controllers/geo.controller.js';
+import { MediaController } from '../presentation/http/controllers/media.controller.js';
 import { PermissionController } from '../presentation/http/controllers/permission.controller.js';
 import { StayController } from '../presentation/http/controllers/stay.controller.js';
 import { SupplyOptionController } from '../presentation/http/controllers/supply-option.controller.js';
 import { TransportController } from '../presentation/http/controllers/transport.controller.js';
 import { UserController } from '../presentation/http/controllers/user.controller.js';
 import { createAuthMiddleware } from '../presentation/http/middlewares/auth.middleware.js';
+import { createMediaUploadMiddleware } from '../presentation/http/middlewares/media-upload.middleware.js';
 import { createPermissionMiddleware } from '../presentation/http/middlewares/permission.middleware.js';
 
 export interface Container {
@@ -117,6 +139,9 @@ export interface Container {
   destinationController: DestinationController;
   geoController: GeoController;
   geoImportController: GeoImportController;
+  mediaController: MediaController;
+  mediaStaticDir?: string;
+  mediaUploadMiddleware: RequestHandler;
   permissionController: PermissionController;
   requirePermission: (permission: PermissionKey) => RequestHandler;
   stayController: StayController;
@@ -125,7 +150,12 @@ export interface Container {
   userController: UserController;
 }
 
-export function buildContainer(env: Env): Container {
+export interface ContainerOverrides {
+  mediaStorage?: MediaStoragePort;
+  mediaDirectUpload?: MediaDirectUploadPort;
+}
+
+export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Container {
   const activityRepository = new MongooseActivityRepository();
   const auditLogRepository = new MongooseAuditLogRepository();
   const departmentRepository = new MongooseDepartmentRepository();
@@ -135,6 +165,8 @@ export function buildContainer(env: Env): Container {
   const destinationRepository = new MongooseDestinationRepository();
   const geoRepository = new MongooseGeoRepository();
   const importJobRepository = new MongooseImportJobRepository();
+  const mediaAssetRepository = new MongooseMediaAssetRepository();
+  const mediaFolderRepository = new MongooseMediaFolderRepository();
   const permissionRuleRepository = new MongoosePermissionRuleRepository();
   const stayRepository = new MongooseStayRepository();
   const supplyOptionRepository = new MongooseSupplyOptionRepository();
@@ -145,6 +177,41 @@ export function buildContainer(env: Env): Container {
     importJobRepository,
     auditLogRepository,
   );
+
+  const mediaStorageDriver =
+    env.MEDIA_STORAGE_DRIVER ??
+    (env.AWS_S3_BUCKET ? 's3' : env.NODE_ENV === 'production' ? 's3' : 'local');
+  let mediaStorage: MediaStoragePort;
+  let mediaDirectUpload: MediaDirectUploadPort | null = null;
+  let mediaStaticDir: string | undefined;
+  if (overrides.mediaStorage) {
+    mediaStorage = overrides.mediaStorage;
+    mediaDirectUpload = overrides.mediaDirectUpload ?? null;
+  } else if (mediaStorageDriver === 's3') {
+    const s3MediaStorage = new S3MediaStorageAdapter({
+      region: env.AWS_REGION,
+      bucket: env.AWS_S3_BUCKET,
+      accessKeyId: env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: env.AWS_SECRET_ACCESS_KEY,
+      sessionToken: env.AWS_SESSION_TOKEN,
+      endpoint: env.AWS_S3_ENDPOINT,
+      publicBaseUrl: env.AWS_S3_PUBLIC_BASE_URL,
+      forcePathStyle: env.AWS_S3_FORCE_PATH_STYLE,
+    });
+    mediaStorage = s3MediaStorage;
+    mediaDirectUpload = overrides.mediaDirectUpload ?? s3MediaStorage;
+  } else {
+    const localMediaStorage = new LocalMediaStorageAdapter(
+      resolve(process.cwd(), env.MEDIA_LOCAL_DIR),
+      env.MEDIA_LOCAL_PUBLIC_BASE_URL || `http://localhost:${env.PORT}/api/v1/media/files`,
+    );
+    mediaStorage = localMediaStorage;
+    mediaDirectUpload = overrides.mediaDirectUpload ?? null;
+    mediaStaticDir = localMediaStorage.directory;
+  }
+  const mediaMaxImageBytes = env.MEDIA_MAX_UPLOAD_MB * 1024 * 1024;
+  const mediaMaxVideoBytes = env.MEDIA_MAX_VIDEO_UPLOAD_MB * 1024 * 1024;
+  const mediaMaxUploadBytes = Math.max(mediaMaxImageBytes, mediaMaxVideoBytes);
 
   const tokenService = new JoseTokenService(env.JWT_SECRET, env.JWT_EXPIRES_IN);
   const googleIdentities = new GoogleAuthLibraryIdentityVerifier(env.GOOGLE_CLIENT_ID);
@@ -273,6 +340,53 @@ export function buildContainer(env: Env): Container {
       new GetGeoImportUseCase(importJobRepository),
       new RetryGeoImportUseCase(importJobRepository, geoImporter, auditLogRepository),
     ),
+    mediaController: new MediaController(
+      new ListMediaFoldersUseCase(mediaFolderRepository, mediaAssetRepository),
+      new CreateMediaFolderUseCase(mediaFolderRepository),
+      new UpdateMediaFolderUseCase(mediaFolderRepository, mediaAssetRepository),
+      new DeleteMediaFolderUseCase(mediaFolderRepository, mediaAssetRepository, mediaStorage),
+      new ListMediaAssetsUseCase(
+        mediaFolderRepository,
+        mediaAssetRepository,
+        destinationReferenceAdapter,
+      ),
+      new CreateMediaAssetUseCase(
+        mediaFolderRepository,
+        mediaAssetRepository,
+        mediaStorage,
+        destinationReferenceAdapter,
+        mediaMaxImageBytes,
+        mediaMaxVideoBytes,
+      ),
+      new DeleteMediaAssetUseCase(mediaAssetRepository, mediaStorage),
+      new ListMediaTagsUseCase(mediaAssetRepository),
+      new PresignMediaUploadUseCase(
+        mediaFolderRepository,
+        mediaAssetRepository,
+        destinationReferenceAdapter,
+        mediaDirectUpload,
+        mediaMaxImageBytes,
+        mediaMaxVideoBytes,
+        env.MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS,
+      ),
+      new CompleteMediaUploadUseCase(
+        mediaFolderRepository,
+        mediaAssetRepository,
+        mediaStorage,
+        destinationReferenceAdapter,
+        mediaDirectUpload,
+        mediaMaxImageBytes,
+        mediaMaxVideoBytes,
+      ),
+      new UpdateMediaAssetUseCase(mediaAssetRepository, destinationReferenceAdapter),
+      {
+        directUpload: mediaDirectUpload !== null,
+        maxImageUploadMb: env.MEDIA_MAX_UPLOAD_MB,
+        maxVideoUploadMb: env.MEDIA_MAX_VIDEO_UPLOAD_MB,
+      },
+    ),
+    mediaStaticDir,
+    mediaUploadMiddleware: createMediaUploadMiddleware(mediaMaxUploadBytes),
     permissionController: new PermissionController(
       new GetPermissionSettingsUseCase(
         departmentRepository,

@@ -2,6 +2,15 @@ import { z } from 'zod';
 
 const DEFAULT_JWT_SECRET = 'local-development-jwt-secret-change-me';
 
+const booleanFlag = z
+  .string()
+  .trim()
+  .default('false')
+  .transform((value) => {
+    const normalized = value.toLowerCase();
+    return normalized === 'true' || normalized === '1';
+  });
+
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -29,6 +38,20 @@ const envSchema = z
     GOOGLE_ALLOWED_DOMAIN: z.string().trim().min(1).default('curiomiles.com'),
     GOOGLE_ADMIN_EMAIL: z.string().trim().default(''),
     GEONAMES_DATA_DIR: z.string().trim().min(1).default('../../../destination-service'),
+    MEDIA_STORAGE_DRIVER: z.enum(['local', 's3']).optional(),
+    MEDIA_LOCAL_DIR: z.string().trim().min(1).default('.media'),
+    MEDIA_LOCAL_PUBLIC_BASE_URL: z.string().trim().default(''),
+    MEDIA_MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(50).default(15),
+    MEDIA_MAX_VIDEO_UPLOAD_MB: z.coerce.number().int().min(1).max(2048).default(200),
+    MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    AWS_REGION: z.string().trim().min(1).default('ap-south-1'),
+    AWS_S3_BUCKET: z.string().trim().default(''),
+    AWS_ACCESS_KEY_ID: z.string().trim().default(''),
+    AWS_SECRET_ACCESS_KEY: z.string().trim().default(''),
+    AWS_SESSION_TOKEN: z.string().trim().default(''),
+    AWS_S3_ENDPOINT: z.string().trim().default(''),
+    AWS_S3_PUBLIC_BASE_URL: z.string().trim().default(''),
+    AWS_S3_FORCE_PATH_STYLE: booleanFlag,
   })
   .superRefine((value, context) => {
     if (value.NODE_ENV === 'production' && value.JWT_SECRET === DEFAULT_JWT_SECRET) {

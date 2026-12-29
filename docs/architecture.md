@@ -30,22 +30,25 @@ src/
 │   ├── entities/country.entity.ts            # Country metadata
 │   ├── entities/destination.entity.ts        # Curated destination + workflow rules
 │   ├── entities/destination-category.entity.ts # Destination taxonomy
+│   ├── entities/media-folder.entity.ts       # Media gallery folder invariants
+│   ├── entities/media-asset.entity.ts        # Media image/video asset invariants + metadata
 │   ├── entities/import-job.entity.ts         # Import job progress/error types
 │   ├── entities/audit-log.entity.ts          # Audit log record types
 │   ├── services/geo-text.ts                  # Unicode normalization/tokenize/Levenshtein
+│   ├── services/media-type.ts                # Image/video format detection from magic bytes
 │   ├── repositories/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
-│   ├── repositories/{geo,destination,destination-category,import-job,audit-log}.repository.ts
+│   ├── repositories/{geo,destination,destination-category,import-job,audit-log,media-folder,media-asset}.repository.ts
 │   └── errors/domain.error.ts               # transport-agnostic business errors
 ├── application/
 │   ├── constants/permission-catalog.ts      # Permission key labels/descriptions
 │   ├── dtos/{stay,supply-option,transport,activity,user,access,ref}.dto.ts
-│   ├── dtos/{geo,destination,import-job}.dto.ts
+│   ├── dtos/{geo,destination,import-job,media}.dto.ts
 │   ├── mappers/{stay,supply-option,transport,activity,user,access}.mapper.ts
-│   ├── mappers/{geo,destination}.mapper.ts
+│   ├── mappers/{geo,destination,media}.mapper.ts
 │   ├── services/{supply-option,user-reference}-validator.ts
 │   ├── services/{geo-lookup,destination-lookup,destination-reference-resolver}.ts
 │   ├── services/effective-permissions.ts    # combines department + designation rules
-│   ├── ports/{token-service,google-identity-verifier,destination-reference}.port.ts
+│   ├── ports/{token-service,google-identity-verifier,destination-reference,media-storage,media-direct-upload}.port.ts
 │   ├── use-cases/auth/{login-with-google,get-current-session,verify-access-token}.use-case.ts
 │   ├── use-cases/stays/{list,create,update}-stay.use-case.ts
 │   ├── use-cases/stays/{list-stay-options,create-amenity}.use-case.ts
@@ -61,6 +64,7 @@ src/
 │   ├── use-cases/destinations/destination.use-cases.ts
 │   ├── use-cases/destination-categories/destination-category.use-cases.ts
 │   ├── use-cases/geo-imports/geo-import.use-cases.ts
+│   ├── use-cases/media/media.use-cases.ts
 │   ├── ports/geo-import.port.ts
 │   └── errors/application.error.ts          # use-case errors mapped to HTTP
 ├── infrastructure/
@@ -68,24 +72,25 @@ src/
 │   ├── config/env.ts                        # Zod-validated environment + JWT/Google SSO vars
 │   ├── logging/logger.ts                    # pino factory
 │   ├── destination/destination-reference.adapter.ts # Destination link resolver adapter
+│   ├── media/{s3,local}-media-storage.adapter.ts # Media object storage (S3 / local dev)
 │   ├── geo-import/geonames-importer.ts       # Streaming GeoNames importer
 │   └── database/mongoose/
 │       ├── connection.ts                    # connect/disconnect helpers
 │       ├── object-id.ts                     # ObjectId parsing/serialization helpers
 │       ├── strip-document-meta.ts            # Strip domain id/timestamps before writes
 │       ├── models/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.model.ts
-│       ├── models/{country,geo-place,geo-place-name,geo-place-relation,geo-feature-class,geo-feature-code,destination-category,destination,import-job,audit-log}.model.ts
+│       ├── models/{country,geo-place,geo-place-name,geo-place-relation,geo-feature-class,geo-feature-code,destination-category,destination,import-job,audit-log,media-folder,media-asset}.model.ts
 │       ├── mappers/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.mapper.ts
-│       ├── mappers/{geo,destination}.mapper.ts
-│       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule,geo,destination,destination-category,import-job,audit-log}.repository.ts
+│       ├── mappers/{geo,destination,media}.mapper.ts
+│       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule,geo,destination,destination-category,import-job,audit-log,media-folder,media-asset}.repository.ts
 ├── presentation/http/
 │   ├── controllers/{auth,stay,transport,activity,supply-option,user,department,designation,permission}.controller.ts
-│   ├── controllers/{geo,destination,destination-category,geo-import}.controller.ts
+│   ├── controllers/{geo,destination,destination-category,geo-import,media}.controller.ts
 │   ├── schemas/{auth,stay,transport,activity,supply-option,user,access}.schemas.ts
-│   ├── schemas/{geo,destination,geo-import}.schemas.ts
+│   ├── schemas/{geo,destination,geo-import,media}.schemas.ts
 │   ├── routes/{api,stay,transport,activity,supply-option,user,department,designation,permission}.routes.ts
-│   ├── routes/{geo,destination,destination-category,geo-import}.routes.ts
-│   ├── middlewares/{auth,error-handler,not-found}.middleware.ts
+│   ├── routes/{geo,destination,destination-category,geo-import,media}.routes.ts
+│   ├── middlewares/{auth,error-handler,not-found,media-upload}.middleware.ts
 │   └── middlewares/permission.middleware.ts
 ├── main/
 │   ├── container.ts                         # ports → adapters → use cases
@@ -156,16 +161,24 @@ middleware, the destination repositories/use cases, `GeoNamesImporter`,
 `ActivityController`, `SupplyOptionController`, `UserController`,
 `DepartmentController`, `DesignationController`, `PermissionController`,
 `GeoController`, `DestinationController`, `DestinationCategoryController`,
-`GeoImportController`), then `createApp` injects them into the API router. No
+`GeoImportController`, `MediaController`), the media storage adapter (S3 or local
+development disk), and the multipart upload middleware, then `createApp` injects
+them into the API router. No
 other layer instantiates adapters. New modules extend the container and router.
 
 ## Configuration and observability
 
 - `src/infrastructure/config/env.ts` validates `NODE_ENV`, `PORT`,
   `MONGODB_URL`, `MONGODB_DB_NAME`, `CORS_ORIGIN`, `LOG_LEVEL`, `JWT_SECRET`,
-  `JWT_EXPIRES_IN`, `GOOGLE_CLIENT_ID`, `GOOGLE_ALLOWED_DOMAIN`, and
-  `GOOGLE_ADMIN_EMAIL`. Invalid configuration fails fast at startup; production
-  rejects the built-in development `JWT_SECRET`.
+  `JWT_EXPIRES_IN`, `GOOGLE_CLIENT_ID`, `GOOGLE_ALLOWED_DOMAIN`,
+  `GOOGLE_ADMIN_EMAIL`, `GEONAMES_DATA_DIR`, and the media storage settings
+  (`MEDIA_STORAGE_DRIVER`, `MEDIA_LOCAL_DIR`, `MEDIA_LOCAL_PUBLIC_BASE_URL`,
+  `MEDIA_MAX_UPLOAD_MB`, `MEDIA_MAX_VIDEO_UPLOAD_MB`,
+  `MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS`, `AWS_REGION`, `AWS_S3_BUCKET`,
+  `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`,
+  `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_BASE_URL`, `AWS_S3_FORCE_PATH_STYLE`).
+  Invalid configuration fails fast at startup; production rejects the built-in
+  development `JWT_SECRET`.
 - `src/infrastructure/logging/logger.ts` creates pino (pretty in development).
 - `GET /health` reports service status without touching the database.
 - Errors are logged by `createErrorHandler`; responses never leak stack traces.
@@ -208,10 +221,26 @@ other layer instantiates adapters. New modules extend the container and router.
   `destination`, `categoryId`, `startLocation`, `endLocation`,
   `durationMinutes` (`240` Half Day / `480` Full Day), `description`, and
   `photos`. `npm run seed:activities-sample` upserts 13 sample activities.
-- Photo URLs (stay photos, transport `photoUrl`, and activity `photos`) are
-  stored as strings; the future media service will supply the gallery used by
-  these forms (each form currently opens a media-gallery placeholder dialog
-  instead of accepting pasted URLs).
+- Media gallery collections: `mediaFolders` (unique `nameKey`, optional
+  description, `createdBy`) and `mediaAssets` (`folderId` indexed with
+  `createdAt`, `mediaType` indexed with `createdAt`, unique storage `key`,
+  `fileName`, `url`, `mimeType`, `mediaType` (`image`/`video`), `sizeBytes`,
+  `title`, `alt`, `destinationId` indexed, `tags`, `source`
+  (`internal`/`vendor`), `createdBy`). Media type and MIME type are detected
+  from magic bytes (JPEG/PNG/WebP/GIF images; MP4/WebM/QuickTime videos).
+  Uploaded objects are stored through `MediaStoragePort`:
+  `S3MediaStorageAdapter` in production (bucket/key layout
+  `media/<folderId>/<uuid>.<ext>`) or `LocalMediaStorageAdapter` under
+  `MEDIA_LOCAL_DIR` in development when no S3 bucket is configured (served at
+  `/api/v1/media/files/...`). When S3 is active, uploads use presigned direct
+  PUT URLs (`MediaDirectUploadPort`; the backend verifies the uploaded object's
+  leading bytes and size on completion); local development uses the multipart
+  backend upload. Media routes and the frontend Media tab / picker require
+  `media.manage`.
+- Photo URLs (stay photos, transport `photoUrl`, activity `photos`, and
+  destination `images`) are still stored as strings; the media service supplies
+  the gallery and URL chosen through the shared media picker dialog in these
+  forms.
 - MongoDB collection `users` stores internal users with `firstName`,
   `lastName`, `phoneCountryCode`, `phoneNumber`, unique lowercase `email`,
   `departmentId`, `designationId`, and nullable `googleId` linked on first
@@ -288,5 +317,8 @@ archive/verify/publish/category.manage/import.manage`; backend permission
 ## Decisions
 
 See [decisions/README.md](decisions/README.md). ADR-0001 records the Clean
-Architecture layering decision and ADR-0002 records using MongoDB `_id` as the
-sole primary identifier.
+Architecture layering decision, ADR-0002 records using MongoDB `_id` as the
+sole primary identifier, ADR-0003 records the destination geo master/import/RBAC
+decision, ADR-0004 records media gallery storage on S3 with backend-proxied
+uploads (superseded by ADR-0005), and ADR-0005 records the video/metadata
+support and direct S3 uploads for large media.

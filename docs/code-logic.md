@@ -7,7 +7,13 @@ How each module works.
 ### `src/infrastructure/config/env.ts`
 
 - Schema: `NODE_ENV`, `PORT`, `MONGODB_URL`, `MONGODB_DB_NAME`, `CORS_ORIGIN`,
-  `LOG_LEVEL`.
+  `LOG_LEVEL`, JWT/Google SSO settings, `GEONAMES_DATA_DIR`, and media storage
+  settings (`MEDIA_STORAGE_DRIVER`, `MEDIA_LOCAL_DIR`,
+  `MEDIA_LOCAL_PUBLIC_BASE_URL`, `MEDIA_MAX_UPLOAD_MB`,
+  `MEDIA_MAX_VIDEO_UPLOAD_MB`, `MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS`,
+  `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+  `AWS_SESSION_TOKEN`, `AWS_S3_ENDPOINT`, `AWS_S3_PUBLIC_BASE_URL`,
+  `AWS_S3_FORCE_PATH_STYLE`).
 - `loadEnv(source?)` parses with Zod and throws
   `Invalid environment configuration: ...` on invalid values; callers let the
   process fail fast. `MONGODB_URL` must start with `mongodb://` or
@@ -683,14 +689,124 @@ designation)`.
   permission middleware factory, geo/destination/category/import use cases and
   controllers; `src/main/app.ts` passes them to `createApiRouter`.
 
+## Media gallery
+
+### Domain
+
+- `src/domain/entities/media-folder.entity.ts` — `MediaFolder` validates name
+  (trimmed 1–80 chars), derives lowercase `nameKey`, validates optional
+  description (max 500) and stores `createdBy`; `create/update/restore`; id is
+  empty until persisted.
+- `src/domain/entities/media-asset.entity.ts` — MIME constants for images
+  (`image/jpeg`, `image/png`, `image/webp`, `image/gif`) and videos
+  (`video/mp4`, `video/webm`, `video/quicktime`), `MEDIA_EXTENSIONS`,
+  `mediaTypeForMimeType`, and validation helpers (`normalizeMediaMetadata`,
+  file name/key/url/mime/size/title/alt/destinationId/tags/source). `MediaAsset`
+  stores `mediaType` (`image`/`video`), title (1–160), alt (max 160),
+  destinationId (nullable), tags (deduped case-insensitively, max 20, 1–40
+  chars, no commas), and source (`internal`/`vendor`).
+- `src/domain/services/media-type.ts` — `detectImageMimeType`,
+  `detectVideoMimeType` (ISO BMFF `ftyp` MP4/MOV brands; EBML `webm` DocType),
+  and `detectMediaType` returning `{ mimeType, mediaType }` or `null`.
+- Repository ports: `media-folder.repository.ts` (`list`, `findById`,
+  `findByName`, `save`, `delete`) and `media-asset.repository.ts` (`list` with
+  folder/q/mediaType/source/destinationId/tag/page/limit, `countByFolder`,
+  `listByFolderId`, `findById`, `save`, `delete`, `deleteByFolderId`, and
+  `listTags` aggregation).
+
+### Application
+
+- `ports/media-storage.port.ts` — `MediaStoragePort` (`uploadObject`,
+  `deleteObjects`, `publicUrl`); `ports/media-direct-upload.port.ts` —
+  `MediaDirectUploadPort` (`createUploadUrl`, `readObjectHead`,
+  `inspectObject`).
+- `dtos/media.dto.ts` / `mappers/media.mapper.ts` — folder DTO with `assetCount`;
+  asset DTO with media type, metadata, tags, source, resolved `destinationName`,
+  storage `key` and link `url`.
+- `use-cases/media/media.use-cases.ts`:
+  - `ListMediaFoldersUseCase`, `CreateMediaFolderUseCase` (unique
+    `MEDIA_FOLDER_NAME_TAKEN`), `UpdateMediaFolderUseCase`,
+    `DeleteMediaFolderUseCase` (deletes stored objects, asset docs, then folder).
+  - `ListMediaAssetsUseCase` — validates optional folder, resolves destination
+    names through `DestinationReferencePort`, returns paginated items and meta.
+  - `ListMediaTagsUseCase` — unique existing tags with usage counts (optional
+    `q` prefix filter) for upload suggestions.
+  - `CreateMediaAssetUseCase` — validates folder, buffer, magic-byte-detected
+    type, type-specific size limits, metadata/title/source, destination
+    existence (via `DestinationReferencePort`), canonical tags; generates
+    `media/<folderId>/<uuid><ext>`, uploads through storage, saves; cleans up
+    the object if persistence fails.
+  - `PresignMediaUploadUseCase` — validates folder, declared type/size,
+    metadata/destination/tags, generates key, requests a presigned PUT target
+    from `MediaDirectUploadPort`; fails `MEDIA_DIRECT_UPLOAD_UNAVAILABLE` when
+    no direct port exists.
+  - `CompleteMediaUploadUseCase` — validates folder/key ownership/fileName/
+    metadata, inspects stored object size, reads leading bytes to detect type,
+    rejects extension/type mismatches or oversized objects and deletes invalid
+    objects, then saves and returns the DTO.
+  - `UpdateMediaAssetUseCase` — loads the asset (`MEDIA_ASSET_NOT_FOUND`),
+    merges partial metadata changes with existing values, validates via
+    `normalizeMediaMetadata`, canonicalizes tags, validates/resolves the
+    destination, preserves folder/file/key/url/type/size/creator fields, and
+    returns the updated DTO.
+  - `DeleteMediaAssetUseCase` — deletes the stored object then asset document.
+
+### Infrastructure
+
+- `src/infrastructure/media/s3-media-storage.adapter.ts` —
+  `S3MediaStorageAdapter` implements both storage and direct-upload ports:
+  `PutObjectCommand`/`DeleteObjectsCommand`, presigned PUT via
+  `@aws-sdk/s3-request-presigner`, `GetObjectCommand` range read for magic
+  bytes, `HeadObjectCommand` for content type/size. `publicUrl` prefers
+  `AWS_S3_PUBLIC_BASE_URL`, then `AWS_S3_ENDPOINT` (path-style or virtual-host),
+  then `https://<bucket>.s3.<region>.amazonaws.com/<key>`. A missing bucket
+  throws `MEDIA_STORAGE_NOT_CONFIGURED`; S3 failures map to
+  `MEDIA_STORAGE_UNAVAILABLE`.
+- `src/infrastructure/media/local-media-storage.adapter.ts` — development/test
+  driver writing under `MEDIA_LOCAL_DIR` with path-escape protection; links use
+  `MEDIA_LOCAL_PUBLIC_BASE_URL` or
+  `http://localhost:<PORT>/api/v1/media/files/<key>`.
+- Models/mappers/repositories: `media-folder.model.ts` (`mediaFolders`, unique
+  `nameKey`), `media-asset.model.ts` (`mediaAssets`, unique `key`,
+  `{ folderId, createdAt }` and `{ mediaType, createdAt }` indexes,
+  `destinationId` index, metadata fields), `mappers/media.mapper.ts`,
+  `mongoose-media-folder.repository.ts`, `mongoose-media-asset.repository.ts`
+  (escaped title/fileName/alt search, mediaType/source/destination/tag filters,
+  folder counts, tags aggregation).
+
+### Presentation
+
+- `schemas/media.schemas.ts` — folder create/update bodies, id/folder params,
+  multipart metadata (`title`, `alt?`, `destinationId?`, tags from repeated or
+  comma-separated fields, `source`), presign/complete bodies, asset list query
+  filters, tag query.
+- `middlewares/media-upload.middleware.ts` —
+  `createMediaUploadMiddleware(maxBytes)` uses `multer` memory storage for a
+  single `file` field; `LIMIT_FILE_SIZE` maps to `MEDIA_ASSET_SIZE_INVALID`,
+  other multer errors to `MEDIA_UPLOAD_INVALID`.
+- `controllers/media.controller.ts` + `routes/media.routes.ts` — every route
+  requires `media.manage`: `GET /config`, `GET /tags`,
+  `POST /uploads/presign`, `POST /uploads/complete`, folder CRUD,
+  `GET /assets`, `POST /folders/:folderId/assets`, `PATCH /assets/:id`,
+  `DELETE /assets/:id`.
+- `src/main/app.ts` serves local media files cross-origin at
+  `/api/v1/media/files` when the local driver is active (with a
+  `MEDIA_FILE_NOT_FOUND` fallback); `src/main/container.ts` selects S3 or local
+  storage (explicit `MEDIA_STORAGE_DRIVER`, otherwise S3 when a bucket is
+  configured or in production, local disk in development), enables
+  `mediaDirectUpload` for S3 or injected overrides, exposes media config
+  `{ directUpload, maxImageUploadMb, maxVideoUploadMb }`, and wires the media
+  use cases, controller, and upload middleware (multipart max is the larger of
+  image/video limits).
+
 ## HTTP application
 
 ### `src/main/app.ts`
 
 - `createApp({ env, logger, container, beforeApiRoutes? })` applies middleware in
   order: helmet → CORS → JSON body parser (1 MB) → pino-http → `/health` →
-  optional `beforeApiRoutes` at `/api/v1` → `/api/v1` router → 404 → error
-  handler.
+  optional local media static route (`/api/v1/media/files`) → optional
+  `beforeApiRoutes` at `/api/v1` → `/api/v1` router → 404 → error handler.
 - `CORS_ORIGIN` accepts `*` or a comma-separated origin list.
 - The Helmet default import is cast to a middleware factory because its hybrid
   CJS/ESM declarations can resolve differently across build toolchains.
@@ -792,5 +908,16 @@ designation)`.
   category CRUD/deactivation, destination create linked/internal/update/
   duplicate/validation, workflow transitions, overview live stats, backend RBAC,
   failed import/retry rules.
+- `tests/unit/domain/media.entity.test.ts` — folder/asset validation and
+  metadata normalization, image/video format sniffing, tags/source/destination
+  validation.
+- `tests/unit/infrastructure/media-storage.test.ts` — S3 public URL variants,
+  presigned URL signing, unconfigured storage error, local adapter
+  write/delete/URL/path-escape guard.
+- `tests/integration/media.routes.test.ts` — folder CRUD/duplicates, image and
+  video multipart uploads with metadata/filters/tags/destination, tag
+  canonicalization and suggestions, metadata update (`PATCH`) validation,
+  presigned direct upload presign/complete validation and cleanup, config/local
+  direct-unavailable, delete/cascade, auth and `media.manage` RBAC.
 - `tests/support/http.ts` — test JWT helper and authed Supertest wrapper used
   by integration tests.

@@ -913,6 +913,88 @@ files are optional metadata extras; core country dump + metadata files are
 required. The importer preserves internal records, is idempotent, filters
 alternate names to the imported country, and never auto-publishes destinations.
 
+## Media gallery
+
+All Media APIs require the Bearer token and backend permission `media.manage`
+(missing permission → `403 PERMISSION_DENIED`).
+
+Supported media are detected automatically from file magic bytes:
+
+| Kind  | MIME types                                           | Default max size                     |
+| ----- | ---------------------------------------------------- | ------------------------------------ |
+| Image | `image/jpeg`, `image/png`, `image/webp`, `image/gif` | `MEDIA_MAX_UPLOAD_MB` (15 MB)        |
+| Video | `video/mp4`, `video/webm`, `video/quicktime`         | `MEDIA_MAX_VIDEO_UPLOAD_MB` (200 MB) |
+
+`MediaAsset` fields: `id`, `folderId`, `fileName`, `key`, `url`, `mimeType`,
+`mediaType` (`image` | `video`), `sizeBytes`, `title`, `alt`, `destinationId`,
+`destinationName`, `tags`, `source` (`internal` | `vendor`), `createdBy`,
+`createdAt`, `updatedAt`. `url` is the S3/CDN link in production or the local
+development media link (`http://localhost:<PORT>/api/v1/media/files/...`).
+
+### Configuration and tags
+
+- `GET /media/config` — returns `{ data: { directUpload, maxImageUploadMb,
+maxVideoUploadMb } }`. `directUpload` is true when S3 storage is active; the
+  frontend then uploads with presigned S3 PUTs, otherwise multipart uploads.
+- `GET /media/tags` — optional `q` prefix filter; returns
+  `{ data: [{ name, assetCount }] }` for upload tag suggestions. Tags are
+  case-insensitively canonicalized on upload so duplicates are not created.
+
+### Folders
+
+- `GET /media/folders` — `{ data: [{ id, name, description, assetCount,
+createdAt, updatedAt }] }` sorted by name.
+- `POST /media/folders` — body `{ name, description? }`; `201 { data }`;
+  duplicate case-insensitive name → `409 MEDIA_FOLDER_NAME_TAKEN`; invalid name
+  → `400 VALIDATION_ERROR` / `MEDIA_FOLDER_NAME_INVALID`.
+- `PATCH /media/folders/:id` — partial `{ name?, description? }`; `200 { data }`;
+  unknown → `404 MEDIA_FOLDER_NOT_FOUND`; duplicate →
+  `409 MEDIA_FOLDER_NAME_TAKEN`.
+- `DELETE /media/folders/:id` — deletes the folder, its assets, and their stored
+  objects; returns `{ data: { id } }`; unknown → `404 MEDIA_FOLDER_NOT_FOUND`.
+
+### Assets
+
+- `GET /media/assets` — query `folderId?`, `q?` (title/fileName/alt search, max
+  120), `mediaType?` (`image` | `video`), `source?` (`internal` | `vendor`),
+  `destinationId?`, `tag?`, `page` (≥1 default 1), `limit` (1–100 default 24);
+  returns `{ data: MediaAsset[], meta: { page, limit, total, totalPages } }`
+  newest first; unknown folder → `404 MEDIA_FOLDER_NOT_FOUND`.
+- `POST /media/folders/:folderId/assets` — multipart upload used for local
+  storage; fields `file` (required), `title` (required, 1–160), `alt?`,
+  `destinationId?`, `source` (`internal` | `vendor`, default `internal`), and
+  `tags` (repeated fields or comma-separated). `201 { data: MediaAsset }`.
+  Errors: `404 MEDIA_FOLDER_NOT_FOUND`, `400 MEDIA_UPLOAD_INVALID`,
+  `400 MEDIA_ASSET_SIZE_INVALID`, `400 MEDIA_ASSET_TYPE_INVALID`,
+  `400 MEDIA_ASSET_TITLE_INVALID`, `400 MEDIA_ASSET_DESTINATION_INVALID`,
+  `400 MEDIA_ASSET_TAG_INVALID` / `MEDIA_ASSET_TAGS_INVALID`,
+  `400 MEDIA_ASSET_SOURCE_INVALID`, `503 MEDIA_STORAGE_NOT_CONFIGURED` /
+  `MEDIA_STORAGE_UNAVAILABLE`.
+- `POST /media/uploads/presign` — S3 direct upload step 1 (JSON body)
+  `{ folderId, fileName, contentType, sizeBytes, title, alt?, destinationId?,
+tags?, source }`; returns `{ data: { uploadUrl, method: "PUT", headers:
+{ "Content-Type": contentType }, key, expiresInSeconds } }`. Validates
+  folder, media type/size, metadata, destination, and tags. Local storage →
+  `503 MEDIA_DIRECT_UPLOAD_UNAVAILABLE`.
+- `POST /media/uploads/complete` — S3 direct upload step 2 (JSON body)
+  `{ folderId, key, fileName, title, alt?, destinationId?, tags?, source }`;
+  verifies the uploaded object exists, sniffs its leading bytes to confirm
+  image/video type and extension, checks size, then persists and returns
+  `201 { data: MediaAsset }`. Invalid or mismatched objects are deleted.
+  Errors include `400 MEDIA_UPLOAD_OBJECT_NOT_FOUND`,
+  `400 MEDIA_ASSET_TYPE_INVALID`, `400 MEDIA_ASSET_SIZE_INVALID`,
+  `400 MEDIA_ASSET_KEY_INVALID`.
+- `PATCH /media/assets/:id` — body `{ title?, alt?, destinationId?, tags?,
+source? }` (explicit `destinationId: null` clears the destination; empty
+  `alt` clears alt text); returns `200 { data: MediaAsset }` with updated
+  metadata, canonical tags, and resolved `destinationName`. Unknown →
+  `404 MEDIA_ASSET_NOT_FOUND`; invalid destination →
+  `400 MEDIA_ASSET_DESTINATION_INVALID`; invalid fields →
+  `400 VALIDATION_ERROR` / `MEDIA_ASSET_TITLE_INVALID` /
+  `MEDIA_ASSET_TAG_INVALID`.
+- `DELETE /media/assets/:id` — deletes the stored object and metadata; returns
+  `{ data: { id } }`; unknown → `404 MEDIA_ASSET_NOT_FOUND`.
+
 ## Error envelope
 
 All errors return JSON:

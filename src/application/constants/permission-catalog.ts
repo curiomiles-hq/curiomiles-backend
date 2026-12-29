@@ -33,6 +33,12 @@ export const PERMISSION_CATALOG: PermissionCatalogItem[] = [
     description: 'See the Supply Options tab under Supply.',
   },
   {
+    key: 'media.manage',
+    label: 'Media',
+    group: 'tab',
+    description: 'See the Media tab, create folders, upload images, and select media in forms.',
+  },
+  {
     key: 'destination.read',
     label: 'Destination',
     group: 'tab',

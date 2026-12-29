@@ -8,6 +8,7 @@ import type { DestinationCategoryController } from '../controllers/destination-c
 import type { DestinationController } from '../controllers/destination.controller.js';
 import type { GeoImportController } from '../controllers/geo-import.controller.js';
 import type { GeoController } from '../controllers/geo.controller.js';
+import type { MediaController } from '../controllers/media.controller.js';
 import type { PermissionController } from '../controllers/permission.controller.js';
 import type { StayController } from '../controllers/stay.controller.js';
 import type { SupplyOptionController } from '../controllers/supply-option.controller.js';
@@ -20,6 +21,7 @@ import { createDestinationCategoryRouter } from './destination-category.routes.j
 import { createDestinationRouter } from './destination.routes.js';
 import { createGeoImportRouter } from './geo-import.routes.js';
 import { createGeoRouter, type PermissionMiddlewareFactory } from './geo.routes.js';
+import { createMediaRouter } from './media.routes.js';
 import { createPermissionRouter } from './permission.routes.js';
 import { createStayRouter } from './stay.routes.js';
 import { createSupplyOptionRouter } from './supply-option.routes.js';
@@ -36,6 +38,8 @@ export interface ApiRouterDependencies {
   destinationController: DestinationController;
   geoController: GeoController;
   geoImportController: GeoImportController;
+  mediaController: MediaController;
+  mediaUploadMiddleware: RequestHandler;
   permissionController: PermissionController;
   requirePermission: (permission: PermissionKey) => RequestHandler;
   stayController: StayController;
@@ -54,6 +58,8 @@ export function createApiRouter({
   destinationController,
   geoController,
   geoImportController,
+  mediaController,
+  mediaUploadMiddleware,
   permissionController,
   requirePermission,
   stayController,
@@ -78,6 +84,7 @@ export function createApiRouter({
   router.use('/supply/stays', createStayRouter(stayController));
   router.use('/supply/transports', createTransportRouter(transportController));
   router.use('/geo', createGeoRouter(geoController, permission));
+  router.use('/media', createMediaRouter(mediaController, permission, mediaUploadMiddleware));
   router.use('/destinations', createDestinationRouter(destinationController, permission));
   router.use(
     '/destination-categories',

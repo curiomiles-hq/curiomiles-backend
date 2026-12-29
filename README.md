@@ -271,6 +271,20 @@ SUPPLY_OPTION_IN_USE` when referenced).
   - All destination routes enforce backend RBAC permissions (see
     `docs/api.md` / `docs/business-rules.md`); map uses Leaflet + OSM in the
     frontend with no API key required.
+- Media gallery (`media.manage` permission):
+  - `GET /media/config` → `{ directUpload, maxImageUploadMb, maxVideoUploadMb }`;
+    `GET /media/tags?q=` → existing tag suggestions with usage counts.
+  - `GET/POST /media/folders`, `PATCH/DELETE /media/folders/:id` → manage
+    folders; responses include `assetCount`.
+  - `GET /media/assets` (`folderId`, `q`, `mediaType` `image|video`, `source`,
+    `destinationId`, `tag`, `page`, `limit`) → paginated images and videos with
+    title, alt text, destination, tags, and source.
+  - `POST /media/folders/:folderId/assets` (multipart `file`, `title`, optional
+    `alt`, `destinationId`, `tags`, `source`) → local-storage upload path.
+  - `POST /media/uploads/presign` + `POST /media/uploads/complete` → presigned
+    direct S3 upload path used when S3 storage is configured; supports large
+    videos and returns the S3 link `url`.
+  - `DELETE /media/assets/:id` → deletes the stored object and metadata.
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 
@@ -290,7 +304,28 @@ requests.
 2. Set `MONGODB_URL`, `MONGODB_DB_NAME`, and `CORS_ORIGIN` in Project Settings →
    Environment Variables.
 3. Allow Vercel's egress in MongoDB Atlas Network Access.
-4. Redeploy after env changes.
+4. Configure media storage on S3: set `MEDIA_STORAGE_DRIVER=s3` (or leave it
+   unset with `AWS_S3_BUCKET` set), `AWS_REGION`, `AWS_S3_BUCKET`,
+   `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`, plus optional
+   `AWS_S3_PUBLIC_BASE_URL` (CDN), `AWS_S3_ENDPOINT`,
+   `AWS_S3_FORCE_PATH_STYLE`, `MEDIA_MAX_UPLOAD_MB` (images, default 15),
+   `MEDIA_MAX_VIDEO_UPLOAD_MB` (videos, default 200), and
+   `MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS` (default 900). The bucket/CDN must
+   allow public reads for `media/*` objects so returned links load, and the IAM
+   user needs `s3:PutObject` and `s3:DeleteObject` on
+   `arn:aws:s3:::<bucket>/media/*`. Add a bucket CORS rule allowing `PUT` from
+   the internal frontend origin(s) with `AllowedHeaders: ["Content-Type"]`, for
+   example: `[{"AllowedOrigins":["https://<frontend-domain>","http://localhost:5173"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"],"MaxAgeSeconds":3600}]`.
+5. When S3 is configured, the frontend uploads images and videos directly to S3
+   with presigned `PUT` URLs, so Vercel's 4.5 MB request body limit does not
+   apply to media uploads; `POST /media/uploads/complete` verifies the uploaded
+   object's leading bytes and size. Local development without AWS variables
+   uses the backend multipart endpoint and local disk under `.media/`, served
+   from `/api/v1/media/files`.
+6. Grant `media.manage` to the relevant departments/designations in Access
+   Control → Permissions (or re-run `npm run seed:users-sample` locally to give
+   the Founder designation every permission key).
+7. Redeploy after env changes.
 
 `src/main/server.ts` remains the long-running entry for local development and
 container hosting.

@@ -734,7 +734,10 @@ designation)`.
   - `CreateMediaAssetUseCase` — validates folder, buffer, magic-byte-detected
     type, type-specific size limits, metadata/title/source, destination
     existence (via `DestinationReferencePort`), canonical tags; generates
-    `media/<folderId>/<uuid><ext>`, uploads through storage, saves; cleans up
+    `website-database-store/media-service/{name}-{folderId}/{imageName}-{assetId}<ext>`
+    (`MEDIA_STORAGE_PREFIX`, `buildMediaFolderKeyPrefix`, `buildMediaObjectKey`;
+    asset id is pre-allocated via `MediaAssetRepository.generateId`/`insert`),
+    uploads through storage, saves; cleans up
     the object if persistence fails.
   - `PresignMediaUploadUseCase` — validates folder, declared type/size,
     metadata/destination/tags, generates key, requests a presigned PUT target

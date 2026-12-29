@@ -376,7 +376,11 @@ describe('Media gallery HTTP API', () => {
       tags: ['Beach', 'Sunny'],
       source: 'vendor',
     });
-    expect(image.key).toMatch(new RegExp(`^media/${folder.id}/[a-f0-9-]+\\.png$`));
+    expect(image.key).toMatch(
+      new RegExp(
+        `^website-database-store/media-service/Stay-Photos-${folder.id}/Beach-view-[a-f0-9]{24}\\.png$`,
+      ),
+    );
     expect(image.url).toBe(`https://media.test/${image.key}`);
 
     const storedImage = storage.objects.get(image.key);
@@ -709,7 +713,11 @@ describe('Media gallery HTTP API', () => {
       headers: { 'Content-Type': 'image/png' },
       expiresInSeconds: 900,
     });
-    expect(imageTicket.key).toMatch(new RegExp(`^media/${folder.id}/[a-f0-9-]+\\.png$`));
+    expect(imageTicket.key).toMatch(
+      new RegExp(
+        `^website-database-store/media-service/Direct-Uploads-${folder.id}/Direct-image-[a-f0-9]{24}\\.png$`,
+      ),
+    );
     expect(imageTicket.uploadUrl).toBe(`https://upload.test/${imageTicket.key}?signature=test`);
     expect(storage.uploadUrlRequests.at(-1)).toEqual({
       key: imageTicket.key,

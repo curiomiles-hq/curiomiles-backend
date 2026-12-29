@@ -230,7 +230,9 @@ other layer instantiates adapters. New modules extend the container and router.
   from magic bytes (JPEG/PNG/WebP/GIF images; MP4/WebM/QuickTime videos).
   Uploaded objects are stored through `MediaStoragePort`:
   `S3MediaStorageAdapter` in production (bucket/key layout
-  `media/<folderId>/<uuid>.<ext>`) or `LocalMediaStorageAdapter` under
+  `website-database-store/media-service/{name}-{folderId}/{imageName}-{assetId}.{ext}`;
+  legacy `media/<folderId>/...`
+  objects remain readable) or `LocalMediaStorageAdapter` under
   `MEDIA_LOCAL_DIR` in development when no S3 bucket is configured (served at
   `/api/v1/media/files/...`). When S3 is active, uploads use presigned direct
   PUT URLs (`MediaDirectUploadPort`; the backend verifies the uploaded object's
@@ -321,4 +323,5 @@ Architecture layering decision, ADR-0002 records using MongoDB `_id` as the
 sole primary identifier, ADR-0003 records the destination geo master/import/RBAC
 decision, ADR-0004 records media gallery storage on S3 with backend-proxied
 uploads (superseded by ADR-0005), and ADR-0005 records the video/metadata
-support and direct S3 uploads for large media.
+support and direct S3 uploads for large media; ADR-0006 records the
+`website-database-store/media-service/` key layout under the S3 bucket.

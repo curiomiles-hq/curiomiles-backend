@@ -57,6 +57,11 @@ export class S3MediaStorageAdapter implements MediaStoragePort, MediaDirectUploa
     const endpoint = config.endpoint || undefined;
     this.client = new S3Client({
       region: config.region,
+      // Presigned PUT URLs are sent by browsers with the real payload; the SDK's
+      // default flexible-checksums mode computes a checksum over an empty body
+      // while signing, producing x-amz-checksum-* parameters that fail uploads.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
       ...(endpoint ? { endpoint, forcePathStyle: config.forcePathStyle } : {}),
       ...(config.accessKeyId && config.secretAccessKey
         ? {

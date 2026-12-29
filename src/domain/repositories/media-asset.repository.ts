@@ -26,6 +26,8 @@ export interface MediaAssetRepository {
   countByFolder(): Promise<Map<string, number>>;
   listByFolderId(folderId: string): Promise<MediaAsset[]>;
   findById(id: string): Promise<MediaAsset | null>;
+  generateId(): string;
+  insert(asset: MediaAsset): Promise<MediaAsset>;
   save(asset: MediaAsset): Promise<MediaAsset>;
   delete(id: string): Promise<void>;
   deleteByFolderId(folderId: string): Promise<void>;

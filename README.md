@@ -311,9 +311,10 @@ requests.
    `AWS_S3_FORCE_PATH_STYLE`, `MEDIA_MAX_UPLOAD_MB` (images, default 15),
    `MEDIA_MAX_VIDEO_UPLOAD_MB` (videos, default 200), and
    `MEDIA_UPLOAD_URL_EXPIRES_IN_SECONDS` (default 900). The bucket/CDN must
-   allow public reads for `media/*` objects so returned links load, and the IAM
-   user needs `s3:PutObject` and `s3:DeleteObject` on
-   `arn:aws:s3:::<bucket>/media/*`. Add a bucket CORS rule allowing `PUT` from
+   allow public reads for `website-database-store/*` objects so returned links load
+   (keep `media/*` readable for legacy objects uploaded before the key-prefix
+   change), and the IAM user needs `s3:PutObject` and `s3:DeleteObject` on
+   `arn:aws:s3:::<bucket>/website-database-store/*` (and legacy `media/*`). Add a bucket CORS rule allowing `PUT` from
    the internal frontend origin(s) with `AllowedHeaders: ["Content-Type"]`, for
    example: `[{"AllowedOrigins":["https://<frontend-domain>","http://localhost:5173"],"AllowedMethods":["PUT"],"AllowedHeaders":["Content-Type"],"MaxAgeSeconds":3600}]`.
 5. When S3 is configured, the frontend uploads images and videos directly to S3

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   ConflictError,
   NotFoundError,
@@ -8,6 +7,9 @@ import {
 import { DomainError } from '../../../domain/errors/domain.error.js';
 import {
   MEDIA_EXTENSIONS,
+  MEDIA_STORAGE_PREFIX,
+  MEDIA_STORAGE_SERVICE_FOLDER,
+  buildMediaObjectKey,
   MediaAsset,
   mediaTypeForMimeType,
   normalizeMediaFileName,
@@ -292,7 +294,14 @@ export class CreateMediaAssetUseCase {
       this.maxVideoBytes,
     );
     const resolved = await resolveMediaMetadata(this.assets, this.destinationReferences, input);
-    const key = `media/${folder.id}/${randomUUID()}${MEDIA_EXTENSIONS[detected.mimeType]}`;
+    const assetId = this.assets.generateId();
+    const key = buildMediaObjectKey({
+      folder: folder.toProps(),
+      title: resolved.metadata.title,
+      fileName: input.fileName,
+      assetId,
+      mimeType: detected.mimeType,
+    });
     const url = this.storage.publicUrl(key);
     const asset = MediaAsset.create(
       {
@@ -305,6 +314,7 @@ export class CreateMediaAssetUseCase {
         ...resolved.metadata,
       },
       actorId,
+      assetId,
     );
     await this.storage.uploadObject({
       key,
@@ -312,7 +322,7 @@ export class CreateMediaAssetUseCase {
       contentType: detected.mimeType,
     });
     try {
-      const saved = await this.assets.save(asset);
+      const saved = await this.assets.insert(asset);
       return toMediaAssetDTO(saved, resolved.destinationName);
     } catch (error) {
       await this.storage.deleteObjects([key]).catch(() => undefined);
@@ -368,8 +378,15 @@ export class PresignMediaUploadUseCase {
     const sizeBytes = normalizeMediaSize(input.sizeBytes);
     assertWithinLimit(mediaType, sizeBytes, this.maxImageBytes, this.maxVideoBytes);
     normalizeMediaFileName(input.fileName);
-    await resolveMediaMetadata(this.assets, this.destinationReferences, input);
-    const key = `media/${folder.id}/${randomUUID()}${MEDIA_EXTENSIONS[mimeType]}`;
+    const resolved = await resolveMediaMetadata(this.assets, this.destinationReferences, input);
+    const assetId = this.assets.generateId();
+    const key = buildMediaObjectKey({
+      folder: folder.toProps(),
+      title: resolved.metadata.title,
+      fileName: input.fileName,
+      assetId,
+      mimeType,
+    });
     const target = await this.directUpload.createUploadUrl({
       key,
       contentType: mimeType,
@@ -419,9 +436,19 @@ export class CompleteMediaUploadUseCase {
       throw new NotFoundError('Media folder not found.', 'MEDIA_FOLDER_NOT_FOUND');
     }
     const key = normalizeMediaKey(input.key);
-    if (!key.startsWith(`media/${folder.id}/`)) {
+    const keySegments = key.split('/');
+    const keyFileName = keySegments[3] ?? '';
+    const assetIdMatch = keyFileName.match(/-([a-f0-9]{24})\.[a-z0-9]+$/);
+    if (
+      keySegments.length !== 4 ||
+      keySegments[0] !== MEDIA_STORAGE_PREFIX ||
+      keySegments[1] !== MEDIA_STORAGE_SERVICE_FOLDER ||
+      !keySegments[2]?.endsWith(`-${folder.id}`) ||
+      !assetIdMatch?.[1]
+    ) {
       throw new DomainError('Media storage key is invalid.', 'MEDIA_ASSET_KEY_INVALID');
     }
+    const assetId = assetIdMatch[1];
     const fileName = normalizeMediaFileName(input.fileName);
     const resolved = await resolveMediaMetadata(this.assets, this.destinationReferences, input);
     const info = await this.directUpload.inspectObject(key);
@@ -466,8 +493,9 @@ export class CompleteMediaUploadUseCase {
           ...resolved.metadata,
         },
         actorId,
+        assetId,
       );
-      const saved = await this.assets.save(asset);
+      const saved = await this.assets.insert(asset);
       return toMediaAssetDTO(saved, resolved.destinationName);
     } catch (error) {
       await cleanup();

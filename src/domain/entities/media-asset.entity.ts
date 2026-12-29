@@ -19,6 +19,43 @@ export type MediaType = 'image' | 'video';
 export const MEDIA_SOURCES = ['internal', 'vendor'] as const;
 export type MediaSource = (typeof MEDIA_SOURCES)[number];
 
+export const MEDIA_STORAGE_PREFIX = 'website-database-store';
+export const MEDIA_STORAGE_SERVICE_FOLDER = 'media-service';
+
+export function sanitizeMediaStorageName(value: string, fallback: string): string {
+  return (
+    Array.from(value.trim())
+      .map((character) => {
+        const code = character.charCodeAt(0);
+        if (code < 0x20 || code === 0x7f) return '';
+        if (character === '/' || character === '\\') return '-';
+        return character;
+      })
+      .join('')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80) || fallback
+  );
+}
+
+export function buildMediaFolderKeyPrefix(folder: { id: string; name: string }): string {
+  const safeName = sanitizeMediaStorageName(folder.name, 'folder');
+  return `${MEDIA_STORAGE_PREFIX}/${MEDIA_STORAGE_SERVICE_FOLDER}/${safeName}-${folder.id}`;
+}
+
+export function buildMediaObjectKey(input: {
+  folder: { id: string; name: string };
+  title: string;
+  fileName?: string;
+  assetId: string;
+  mimeType: MediaMimeType;
+}): string {
+  const fallbackName = (input.fileName ?? '').replace(/\.[^.]+$/, '').trim() || 'media';
+  const safeName = sanitizeMediaStorageName(input.title || fallbackName, 'media');
+  return `${buildMediaFolderKeyPrefix(input.folder)}/${safeName}-${input.assetId}${MEDIA_EXTENSIONS[input.mimeType]}`;
+}
+
 export const MEDIA_EXTENSIONS: Record<MediaMimeType, string> = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
@@ -120,7 +157,7 @@ export function normalizeMediaKey(value: unknown): string {
   if (
     key.length < 1 ||
     key.length > 500 ||
-    !key.startsWith('media/') ||
+    !key.startsWith(`${MEDIA_STORAGE_PREFIX}/`) ||
     key.includes('..') ||
     key.includes('\\')
   ) {
@@ -239,12 +276,12 @@ export function normalizeMediaMetadata(input: MediaMetadataInput): MediaMetadata
 export class MediaAsset {
   private constructor(private readonly props: MediaAssetProps) {}
 
-  static create(input: MediaAssetInput, actorId: string): MediaAsset {
+  static create(input: MediaAssetInput, actorId: string, id = ''): MediaAsset {
     const mimeType = normalizeMediaMimeType(input.mimeType);
     const metadata = normalizeMediaMetadata(input);
     const now = new Date().toISOString();
     return new MediaAsset({
-      id: '',
+      id,
       folderId: normalizeMediaFolderId(input.folderId),
       fileName: normalizeMediaFileName(input.fileName),
       key: normalizeMediaKey(input.key),

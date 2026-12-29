@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   MEDIA_EXTENSIONS,
   MediaAsset,
+  buildMediaFolderKeyPrefix,
+  buildMediaObjectKey,
   mediaTypeForMimeType,
 } from '../../../src/domain/entities/media-asset.entity.js';
 import { MediaFolder } from '../../../src/domain/entities/media-folder.entity.js';
@@ -72,8 +74,8 @@ describe('MediaAsset entity', () => {
     return {
       folderId: 'folder-1',
       fileName: 'photo.png',
-      key: 'media/folder-1/asset.png',
-      url: 'https://bucket.s3.ap-south-1.amazonaws.com/media/folder-1/asset.png',
+      key: 'website-database-store/media-service/folder-1/asset.png',
+      url: 'https://bucket.s3.ap-south-1.amazonaws.com/website-database-store/media-service/folder-1/asset.png',
       mimeType: 'image/png',
       sizeBytes: 1024,
       title: ' Beach view ',
@@ -106,8 +108,8 @@ describe('MediaAsset entity', () => {
     const video = MediaAsset.create(
       makeInput({
         fileName: 'clip.mp4',
-        key: 'media/folder-1/clip.mp4',
-        url: 'https://media.test/media/folder-1/clip.mp4',
+        key: 'website-database-store/media-service/folder-1/clip.mp4',
+        url: 'https://media.test/website-database-store/media-service/folder-1/clip.mp4',
         mimeType: 'video/mp4',
         source: 'internal',
         destinationId: null,
@@ -198,7 +200,10 @@ describe('MediaAsset entity', () => {
       MediaAsset.create(makeInput({ key: 'other/folder/file.png' }) as never, 'actor'),
     ).toThrowError(/storage key/);
     expect(() =>
-      MediaAsset.create(makeInput({ key: 'media/../secret' }) as never, 'actor'),
+      MediaAsset.create(makeInput({ key: 'media/folder-1/file.png' }) as never, 'actor'),
+    ).toThrowError(/storage key/);
+    expect(() =>
+      MediaAsset.create(makeInput({ key: 'website-database-store/../secret' }) as never, 'actor'),
     ).toThrowError(/storage key/);
     expect(() =>
       MediaAsset.create(makeInput({ url: 'ftp://example.com/a.png' }) as never, 'actor'),
@@ -233,6 +238,45 @@ describe('MediaAsset entity', () => {
         'actor',
       ),
     ).toThrowError(/At most 20 tags/);
+  });
+});
+
+describe('buildMediaFolderKeyPrefix', () => {
+  it('builds a website-database-store prefix using the folder name and id (BR-025)', () => {
+    expect(buildMediaFolderKeyPrefix({ id: '6b333ce07d36767c851783d0', name: 'Test' })).toBe(
+      'website-database-store/media-service/Test-6b333ce07d36767c851783d0',
+    );
+    expect(
+      buildMediaFolderKeyPrefix({ id: '6b333ce07d36767c851783d0', name: ' Stay Photos ' }),
+    ).toBe('website-database-store/media-service/Stay-Photos-6b333ce07d36767c851783d0');
+    expect(buildMediaFolderKeyPrefix({ id: '6b333ce07d36767c851783d0', name: 'A/B Name' })).toBe(
+      'website-database-store/media-service/A-B-Name-6b333ce07d36767c851783d0',
+    );
+  });
+
+  it('builds object keys using the sanitized title and asset id (BR-025)', () => {
+    expect(
+      buildMediaObjectKey({
+        folder: { id: 'folder-1', name: 'Stay Photos' },
+        title: ' Mountain sunrise ',
+        fileName: 'gradient.webp',
+        assetId: '6b333ce07d36767c851783d0',
+        mimeType: 'image/webp',
+      }),
+    ).toBe(
+      'website-database-store/media-service/Stay-Photos-folder-1/Mountain-sunrise-6b333ce07d36767c851783d0.webp',
+    );
+    expect(
+      buildMediaObjectKey({
+        folder: { id: 'folder-1', name: 'Videos' },
+        title: '',
+        fileName: 'tour.webm',
+        assetId: '6b333ce07d36767c851783d1',
+        mimeType: 'video/webm',
+      }),
+    ).toBe(
+      'website-database-store/media-service/Videos-folder-1/tour-6b333ce07d36767c851783d1.webm',
+    );
   });
 });
 

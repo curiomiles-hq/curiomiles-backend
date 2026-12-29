@@ -1,4 +1,4 @@
-import type { PipelineStage } from 'mongoose';
+import { Types, type PipelineStage } from 'mongoose';
 import type { MediaAsset } from '../../../../domain/entities/media-asset.entity.js';
 import type {
   MediaAssetListFilter,
@@ -81,6 +81,21 @@ export class MongooseMediaAssetRepository implements MediaAssetRepository {
     if (!objectId) return null;
     const doc = await MediaAssetModel.findById(objectId).lean<MediaAssetRecord | null>();
     return doc ? toMediaAssetEntity(doc) : null;
+  }
+
+  generateId(): string {
+    return new Types.ObjectId().toHexString();
+  }
+
+  async insert(asset: MediaAsset): Promise<MediaAsset> {
+    const props = asset.toProps();
+    const objectId = parseObjectId(props.id);
+    if (!objectId) {
+      throw new Error(`Invalid media asset id: ${props.id}`);
+    }
+    const fields = stripDocumentMeta(props);
+    const created = await MediaAssetModel.create({ _id: objectId, ...fields });
+    return toMediaAssetEntity(created.toObject() as unknown as MediaAssetRecord);
   }
 
   async save(asset: MediaAsset): Promise<MediaAsset> {

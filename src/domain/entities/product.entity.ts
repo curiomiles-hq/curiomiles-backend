@@ -1,4 +1,16 @@
 import { DomainError } from '../errors/domain.error.js';
+import {
+  cloneProductItinerary,
+  normalizeProductItinerary,
+  type ProductItinerary,
+  type ProductItineraryInput,
+} from './product-itinerary.entity.js';
+import {
+  cloneProductInclusionExclusionFaq,
+  normalizeProductInclusionExclusionFaq,
+  type ProductInclusionExclusionFaq,
+  type ProductInclusionExclusionFaqInput,
+} from './product-inclusion-exclusion-faq.entity.js';
 
 export const PRODUCT_OPERATED_BY = ['in_house', 'partner', 'dmc'] as const;
 export type ProductOperatedBy = (typeof PRODUCT_OPERATED_BY)[number];
@@ -71,6 +83,8 @@ export interface ProductProps {
   metaDescription: string;
   vibeTitle: string;
   packages: ProductPackage[];
+  itinerary: ProductItinerary | null;
+  inclusionExclusionFaq: ProductInclusionExclusionFaq | null;
   activityRatings: ProductActivityRating[];
   createdBy: string;
   updatedBy: string;
@@ -105,6 +119,8 @@ export interface ProductInput {
   metaDescription?: string;
   vibeTitle?: string;
   packages?: ProductPackageInput[];
+  itinerary?: ProductItineraryInput;
+  inclusionExclusionFaq?: ProductInclusionExclusionFaqInput;
   activityRatings?: Array<{ categoryId: string; stars: number }>;
 }
 
@@ -119,7 +135,13 @@ type NormalizedProductInput = Omit<
   | 'createdAt'
   | 'updatedAt'
   | 'packages'
-> & { packages?: ProductPackage[] };
+  | 'itinerary'
+  | 'inclusionExclusionFaq'
+> & {
+  packages?: ProductPackage[];
+  itinerary?: ProductItinerary;
+  inclusionExclusionFaq?: ProductInclusionExclusionFaq;
+};
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -442,6 +464,12 @@ function normalizeProductInput(input: ProductInput): NormalizedProductInput {
       : normalizeText(input.vibeTitle, 160, 'PRODUCT_VIBE_TITLE_INVALID', 'Vibe title', true);
 
   const packages = input.packages === undefined ? undefined : normalizePackages(input.packages);
+  const itinerary =
+    input.itinerary === undefined ? undefined : normalizeProductItinerary(input.itinerary);
+  const inclusionExclusionFaq =
+    input.inclusionExclusionFaq === undefined
+      ? undefined
+      : normalizeProductInclusionExclusionFaq(input.inclusionExclusionFaq);
 
   const productCodeData = normalizeProductCode(input.productCode);
   const activityRatings = normalizeActivityRatings(input.activityRatings);
@@ -473,6 +501,8 @@ function normalizeProductInput(input: ProductInput): NormalizedProductInput {
     metaDescription,
     vibeTitle,
     packages,
+    itinerary,
+    inclusionExclusionFaq,
     activityRatings,
   };
 }
@@ -482,12 +512,14 @@ export class Product {
 
   static create(input: ProductInput, actorId: string): Product {
     const normalized = normalizeProductInput(input);
-    const { packages, ...fields } = normalized;
+    const { packages, itinerary, inclusionExclusionFaq, ...fields } = normalized;
     const now = new Date().toISOString();
     return new Product({
       id: '',
       ...fields,
       packages: packages ?? [],
+      itinerary: itinerary ?? null,
+      inclusionExclusionFaq: inclusionExclusionFaq ?? null,
       lifecycle: 'draft',
       createdBy: actorId,
       updatedBy: actorId,
@@ -500,11 +532,13 @@ export class Product {
 
   static update(existing: ProductProps, input: ProductInput, actorId: string): Product {
     const normalized = normalizeProductInput(input);
-    const { packages, ...fields } = normalized;
+    const { packages, itinerary, inclusionExclusionFaq, ...fields } = normalized;
     return new Product({
       ...existing,
       ...fields,
       packages: packages ?? existing.packages,
+      itinerary: itinerary ?? existing.itinerary,
+      inclusionExclusionFaq: inclusionExclusionFaq ?? existing.inclusionExclusionFaq,
       lifecycle: existing.lifecycle,
       createdBy: existing.createdBy,
       updatedBy: actorId,
@@ -525,6 +559,34 @@ export class Product {
     });
   }
 
+  static updateItinerary(
+    existing: ProductProps,
+    itineraryInput: unknown,
+    actorId: string,
+  ): Product {
+    const itinerary = normalizeProductItinerary(itineraryInput);
+    return new Product({
+      ...existing,
+      itinerary,
+      updatedBy: actorId,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  static updateInclusionExclusionFaq(
+    existing: ProductProps,
+    input: unknown,
+    actorId: string,
+  ): Product {
+    const inclusionExclusionFaq = normalizeProductInclusionExclusionFaq(input);
+    return new Product({
+      ...existing,
+      inclusionExclusionFaq,
+      updatedBy: actorId,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   static publish(existing: ProductProps, actorId: string): Product {
     if (existing.lifecycle === 'published') {
       throw new DomainError('Product is already published.', 'PRODUCT_LIFECYCLE_INVALID');
@@ -534,6 +596,9 @@ export class Product {
         'Select at least one package tier before publishing.',
         'PRODUCT_PACKAGES_REQUIRED',
       );
+    }
+    if (!existing.itinerary) {
+      throw new DomainError('Save an itinerary before publishing.', 'PRODUCT_ITINERARY_REQUIRED');
     }
     const now = new Date().toISOString();
     return new Product({
@@ -553,6 +618,10 @@ export class Product {
       audienceIds: [...props.audienceIds],
       themeIds: [...props.themeIds],
       packages: props.packages.map((pkg) => ({ ...pkg })),
+      itinerary: props.itinerary ? cloneProductItinerary(props.itinerary) : null,
+      inclusionExclusionFaq: props.inclusionExclusionFaq
+        ? cloneProductInclusionExclusionFaq(props.inclusionExclusionFaq)
+        : null,
       activityRatings: props.activityRatings.map((rating) => ({ ...rating })),
     });
   }
@@ -568,6 +637,10 @@ export class Product {
       audienceIds: [...this.props.audienceIds],
       themeIds: [...this.props.themeIds],
       packages: this.props.packages.map((pkg) => ({ ...pkg })),
+      itinerary: this.props.itinerary ? cloneProductItinerary(this.props.itinerary) : null,
+      inclusionExclusionFaq: this.props.inclusionExclusionFaq
+        ? cloneProductInclusionExclusionFaq(this.props.inclusionExclusionFaq)
+        : null,
       activityRatings: this.props.activityRatings.map((rating) => ({ ...rating })),
     };
   }

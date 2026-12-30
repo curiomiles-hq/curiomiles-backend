@@ -4,6 +4,7 @@ import {
   Product,
   type ProductInput,
 } from '../../../src/domain/entities/product.entity.js';
+import type { ProductItineraryInput } from '../../../src/domain/entities/product-itinerary.entity.js';
 
 function baseInput(overrides: Partial<ProductInput> = {}): ProductInput {
   return {
@@ -25,6 +26,31 @@ function baseInput(overrides: Partial<ProductInput> = {}): ProductInput {
   };
 }
 
+const EMPTY_TIER = { items: [] };
+
+function baseItineraryInput(
+  overrides: Partial<ProductItineraryInput> & Record<string, unknown> = {},
+): ProductItineraryInput {
+  return {
+    startEndType: 'starts_day_1',
+    days: [
+      {
+        kind: 'day',
+        dayNumber: 1,
+        title: 'Arrival in Kasauli',
+        overnightDestinationId: 'dest-1',
+        description: 'Settle in.',
+        tiers: {
+          budget: { ...EMPTY_TIER },
+          standard: { ...EMPTY_TIER },
+          premium: { ...EMPTY_TIER },
+        },
+      },
+    ],
+    ...overrides,
+  };
+}
+
 describe('Product entity', () => {
   it('starts in draft and derives departure mode and defaults (BR-028)', () => {
     const community = Product.create(baseInput(), 'actor-1').toProps();
@@ -41,6 +67,7 @@ describe('Product entity', () => {
       metaDescription: '',
       vibeTitle: DEFAULT_VIBE_TITLE,
       packages: [],
+      itinerary: null,
       activityRatings: [],
       publishedBy: null,
       publishedAt: null,
@@ -198,7 +225,15 @@ describe('Product entity', () => {
       [{ tier: 'standard', displayName: 'Comfort' }],
       'actor-2',
     ).toProps();
-    const published = Product.publish(packaged, 'actor-3').toProps();
+    expect(() => Product.publish(packaged, 'actor-3')).toThrowError(
+      expect.objectContaining({ code: 'PRODUCT_ITINERARY_REQUIRED' }),
+    );
+    const withItinerary = Product.updateItinerary(
+      packaged,
+      baseItineraryInput(),
+      'actor-2',
+    ).toProps();
+    const published = Product.publish(withItinerary, 'actor-3').toProps();
     expect(published).toMatchObject({
       lifecycle: 'published',
       updatedBy: 'actor-3',
@@ -290,5 +325,237 @@ describe('Product entity', () => {
     expect(() => Product.updatePackages(updatedPackages, [], 'actor-3')).toThrowError(
       expect.objectContaining({ code: 'PRODUCT_PACKAGES_REQUIRED' }),
     );
+  });
+
+  it('normalizes shared day-wise itinerary and per-tier content (BR-032)', () => {
+    const richItinerary: ProductItineraryInput = {
+      startEndType: 'overnight_start_end_day',
+      days: [
+        {
+          kind: 'start',
+          title: ' Start Day ',
+          overnightDestinationId: '  dest-2  ',
+          description: ' Overnight coach. ',
+          tiers: {},
+        },
+        {
+          kind: 'day',
+          dayNumber: 1,
+          title: 'Arrival',
+          tiers: {
+            budget: {
+              items: [
+                {
+                  type: 'transfer',
+                  startDestinationId: 'dest-1',
+                  startName: ' Airport ',
+                  endDestinationId: 'dest-2',
+                  endName: ' Mall Road ',
+                  mode: 'ROADWAYS',
+                },
+                { type: 'stay', stayId: 'stay-1' },
+                { type: 'activity', activityId: 'act-2', leisure: true },
+                { type: 'activity', activityId: 'act-1' },
+                { type: 'note', note: ' Carry a jacket. ' },
+                { type: 'meals', meals: ['dinner', 'breakfast'] },
+              ],
+            },
+            premium: {
+              items: [
+                { type: 'note', note: 'Premium note' },
+                { type: 'meals', meals: ['lunch', 'breakfast'] },
+              ],
+            },
+          },
+        },
+        {
+          kind: 'end',
+          title: 'End Day',
+          tiers: {},
+        },
+      ],
+    };
+
+    const created = Product.create(baseInput({ itinerary: richItinerary }), 'actor-1').toProps();
+    expect(created.itinerary?.startEndType).toBe('overnight_start_end_day');
+    expect(created.itinerary?.days.map((day) => day.kind)).toEqual(['start', 'day', 'end']);
+    expect(created.itinerary?.days[0]).toMatchObject({
+      title: 'Start Day',
+      overnightDestinationId: 'dest-2',
+      description: 'Overnight coach.',
+      tiers: {
+        budget: { items: [] },
+        standard: { items: [] },
+        premium: { items: [] },
+      },
+    });
+    expect(created.itinerary?.days[1]!.tiers.budget).toEqual({
+      items: [
+        {
+          type: 'transfer',
+          startDestinationId: 'dest-1',
+          startName: 'Airport',
+          endDestinationId: 'dest-2',
+          endName: 'Mall Road',
+          mode: 'roadways',
+        },
+        { type: 'stay', stayId: 'stay-1' },
+        { type: 'activity', activityId: 'act-2', leisure: true },
+        { type: 'activity', activityId: 'act-1', leisure: false },
+        { type: 'note', note: 'Carry a jacket.' },
+        { type: 'meals', meals: ['breakfast', 'dinner'] },
+      ],
+    });
+    expect(created.itinerary?.days[1]!.tiers.premium.items).toEqual([
+      { type: 'note', note: 'Premium note' },
+      { type: 'meals', meals: ['breakfast', 'lunch'] },
+    ]);
+    expect(created.itinerary?.days[2]!.tiers.standard.items).toEqual([]);
+
+    const invalidCases: Array<[Record<string, unknown>, string]> = [
+      [
+        { ...baseItineraryInput(), startEndType: 'bad' },
+        'PRODUCT_ITINERARY_START_END_TYPE_INVALID',
+      ],
+      [{ ...baseItineraryInput(), days: [] }, 'PRODUCT_ITINERARY_DAYS_REQUIRED'],
+      [
+        { ...baseItineraryInput(), startEndType: 'overnight_start' },
+        'PRODUCT_ITINERARY_STRUCTURE_INVALID',
+      ],
+      [
+        {
+          ...baseItineraryInput(),
+          days: [{ kind: 'day', dayNumber: 2, title: 'Bad order' }],
+        },
+        'PRODUCT_ITINERARY_DAY_ORDER_INVALID',
+      ],
+      [
+        {
+          ...baseItineraryInput(),
+          days: [{ kind: 'day', dayNumber: 1, title: '   ' }],
+        },
+        'PRODUCT_ITINERARY_DAY_TITLE_INVALID',
+      ],
+      [
+        {
+          ...baseItineraryInput(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 1,
+              title: 'Bad transfer',
+              tiers: {
+                budget: {
+                  items: [
+                    {
+                      type: 'transfer',
+                      startDestinationId: 'dest-1',
+                      startName: 'Start',
+                      endDestinationId: 'dest-2',
+                      endName: 'End',
+                      mode: 'teleport',
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+        'PRODUCT_ITINERARY_TRANSFER_INVALID',
+      ],
+      [
+        {
+          ...baseItineraryInput(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 1,
+              title: 'Bad note',
+              tiers: { budget: { items: [{ type: 'note', note: '   ' }] } },
+            },
+          ],
+        },
+        'PRODUCT_ITINERARY_NOTE_INVALID',
+      ],
+      [
+        {
+          ...baseItineraryInput(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 1,
+              title: 'Bad meal',
+              tiers: { budget: { items: [{ type: 'meals', meals: ['brunch'] }] } },
+            },
+          ],
+        },
+        'PRODUCT_ITINERARY_MEAL_INVALID',
+      ],
+      [
+        {
+          ...baseItineraryInput(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 1,
+              title: 'Bad leisure flag',
+              tiers: {
+                budget: {
+                  items: [{ type: 'activity', activityId: 'act-1', leisure: 'yes' }],
+                },
+              },
+            },
+          ],
+        },
+        'PRODUCT_ITINERARY_ACTIVITY_INVALID',
+      ],
+    ];
+    for (const [itinerary, code] of invalidCases) {
+      expect(() =>
+        Product.create(
+          baseInput({ itinerary: itinerary as unknown as ProductItineraryInput }),
+          'actor-1',
+        ),
+      ).toThrowError(expect.objectContaining({ code }));
+    }
+
+    const draft = Product.restore({
+      ...Product.create(baseInput({ packages: [{ tier: 'budget' }] }), 'actor-1').toProps(),
+      id: 'product-itinerary',
+    });
+    const withItinerary = Product.updateItinerary(
+      draft.toProps(),
+      baseItineraryInput(),
+      'actor-2',
+    ).toProps();
+    expect(withItinerary.itinerary?.startEndType).toBe('starts_day_1');
+    expect(withItinerary.updatedBy).toBe('actor-2');
+
+    const preserved = Product.update(
+      withItinerary,
+      baseInput({ title: 'Updated Without Itinerary' }),
+      'actor-3',
+    ).toProps();
+    expect(preserved.itinerary).toEqual(withItinerary.itinerary);
+
+    const replaced = Product.update(
+      withItinerary,
+      baseInput({
+        title: 'Updated With Itinerary',
+        itinerary: {
+          ...baseItineraryInput(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 1,
+              title: 'Replaced Day',
+              tiers: {},
+            },
+          ],
+        },
+      }),
+      'actor-3',
+    ).toProps();
+    expect(replaced.itinerary?.days[0]!.title).toBe('Replaced Day');
   });
 });

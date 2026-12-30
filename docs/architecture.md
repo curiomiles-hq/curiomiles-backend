@@ -254,7 +254,16 @@ other layer instantiates adapters. New modules extend the container and router.
   `womenOnly`, `eventActivityId`, `audienceIds`, `themeIds`, `metaTitle`,
   `metaDescription`, `vibeTitle` (default `Is this trip for me?`), `packages`
   (canonical `budget`/`standard`/`premium` tier + editable website
-  `displayName`), `activityRatings`, `createdBy`/
+  `displayName`), `itinerary` (shared `startEndType` + day-wise titles /
+  overnight destination id (from the product's selected destinations) /
+  description with independent ordered Budget, Standard, and Premium item lists
+  mixing stays, transfers, activities, notes, meals), `inclusionExclusionFaq`
+  (nullable `{ inclusions, exclusions, faqs }`: inclusion/exclusion sections
+  with `sameForAll` + per-tier ordered `items` and `specialNotes`
+  `{ heading, summary }`, and FAQ sections with `sameForAll` + per-tier ordered
+  `{ question, answer }` lists; when `sameForAll` is true budget content is
+  mirrored to standard/premium), `activityRatings`,
+  `createdBy`/
   `updatedBy`), `product_audiences` (defaults Solo, Friends, Family, Couple),
   and `product_themes` (defaults Weekend Getaways, Adventure, Luxury, Culture,
   Festivals, Wellness, Romantic Escapes). Product option collections store
@@ -349,4 +358,10 @@ sole primary identifier, ADR-0003 records the destination geo master/import/RBAC
 decision, ADR-0004 records media gallery storage on S3 with backend-proxied
 uploads (superseded by ADR-0005), and ADR-0005 records the video/metadata
 support and direct S3 uploads for large media; ADR-0006 records the
-`website-database-store/media-service/` key layout under the S3 bucket.
+`website-database-store/media-service/` key layout under the S3 bucket;
+ADR-0007 records the product catalogue model, option collections, and stepper
+shell; ADR-0008 records canonical package tiers with editable website labels;
+ADR-0009 records the shared day-wise itinerary with per-tier content;
+ADR-0010 records the stepper autosave and local draft persistence strategy;
+ADR-0011 records the inclusion/exclusion/special-note/FAQ model, shared
+`sameForAll` mirroring, and the fourth stepper step.

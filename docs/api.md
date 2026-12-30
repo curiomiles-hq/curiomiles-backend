@@ -1015,7 +1015,11 @@ All Product APIs require the Bearer token and backend permission
 (`{ id, name }[]`), `themeIds`, `themes`, `metaTitle`, `metaDescription`,
 `vibeTitle` (Title input under the “Vibe of this Product” heading, default
 `Is this trip for me?`), `packages` (`{ tier: "budget" | "standard" |
-"premium", displayName }[]`), `activityRatings`
+"premium", displayName }[]`), `itinerary` (`{ startEndType, days }` with shared
+day fields including `overnightDestinationId`/`overnightDestinationName` and
+per-tier ordered `items` mixing stays, transfers, activities, notes, and meals,
+or `null`), `inclusionExclusionFaq` (`{ inclusions, exclusions, faqs }` with
+shared toggles and per-tier content, or `null`), `activityRatings`
 (`{ categoryId, categoryName, stars }[]`),
 `createdBy`, `updatedBy`, `publishedBy`, `publishedAt`, `createdAt`,
 `updatedAt`.
@@ -1051,6 +1055,59 @@ fields:
   "metaDescription": "A weekend in the hills.",
   "vibeTitle": "Is this trip for me?",
   "packages": [{ "tier": "budget", "displayName": "Essential" }],
+  "itinerary": {
+    "startEndType": "starts_day_1",
+    "days": [
+      {
+        "kind": "day",
+        "dayNumber": 1,
+        "title": "Arrival",
+        "overnightDestinationId": "<destinationId>",
+        "description": "Settle in and explore.",
+        "tiers": {
+          "budget": {
+            "items": [
+              { "type": "stay", "stayId": "<stayId>" },
+              { "type": "meals", "meals": ["breakfast", "dinner"] }
+            ]
+          },
+          "standard": { "items": [] },
+          "premium": { "items": [] }
+        }
+      }
+    ]
+  },
+  "inclusionExclusionFaq": {
+    "inclusions": {
+      "sameForAll": false,
+      "tiers": {
+        "budget": {
+          "items": ["Handpicked stays", "Daily breakfast"],
+          "specialNotes": [
+            { "heading": "Permit requirements", "summary": "Inner line permits are arranged." }
+          ]
+        },
+        "standard": { "items": [], "specialNotes": [] },
+        "premium": { "items": [], "specialNotes": [] }
+      }
+    },
+    "exclusions": {
+      "sameForAll": true,
+      "tiers": {
+        "budget": { "items": ["Airfare"], "specialNotes": [] },
+        "standard": { "items": ["Airfare"], "specialNotes": [] },
+        "premium": { "items": ["Airfare"], "specialNotes": [] }
+      }
+    },
+    "faqs": {
+      "sameForAll": true,
+      "tiers": {
+        "budget": [{ "question": "Is airport pickup included?", "answer": "Yes." }],
+        "standard": [{ "question": "Is airport pickup included?", "answer": "Yes." }],
+        "premium": [{ "question": "Is airport pickup included?", "answer": "Yes." }]
+      }
+    }
+  },
   "activityRatings": [{ "categoryId": "<activityCategoryOptionId>", "stars": 5 }]
 }
 ```
@@ -1066,9 +1123,17 @@ must resolve from the option collections below. `vibeTitle` defaults to `Is this
 with `[]` on POST and preserves existing tiers on PATCH; when supplied it must
 contain 1–3 unique tiers from `budget`/`standard`/`premium` (canonical order is
 returned) with optional `displayName` (1–60 chars, defaults to Budget /
-Standard / Premium). `activityRatings.categoryId` values must be
-`activity_category` options from Supply Options; stars are 1–5 and each
-category can be rated once.
+Standard / Premium). `itinerary` is optional on create/update (omitted creates `null` on POST and
+preserves the existing itinerary on PATCH; when supplied it is validated as
+below). `inclusionExclusionFaq` is optional on create/update: omitting it creates
+`null` on POST and preserves existing content on PATCH; each section defaults
+`sameForAll: false` with empty per-tier content. When a section's `sameForAll`
+is `true`, the canonical `budget` tier content is mirrored to `standard` and
+`premium` on save. Inclusions/exclusions accept up to 50 items (1–300 chars) and
+up to 20 special notes (`heading` 1–160, `summary` 1–1000) per tier; FAQs accept
+up to 50 entries (`question` 1–300, `answer` 1–2000) per tier.
+`activityRatings.categoryId` values must be `activity_category` options
+from Supply Options; stars are 1–5 and each category can be rated once.
 
 ### Product endpoints
 
@@ -1092,8 +1157,47 @@ category can be rated once.
   `400 PRODUCT_PACKAGE_NAME_INVALID` / `VALIDATION_ERROR`; returns
   `200 { data: Product }` with tiers in canonical order; unknown product →
   `404 PRODUCT_NOT_FOUND`.
+- `PUT /products/:id/itinerary` — replace the shared itinerary with body
+  `{ startEndType, days }`. `startEndType` is `starts_day_1`,
+  `starts_day_1_end_day`, `overnight_start_end_day`, or `overnight_start`.
+  Days must match the pattern (`start` first when overnight start, numbered
+  `day` entries 1..N, `end` last when end day selected); each day has `title`
+  (1–160), optional `overnightDestinationId` (must be one of the product's
+  selected `destinationIds`, or `null`), optional `description` (≤2000), and
+  `tiers: { budget, standard, premium }`, where each tier has an ordered
+  `items` array of up to 50 discriminated items: `{ type: "stay", stayId }`,
+  `{ type: "transfer", startDestinationId, startName, endDestinationId,
+endName, mode }` (`airways`/`waterways`/`railways`/`roadways`),
+  `{ type: "activity", activityId, leisure? }` (`leisure` boolean defaults
+  to `false`; `true` marks an activity the customer does on their own),
+  `{ type: "note", note }` (1–500 chars),
+  or `{ type: "meals", meals }` (`breakfast`/`lunch`/`dinner` subset). Item
+  order is preserved across types. Returns `200 { data: Product }` with each
+  each day including `overnightDestinationId` and resolved
+  `overnightDestinationName`, stay item expanded to `{ type, stayId, name,
+destination, location, starRating, typeName }`, activity items to
+  `{ type, activityId, leisure, name, destination, categoryName,
+durationMinutes }`, and transfer items to
+  `{ type, startDestinationId, startDestinationName, startName,
+endDestinationId, endDestinationName, endName, mode }`. Invalid references
+  fail with `400 PRODUCT_ITINERARY_STAY_INVALID` /
+  `PRODUCT_ITINERARY_ACTIVITY_INVALID` / `PRODUCT_ITINERARY_TRANSFER_INVALID`;
+  invalid items fail with `400 PRODUCT_ITINERARY_ITEM_INVALID` /
+  `PRODUCT_ITINERARY_NOTE_INVALID` / `PRODUCT_ITINERARY_MEAL_INVALID`; an
+  overnight destination outside the product's selected destinations fails with
+  `400 PRODUCT_ITINERARY_OVERNIGHT_INVALID`; invalid structure fails with `400 PRODUCT_ITINERARY_STRUCTURE_INVALID` /
+  `PRODUCT_ITINERARY_DAYS_REQUIRED` / `PRODUCT_ITINERARY_DAY_ORDER_INVALID`;
+  unknown product → `404 PRODUCT_NOT_FOUND`.
+- `PUT /products/:id/inclusion-exclusion-faq` — replace `inclusionExclusionFaq`
+  with body `{ inclusions?, exclusions?, faqs? }` using the shape and limits
+  above (same-for-all sections mirror `budget` content to all tiers). Returns
+  `200 { data: Product }`; invalid sections/items/notes/FAQs fail with
+  `400 PRODUCT_INCLUSION_EXCLUSION_FAQ_INVALID` / `PRODUCT_INCLUSION_INVALID` /
+  `PRODUCT_EXCLUSION_INVALID` / `PRODUCT_FAQ_INVALID` (shape errors may also
+  surface as `400 VALIDATION_ERROR`); unknown product → `404 PRODUCT_NOT_FOUND`.
 - `POST /products/:id/publish` — move `draft` → `published` (requires at least
-  one package tier, otherwise `400 PRODUCT_PACKAGES_REQUIRED`), recording
+  one package tier, otherwise `400 PRODUCT_PACKAGES_REQUIRED`, and a saved
+  itinerary, otherwise `400 PRODUCT_ITINERARY_REQUIRED`), recording
   `publishedBy`/`publishedAt` (`200 { data: Product }`); repeat → `400
 PRODUCT_LIFECYCLE_INVALID`; unknown → `404 PRODUCT_NOT_FOUND`.
 - `GET /products/audiences` / `GET /products/themes` — return seeded/saved
@@ -1116,7 +1220,19 @@ Product validation error codes include `PRODUCT_TITLE_INVALID`,
 `PRODUCT_ACTIVITY_RATING_INVALID`, `PRODUCT_ACTIVITY_CATEGORY_INVALID`,
 `PRODUCT_PACKAGES_REQUIRED`, `PRODUCT_PACKAGES_INVALID`,
 `PRODUCT_PACKAGE_TIER_INVALID`, `PRODUCT_PACKAGE_TIER_DUPLICATE`,
-`PRODUCT_PACKAGE_NAME_INVALID`, and `PRODUCT_LIFECYCLE_INVALID`.
+`PRODUCT_PACKAGE_NAME_INVALID`, `PRODUCT_ITINERARY_REQUIRED`,
+`PRODUCT_ITINERARY_INVALID`, `PRODUCT_ITINERARY_START_END_TYPE_INVALID`,
+`PRODUCT_ITINERARY_DAYS_INVALID`, `PRODUCT_ITINERARY_DAYS_REQUIRED`,
+`PRODUCT_ITINERARY_ITEM_INVALID`, `PRODUCT_ITINERARY_DAY_INVALID`,
+`PRODUCT_ITINERARY_DAY_TITLE_INVALID`,
+`PRODUCT_ITINERARY_DAY_ORDER_INVALID`, `PRODUCT_ITINERARY_STRUCTURE_INVALID`,
+`PRODUCT_ITINERARY_OVERNIGHT_INVALID`, `PRODUCT_ITINERARY_DESCRIPTION_INVALID`,
+`PRODUCT_ITINERARY_TIER_INVALID`, `PRODUCT_ITINERARY_STAY_INVALID`,
+`PRODUCT_ITINERARY_ACTIVITY_INVALID`, `PRODUCT_ITINERARY_TRANSFER_INVALID`,
+`PRODUCT_ITINERARY_NOTE_INVALID`, `PRODUCT_ITINERARY_MEAL_INVALID`,
+`PRODUCT_INCLUSION_EXCLUSION_FAQ_INVALID`, `PRODUCT_INCLUSION_INVALID`,
+`PRODUCT_EXCLUSION_INVALID`, `PRODUCT_FAQ_INVALID`, and
+`PRODUCT_LIFECYCLE_INVALID`.
 
 ## Error envelope
 

@@ -8,6 +8,17 @@ import {
   type ProductType,
   type ProductVisibility,
 } from '../../../../domain/entities/product.entity.js';
+import type {
+  ProductItinerary,
+  ProductItineraryItem,
+  ProductItineraryTierContent,
+} from '../../../../domain/entities/product-itinerary.entity.js';
+import type {
+  ProductFaqSection,
+  ProductInclusionContent,
+  ProductInclusionExclusionFaq,
+  ProductInclusionSection,
+} from '../../../../domain/entities/product-inclusion-exclusion-faq.entity.js';
 import { toIdString, type MongooseId } from '../object-id.js';
 
 export interface ProductRecord {
@@ -39,6 +50,8 @@ export interface ProductRecord {
   metaDescription?: string;
   vibeTitle?: string;
   packages?: ProductPackage[];
+  itinerary?: ProductItinerary | null;
+  inclusionExclusionFaq?: ProductInclusionExclusionFaq | null;
   activityRatings?: ProductActivityRating[];
   createdBy: string;
   updatedBy: string;
@@ -55,6 +68,100 @@ function toIso(value: Date | string | undefined): string {
     if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
   }
   return new Date().toISOString();
+}
+
+function toItineraryItem(item: ProductItineraryItem): ProductItineraryItem {
+  switch (item.type) {
+    case 'stay':
+      return { type: 'stay', stayId: item.stayId ?? '' };
+    case 'transfer':
+      return {
+        type: 'transfer',
+        startDestinationId: item.startDestinationId ?? '',
+        startName: item.startName ?? '',
+        endDestinationId: item.endDestinationId ?? '',
+        endName: item.endName ?? '',
+        mode: item.mode,
+      };
+    case 'activity':
+      return {
+        type: 'activity',
+        activityId: item.activityId ?? '',
+        leisure: Boolean(item.leisure ?? false),
+      };
+    case 'note':
+      return { type: 'note', note: item.note ?? '' };
+    case 'meals':
+      return { type: 'meals', meals: [...(item.meals ?? [])] };
+  }
+}
+
+function toTierContent(
+  content: ProductItineraryTierContent | undefined,
+): ProductItineraryTierContent {
+  return { items: (content?.items ?? []).map(toItineraryItem) };
+}
+
+function toItinerary(record: ProductItinerary | null | undefined): ProductItinerary | null {
+  if (!record) return null;
+  return {
+    startEndType: record.startEndType,
+    days: (record.days ?? []).map((day) => ({
+      kind: day.kind,
+      dayNumber: day.dayNumber ?? null,
+      title: day.title,
+      overnightDestinationId: day.overnightDestinationId ?? null,
+      description: day.description ?? '',
+      tiers: {
+        budget: toTierContent(day.tiers?.budget),
+        standard: toTierContent(day.tiers?.standard),
+        premium: toTierContent(day.tiers?.premium),
+      },
+    })),
+  };
+}
+
+function toInclusionContent(content: ProductInclusionContent | undefined): ProductInclusionContent {
+  return {
+    items: [...(content?.items ?? [])],
+    specialNotes: (content?.specialNotes ?? []).map((note) => ({
+      heading: note.heading,
+      summary: note.summary,
+    })),
+  };
+}
+
+function toInclusionSection(section: ProductInclusionSection | undefined): ProductInclusionSection {
+  return {
+    sameForAll: Boolean(section?.sameForAll),
+    tiers: {
+      budget: toInclusionContent(section?.tiers?.budget),
+      standard: toInclusionContent(section?.tiers?.standard),
+      premium: toInclusionContent(section?.tiers?.premium),
+    },
+  };
+}
+
+function toFaqSection(section: ProductFaqSection | undefined): ProductFaqSection {
+  return {
+    sameForAll: Boolean(section?.sameForAll),
+    tiers: {
+      budget: (section?.tiers?.budget ?? []).map((faq) => ({ ...faq })),
+      standard: (section?.tiers?.standard ?? []).map((faq) => ({ ...faq })),
+      premium: (section?.tiers?.premium ?? []).map((faq) => ({ ...faq })),
+    },
+  };
+}
+
+function toInclusionExclusionFaq(
+  record: ProductInclusionExclusionFaq | null | undefined,
+): ProductInclusionExclusionFaq | null {
+  if (!record) return null;
+  return {
+    inclusions: toInclusionSection(record.inclusions),
+    exclusions: toInclusionSection(record.exclusions),
+    faqs: toFaqSection(record.faqs),
+  };
 }
 
 export function toProductEntity(record: ProductRecord): Product {
@@ -87,6 +194,8 @@ export function toProductEntity(record: ProductRecord): Product {
     metaDescription: record.metaDescription ?? '',
     vibeTitle: record.vibeTitle ?? 'Is this trip for me?',
     packages: (record.packages ?? []).map((pkg) => ({ ...pkg })),
+    itinerary: toItinerary(record.itinerary),
+    inclusionExclusionFaq: toInclusionExclusionFaq(record.inclusionExclusionFaq),
     activityRatings: (record.activityRatings ?? []).map((rating) => ({
       categoryId: rating.categoryId,
       stars: rating.stars,

@@ -19,6 +19,12 @@ export function createProductRouter(
   router.get('/:id', canManageProducts, controller.get);
   router.patch('/:id', canManageProducts, controller.update);
   router.put('/:id/packages', canManageProducts, controller.updatePackages);
+  router.put('/:id/itinerary', canManageProducts, controller.updateItinerary);
+  router.put(
+    '/:id/inclusion-exclusion-faq',
+    canManageProducts,
+    controller.updateInclusionExclusionFaq,
+  );
   router.post('/:id/publish', canManageProducts, controller.publish);
 
   return router;

@@ -52,3 +52,6 @@ What else was considered and why it was rejected.
 | [0006](0006-media-s3-key-prefix.md)                     | Prefix media S3 objects under `website-database-store/`    | Accepted                                                              |
 | [0007](0007-product-catalogue.md)                       | Product catalogue, option collections, and stepper shell   | Accepted                                                              |
 | [0008](0008-product-package-tiers.md)                   | Canonical product package tiers + website labels           | Accepted                                                              |
+| [0009](0009-product-itinerary.md)                       | Shared day-wise itinerary with per-tier content            | Accepted                                                              |
+| [0010](0010-product-stepper-draft-persistence.md)       | Product stepper autosave and local draft persistence       | Accepted                                                              |
+| [0011](0011-product-inclusion-exclusion-faq.md)         | Product inclusion, exclusion, special notes, and FAQ model | Accepted                                                              |

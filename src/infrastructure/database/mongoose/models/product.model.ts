@@ -1,5 +1,129 @@
 import { Schema, model } from 'mongoose';
 
+const productItineraryItemSchema = new Schema(
+  {
+    type: {
+      type: String,
+      required: true,
+      enum: ['stay', 'transfer', 'activity', 'note', 'meals'],
+    },
+    stayId: { type: String },
+    startDestinationId: { type: String },
+    startName: { type: String },
+    endDestinationId: { type: String },
+    endName: { type: String },
+    mode: { type: String },
+    activityId: { type: String },
+    leisure: { type: Boolean, default: false },
+    note: { type: String },
+    meals: { type: [String], default: undefined },
+  },
+  { _id: false },
+);
+
+const productItineraryTierContentSchema = new Schema(
+  {
+    items: { type: [productItineraryItemSchema], default: [] },
+  },
+  { _id: false },
+);
+
+const productItineraryTiersSchema = new Schema(
+  {
+    budget: { type: productItineraryTierContentSchema, required: true },
+    standard: { type: productItineraryTierContentSchema, required: true },
+    premium: { type: productItineraryTierContentSchema, required: true },
+  },
+  { _id: false },
+);
+
+const productItineraryDaySchema = new Schema(
+  {
+    kind: { type: String, required: true, enum: ['start', 'day', 'end'] },
+    dayNumber: { type: Number, default: null },
+    title: { type: String, required: true },
+    overnightDestinationId: { type: String, default: null },
+    description: { type: String, default: '' },
+    tiers: { type: productItineraryTiersSchema, required: true },
+  },
+  { _id: false },
+);
+
+const productItinerarySchema = new Schema(
+  {
+    startEndType: {
+      type: String,
+      required: true,
+      enum: ['starts_day_1', 'starts_day_1_end_day', 'overnight_start_end_day', 'overnight_start'],
+    },
+    days: { type: [productItineraryDaySchema], default: [] },
+  },
+  { _id: false },
+);
+
+const productSpecialNoteSchema = new Schema(
+  {
+    heading: { type: String, required: true },
+    summary: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const productInclusionContentSchema = new Schema(
+  {
+    items: { type: [String], default: [] },
+    specialNotes: { type: [productSpecialNoteSchema], default: [] },
+  },
+  { _id: false },
+);
+
+const productInclusionSectionSchema = new Schema(
+  {
+    sameForAll: { type: Boolean, default: false },
+    tiers: {
+      type: {
+        budget: productInclusionContentSchema,
+        standard: productInclusionContentSchema,
+        premium: productInclusionContentSchema,
+      },
+      required: true,
+    },
+  },
+  { _id: false },
+);
+
+const productFaqItemSchema = new Schema(
+  {
+    question: { type: String, required: true },
+    answer: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const productFaqSectionSchema = new Schema(
+  {
+    sameForAll: { type: Boolean, default: false },
+    tiers: {
+      type: {
+        budget: [productFaqItemSchema],
+        standard: [productFaqItemSchema],
+        premium: [productFaqItemSchema],
+      },
+      required: true,
+    },
+  },
+  { _id: false },
+);
+
+const productInclusionExclusionFaqSchema = new Schema(
+  {
+    inclusions: { type: productInclusionSectionSchema, required: true },
+    exclusions: { type: productInclusionSectionSchema, required: true },
+    faqs: { type: productFaqSectionSchema, required: true },
+  },
+  { _id: false },
+);
+
 const productPackageSchema = new Schema(
   {
     tier: { type: String, required: true, enum: ['budget', 'standard', 'premium'] },
@@ -70,6 +194,8 @@ const productSchema = new Schema(
     metaDescription: { type: String, default: '' },
     vibeTitle: { type: String, required: true },
     packages: { type: [productPackageSchema], default: [] },
+    itinerary: { type: productItinerarySchema, default: null },
+    inclusionExclusionFaq: { type: productInclusionExclusionFaqSchema, default: null },
     activityRatings: { type: [productActivityRatingSchema], default: [] },
     createdBy: { type: String, required: true },
     updatedBy: { type: String, required: true },

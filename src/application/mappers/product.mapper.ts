@@ -1,10 +1,36 @@
 import { PRODUCT_SLUG_PREFIX, type Product } from '../../domain/entities/product.entity.js';
+import type { ProductPackageTier } from '../../domain/entities/product.entity.js';
+import type {
+  ProductItineraryDay,
+  ProductItineraryTierContent,
+} from '../../domain/entities/product-itinerary.entity.js';
+import { cloneProductInclusionExclusionFaq } from '../../domain/entities/product-inclusion-exclusion-faq.entity.js';
 import type { ProductAudience, ProductTheme } from '../../domain/entities/product-option.entity.js';
-import type { ProductDTO, ProductOptionDTO, ProductOptionRefDTO } from '../dtos/product.dto.js';
+import type {
+  ProductDTO,
+  ProductItineraryDayDTO,
+  ProductItineraryDTO,
+  ProductItineraryTierDTO,
+  ProductOptionDTO,
+  ProductOptionRefDTO,
+} from '../dtos/product.dto.js';
 
 export interface ProductLookup {
   destinations: Map<string, string>;
-  activities: Map<string, string>;
+  stays: Map<
+    string,
+    {
+      name: string;
+      destination: string;
+      location: string;
+      starRating: number;
+      typeName: string;
+    }
+  >;
+  activities: Map<
+    string,
+    { name: string; destination: string; durationMinutes: number; categoryName: string }
+  >;
   audiences: Map<string, string>;
   themes: Map<string, string>;
   activityCategories: Map<string, string>;
@@ -13,6 +39,7 @@ export interface ProductLookup {
 export function emptyProductLookup(): ProductLookup {
   return {
     destinations: new Map(),
+    stays: new Map(),
     activities: new Map(),
     audiences: new Map(),
     themes: new Map(),
@@ -27,6 +54,93 @@ export function toProductOptionDTO(option: ProductAudience | ProductTheme): Prod
 
 function toOptionRefs(ids: string[], names: Map<string, string>): ProductOptionRefDTO[] {
   return ids.map((id) => ({ id, name: names.get(id) ?? id }));
+}
+
+function toItineraryTierDTO(
+  tier: ProductItineraryTierContent,
+  lookup: ProductLookup,
+): ProductItineraryTierDTO {
+  return {
+    items: tier.items.map((item) => {
+      switch (item.type) {
+        case 'stay': {
+          const stay = lookup.stays.get(item.stayId);
+          return {
+            type: 'stay',
+            stayId: item.stayId,
+            name: stay?.name ?? item.stayId,
+            destination: stay?.destination ?? '',
+            location: stay?.location ?? '',
+            starRating: stay?.starRating ?? 0,
+            typeName: stay?.typeName ?? '',
+          };
+        }
+        case 'transfer':
+          return {
+            type: 'transfer',
+            startDestinationId: item.startDestinationId,
+            startDestinationName:
+              lookup.destinations.get(item.startDestinationId) ?? item.startDestinationId,
+            startName: item.startName,
+            endDestinationId: item.endDestinationId,
+            endDestinationName:
+              lookup.destinations.get(item.endDestinationId) ?? item.endDestinationId,
+            endName: item.endName,
+            mode: item.mode,
+          };
+        case 'activity': {
+          const activity = lookup.activities.get(item.activityId);
+          return {
+            type: 'activity',
+            activityId: item.activityId,
+            leisure: item.leisure,
+            name: activity?.name ?? item.activityId,
+            destination: activity?.destination ?? '',
+            categoryName: activity?.categoryName ?? '',
+            durationMinutes: activity?.durationMinutes ?? 0,
+          };
+        }
+        case 'note':
+          return { type: 'note', note: item.note };
+        case 'meals':
+          return { type: 'meals', meals: [...item.meals] };
+      }
+    }),
+  };
+}
+
+function toItineraryDayDTO(
+  day: ProductItineraryDay,
+  lookup: ProductLookup,
+): ProductItineraryDayDTO {
+  const key =
+    day.kind === 'start' ? 'start-day' : day.kind === 'end' ? 'end-day' : `day-${day.dayNumber}`;
+  const tiers: Record<ProductPackageTier, ProductItineraryTierDTO> = {
+    budget: toItineraryTierDTO(day.tiers.budget, lookup),
+    standard: toItineraryTierDTO(day.tiers.standard, lookup),
+    premium: toItineraryTierDTO(day.tiers.premium, lookup),
+  };
+  return {
+    key,
+    kind: day.kind,
+    dayNumber: day.dayNumber,
+    title: day.title,
+    overnightDestinationId: day.overnightDestinationId,
+    overnightDestinationName: day.overnightDestinationId
+      ? (lookup.destinations.get(day.overnightDestinationId) ?? day.overnightDestinationId)
+      : null,
+    description: day.description,
+    tiers,
+  };
+}
+
+function toItineraryDTO(product: Product, lookup: ProductLookup): ProductItineraryDTO | null {
+  const itinerary = product.toProps().itinerary;
+  if (!itinerary) return null;
+  return {
+    startEndType: itinerary.startEndType,
+    days: itinerary.days.map((day) => toItineraryDayDTO(day, lookup)),
+  };
 }
 
 export function toProductDTO(product: Product, lookup: ProductLookup): ProductDTO {
@@ -60,7 +174,7 @@ export function toProductDTO(product: Product, lookup: ProductLookup): ProductDT
     womenOnly: props.womenOnly,
     eventActivityId: props.eventActivityId,
     eventActivityName: props.eventActivityId
-      ? (lookup.activities.get(props.eventActivityId) ?? null)
+      ? (lookup.activities.get(props.eventActivityId)?.name ?? null)
       : null,
     audienceIds: props.audienceIds,
     audiences: toOptionRefs(props.audienceIds, lookup.audiences),
@@ -70,6 +184,10 @@ export function toProductDTO(product: Product, lookup: ProductLookup): ProductDT
     metaDescription: props.metaDescription,
     vibeTitle: props.vibeTitle,
     packages: props.packages.map((pkg) => ({ ...pkg })),
+    itinerary: toItineraryDTO(product, lookup),
+    inclusionExclusionFaq: props.inclusionExclusionFaq
+      ? cloneProductInclusionExclusionFaq(props.inclusionExclusionFaq)
+      : null,
     activityRatings: props.activityRatings.map((rating) => ({
       categoryId: rating.categoryId,
       categoryName: lookup.activityCategories.get(rating.categoryId) ?? rating.categoryId,

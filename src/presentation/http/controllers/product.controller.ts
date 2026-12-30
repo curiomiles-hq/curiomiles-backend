@@ -10,6 +10,8 @@ import type {
   GetProductUseCase,
   ListProductsUseCase,
   PublishProductUseCase,
+  UpdateProductInclusionExclusionFaqUseCase,
+  UpdateProductItineraryUseCase,
   UpdateProductPackagesUseCase,
   UpdateProductUseCase,
 } from '../../../application/use-cases/products/product.use-cases.js';
@@ -20,6 +22,8 @@ import {
   productIdParamSchema,
   productOptionBodySchema,
   updateProductBodySchema,
+  updateProductInclusionExclusionFaqBodySchema,
+  updateProductItineraryBodySchema,
   updateProductPackagesBodySchema,
 } from '../schemas/product.schemas.js';
 
@@ -30,6 +34,8 @@ export class ProductController {
     private readonly createProductUseCase: CreateProductUseCase,
     private readonly updateProductUseCase: UpdateProductUseCase,
     private readonly updateProductPackagesUseCase: UpdateProductPackagesUseCase,
+    private readonly updateProductItineraryUseCase: UpdateProductItineraryUseCase,
+    private readonly updateProductInclusionExclusionFaqUseCase: UpdateProductInclusionExclusionFaqUseCase,
     private readonly publishProductUseCase: PublishProductUseCase,
     private readonly listProductAudiencesUseCase: ListProductAudiencesUseCase,
     private readonly createProductAudienceUseCase: CreateProductAudienceUseCase,
@@ -70,6 +76,24 @@ export class ProductController {
     response
       .status(200)
       .json({ data: await this.updateProductPackagesUseCase.execute(id, packages, actorId) });
+  };
+
+  updateItinerary: RequestHandler = async (request, response) => {
+    const { id } = productIdParamSchema.parse(request.params);
+    const input = updateProductItineraryBodySchema.parse(request.body);
+    const actorId = getAuthenticatedUserId(request);
+    response
+      .status(200)
+      .json({ data: await this.updateProductItineraryUseCase.execute(id, input, actorId) });
+  };
+
+  updateInclusionExclusionFaq: RequestHandler = async (request, response) => {
+    const { id } = productIdParamSchema.parse(request.params);
+    const input = updateProductInclusionExclusionFaqBodySchema.parse(request.body);
+    const actorId = getAuthenticatedUserId(request);
+    response.status(200).json({
+      data: await this.updateProductInclusionExclusionFaqUseCase.execute(id, input, actorId),
+    });
   };
 
   publish: RequestHandler = async (request, response) => {

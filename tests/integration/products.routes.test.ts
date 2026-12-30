@@ -7,6 +7,7 @@ import { Department } from '../../src/domain/entities/department.entity.js';
 import { Destination } from '../../src/domain/entities/destination.entity.js';
 import { Designation } from '../../src/domain/entities/designation.entity.js';
 import { PermissionRule } from '../../src/domain/entities/permission-rule.entity.js';
+import { Stay } from '../../src/domain/entities/stay.entity.js';
 import { DEFAULT_VIBE_TITLE, type ProductInput } from '../../src/domain/entities/product.entity.js';
 import type { SupplyOption } from '../../src/domain/entities/supply-option.entity.js';
 import { User } from '../../src/domain/entities/user.entity.js';
@@ -25,6 +26,7 @@ import {
   ProductThemeModel,
 } from '../../src/infrastructure/database/mongoose/models/product-option.model.js';
 import { ProductModel } from '../../src/infrastructure/database/mongoose/models/product.model.js';
+import { StayModel } from '../../src/infrastructure/database/mongoose/models/stay.model.js';
 import { SupplyOptionModel } from '../../src/infrastructure/database/mongoose/models/supply-option.model.js';
 import { UserModel } from '../../src/infrastructure/database/mongoose/models/user.model.js';
 import { MongooseActivityRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-activity.repository.js';
@@ -32,6 +34,7 @@ import { MongooseDepartmentRepository } from '../../src/infrastructure/database/
 import { MongooseDesignationRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
 import { MongooseDestinationRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-destination.repository.js';
 import { MongoosePermissionRuleRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-permission-rule.repository.js';
+import { MongooseStayRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-stay.repository.js';
 import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { MongooseUserRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
 import { createLogger } from '../../src/infrastructure/logging/logger.js';
@@ -56,6 +59,7 @@ describe('Products HTTP API', () => {
   let optionRepository: MongooseSupplyOptionRepository;
   let destinationOneId = '';
   let destinationTwoId = '';
+  let stayId = '';
   let eventActivityId = '';
   let basePayload: ProductInput;
   const request = authedRequest(() => accessToken);
@@ -83,6 +87,31 @@ describe('Products HTTP API', () => {
       .send({ ...basePayload, ...overrides });
     expect(response.status).toBe(201);
     return response.body.data as Record<string, unknown>;
+  }
+
+  function emptyTier() {
+    return { items: [] };
+  }
+
+  function baseItinerary(overrides: Record<string, unknown> = {}) {
+    return {
+      startEndType: 'starts_day_1',
+      days: [
+        {
+          kind: 'day',
+          dayNumber: 1,
+          title: 'Arrival in Kasauli',
+          overnightDestinationId: destinationOneId,
+          description: 'Settle in and explore the ridge.',
+          tiers: {
+            budget: emptyTier(),
+            standard: emptyTier(),
+            premium: emptyTier(),
+          },
+        },
+      ],
+      ...overrides,
+    };
   }
 
   async function seedEventActivity(): Promise<string> {
@@ -123,6 +152,7 @@ describe('Products HTTP API', () => {
       ProductAudienceModel.init(),
       ProductThemeModel.init(),
       ActivityModel.init(),
+      StayModel.init(),
       SupplyOptionModel.init(),
       UserModel.init(),
     ]);
@@ -148,6 +178,29 @@ describe('Products HTTP API', () => {
       ).id;
     destinationOneId = await seedDestination('Kasauli');
     destinationTwoId = await seedDestination('Mall Road');
+
+    const stayRepository = new MongooseStayRepository();
+    const seededStay = await stayRepository.save(
+      Stay.create({
+        name: 'Kasauli Pine Lodge',
+        destinationId: destinationOneId,
+        destination: 'Kasauli',
+        locationId: destinationTwoId,
+        location: 'Mall Road',
+        typeId: optionId('stay_type', 'Hotel'),
+        hotelCategoryId: optionId('hotel_category', 'Premium'),
+        starRating: 4,
+        roomOptionIds: [optionId('room_option', 'Double Sharing')],
+        mapPinUrl: '',
+        amenityIds: [optionId('amenity', 'Wifi')],
+        photos: [],
+        status: 'Active',
+        vendorPocName: 'Vikram Rawat',
+        vendorPocCountryCode: '+91',
+        vendorPocNumber: '9876543210',
+      }),
+    );
+    stayId = seededStay.id;
 
     const departmentRepository = new MongooseDepartmentRepository();
     const designationRepository = new MongooseDesignationRepository();
@@ -330,6 +383,8 @@ describe('Products HTTP API', () => {
       metaDescription: 'A weekend in the hills.',
       vibeTitle: DEFAULT_VIBE_TITLE,
       packages: [],
+      itinerary: null,
+      inclusionExclusionFaq: null,
       createdBy: productUserId,
       updatedBy: productUserId,
       publishedBy: null,
@@ -497,6 +552,11 @@ describe('Products HTTP API', () => {
       { tier: 'premium', displayName: 'Signature' },
     ]);
 
+    const itineraryResponse = await request(app)
+      .put(`/api/v1/products/${id}/itinerary`)
+      .send(baseItinerary());
+    expect(itineraryResponse.status).toBe(200);
+
     const publishResponse = await request(app).post(`/api/v1/products/${id}/publish`);
     expect(publishResponse.status).toBe(200);
     expect(publishResponse.body.data).toMatchObject({
@@ -534,6 +594,7 @@ describe('Products HTTP API', () => {
         { tier: 'premium', displayName: 'Signature' },
       ],
     });
+    expect(updatePublished.body.data.itinerary).toEqual(itineraryResponse.body.data.itinerary);
 
     const missing = await request(app).patch('/api/v1/products/does-not-exist').send(basePayload);
     expect(missing.status).toBe(404);
@@ -625,6 +686,493 @@ describe('Products HTTP API', () => {
     expect(missing.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
   });
 
+  it('saves a shared day-wise itinerary with per-tier stays, transfers, activities, notes, and meals (BR-032)', async () => {
+    const created = await createProduct();
+    const id = created.id as string;
+    expect(created.itinerary).toBeNull();
+
+    const packagesSave = await request(app)
+      .put(`/api/v1/products/${id}/packages`)
+      .send({ packages: [{ tier: 'standard' }] });
+    expect(packagesSave.status).toBe(200);
+    const publishWithoutItinerary = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publishWithoutItinerary.status).toBe(400);
+    expect(publishWithoutItinerary.body).toMatchObject({
+      error: { code: 'PRODUCT_ITINERARY_REQUIRED' },
+    });
+
+    const richItinerary = {
+      startEndType: 'overnight_start_end_day',
+      days: [
+        {
+          kind: 'start',
+          title: 'Overnight Journey to the Hills',
+          overnightDestinationId: destinationOneId,
+          description: 'Board the evening coach.',
+          tiers: { budget: emptyTier(), standard: emptyTier(), premium: emptyTier() },
+        },
+        {
+          kind: 'day',
+          dayNumber: 1,
+          title: 'Arrival and Ridge Walk',
+          overnightDestinationId: destinationOneId,
+          description: 'Check in and explore the ridge.',
+          tiers: {
+            budget: {
+              items: [
+                {
+                  type: 'transfer',
+                  startDestinationId: destinationOneId,
+                  startName: 'Delhi Airport',
+                  endDestinationId: destinationTwoId,
+                  endName: 'Kasauli Mall Road',
+                  mode: 'roadways',
+                },
+                { type: 'stay', stayId },
+                { type: 'activity', activityId: eventActivityId, leisure: true },
+                { type: 'note', note: 'Carry a light jacket.' },
+                { type: 'meals', meals: ['dinner', 'breakfast'] },
+              ],
+            },
+            standard: {
+              items: [
+                { type: 'note', note: 'Standard tier note' },
+                { type: 'meals', meals: ['lunch'] },
+              ],
+            },
+            premium: {
+              items: [
+                { type: 'stay', stayId },
+                {
+                  type: 'transfer',
+                  startDestinationId: destinationTwoId,
+                  startName: 'Kasauli Mall Road',
+                  endDestinationId: destinationOneId,
+                  endName: 'Delhi Airport',
+                  mode: 'airways',
+                },
+                { type: 'activity', activityId: eventActivityId },
+                { type: 'meals', meals: ['dinner', 'breakfast', 'lunch'] },
+              ],
+            },
+          },
+        },
+        {
+          kind: 'day',
+          dayNumber: 2,
+          title: 'Sunrise Point and Departure',
+          overnightDestinationId: destinationTwoId,
+          description: 'Morning viewpoint visit.',
+          tiers: { budget: emptyTier(), standard: emptyTier(), premium: emptyTier() },
+        },
+        {
+          kind: 'end',
+          title: 'End Day',
+          overnightDestinationId: destinationTwoId,
+          description: 'Head home.',
+          tiers: { budget: emptyTier(), standard: emptyTier(), premium: emptyTier() },
+        },
+      ],
+    };
+
+    const saved = await request(app).put(`/api/v1/products/${id}/itinerary`).send(richItinerary);
+    expect(saved.status).toBe(200);
+    const itinerary = saved.body.data.itinerary;
+    expect(itinerary.startEndType).toBe('overnight_start_end_day');
+    expect(itinerary.days[1].overnightDestinationId).toBe(destinationOneId);
+    expect(itinerary.days[1].overnightDestinationName).toBe('Kasauli');
+    expect(itinerary.days[2].overnightDestinationName).toBe('Mall Road');
+    expect(itinerary.days.map((day: { key: string; kind: string }) => [day.key, day.kind])).toEqual(
+      [
+        ['start-day', 'start'],
+        ['day-1', 'day'],
+        ['day-2', 'day'],
+        ['end-day', 'end'],
+      ],
+    );
+    expect(itinerary.days[1].tiers.budget).toEqual({
+      items: [
+        {
+          type: 'transfer',
+          startDestinationId: destinationOneId,
+          startDestinationName: 'Kasauli',
+          startName: 'Delhi Airport',
+          endDestinationId: destinationTwoId,
+          endDestinationName: 'Mall Road',
+          endName: 'Kasauli Mall Road',
+          mode: 'roadways',
+        },
+        {
+          type: 'stay',
+          stayId,
+          name: 'Kasauli Pine Lodge',
+          destination: 'Kasauli',
+          location: 'Mall Road',
+          starRating: 4,
+          typeName: 'Hotel',
+        },
+        {
+          type: 'activity',
+          activityId: eventActivityId,
+          leisure: true,
+          name: 'Kasauli Heritage Walk',
+          destination: 'Himachal',
+          categoryName: 'Sightseeing',
+          durationMinutes: 240,
+        },
+        { type: 'note', note: 'Carry a light jacket.' },
+        { type: 'meals', meals: ['breakfast', 'dinner'] },
+      ],
+    });
+    expect(itinerary.days[1].tiers.standard.items).toEqual([
+      { type: 'note', note: 'Standard tier note' },
+      { type: 'meals', meals: ['lunch'] },
+    ]);
+    expect(
+      itinerary.days[1].tiers.premium.items.find((item: { type: string }) => item.type === 'meals')
+        .meals,
+    ).toEqual(['breakfast', 'lunch', 'dinner']);
+    expect(
+      itinerary.days[1].tiers.premium.items.find(
+        (item: { type: string }) => item.type === 'activity',
+      ).leisure,
+    ).toBe(false);
+    expect(itinerary.days[1].tiers.budget.items).not.toEqual(
+      itinerary.days[1].tiers.standard.items,
+    );
+
+    const fetched = await request(app).get(`/api/v1/products/${id}`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.data.itinerary).toEqual(itinerary);
+
+    const patched = await request(app)
+      .patch(`/api/v1/products/${id}`)
+      .send({
+        ...basePayload,
+        title: 'Itinerary Preserved',
+        slug: 'itinerary-preserved',
+        productCode: 'CM-ITINERARY-01',
+      });
+    expect(patched.status).toBe(200);
+    expect(patched.body.data.itinerary).toEqual(itinerary);
+
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [
+        { ...baseItinerary(), startEndType: 'overnight_start' },
+        'PRODUCT_ITINERARY_STRUCTURE_INVALID',
+      ],
+      [{ ...baseItinerary(), days: [] }, 'PRODUCT_ITINERARY_DAYS_REQUIRED'],
+      [
+        {
+          ...baseItinerary(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 2,
+              title: 'Out of order',
+              tiers: { budget: emptyTier() },
+            },
+          ],
+        },
+        'PRODUCT_ITINERARY_DAY_ORDER_INVALID',
+      ],
+      [
+        {
+          ...baseItinerary(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 1,
+              title: 'Bad overnight destination',
+              overnightDestinationId: 'missing-destination',
+              tiers: { budget: emptyTier() },
+            },
+          ],
+        },
+        'PRODUCT_ITINERARY_OVERNIGHT_INVALID',
+      ],
+      [
+        {
+          ...baseItinerary(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 1,
+              title: 'Bad stay',
+              tiers: { budget: { items: [{ type: 'stay', stayId: 'missing-stay' }] } },
+            },
+          ],
+        },
+        'PRODUCT_ITINERARY_STAY_INVALID',
+      ],
+      [
+        {
+          ...baseItinerary(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 1,
+              title: 'Bad activity',
+              tiers: { budget: { items: [{ type: 'activity', activityId: 'missing-activity' }] } },
+            },
+          ],
+        },
+        'PRODUCT_ITINERARY_ACTIVITY_INVALID',
+      ],
+      [
+        {
+          ...baseItinerary(),
+          days: [
+            {
+              kind: 'day',
+              dayNumber: 1,
+              title: 'Bad transfer',
+              tiers: {
+                budget: {
+                  items: [
+                    {
+                      type: 'transfer',
+                      startDestinationId: 'missing-destination',
+                      startName: 'Start',
+                      endDestinationId: destinationTwoId,
+                      endName: 'End',
+                      mode: 'roadways',
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+        'PRODUCT_ITINERARY_TRANSFER_INVALID',
+      ],
+    ];
+    for (const [payload, code] of cases) {
+      const response = await request(app).put(`/api/v1/products/${id}/itinerary`).send(payload);
+      expect(response.status, `${code}: ${JSON.stringify(response.body)}`).toBe(400);
+      expect(response.body).toMatchObject({ error: { code } });
+    }
+
+    const schemaCases: Array<Record<string, unknown>> = [
+      { ...baseItinerary(), startEndType: 'unknown' },
+      {
+        ...baseItinerary(),
+        days: [
+          {
+            kind: 'day',
+            dayNumber: 1,
+            title: 'Bad transfer mode',
+            tiers: {
+              budget: {
+                items: [
+                  {
+                    type: 'transfer',
+                    startDestinationId: destinationOneId,
+                    startName: 'Start',
+                    endDestinationId: destinationTwoId,
+                    endName: 'End',
+                    mode: 'teleport',
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      {
+        ...baseItinerary(),
+        days: [
+          {
+            kind: 'day',
+            dayNumber: 1,
+            title: 'Bad meal',
+            tiers: { budget: { items: [{ type: 'meals', meals: ['brunch'] }] } },
+          },
+        ],
+      },
+    ];
+    for (const payload of schemaCases) {
+      const response = await request(app).put(`/api/v1/products/${id}/itinerary`).send(payload);
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+    }
+
+    const missing = await request(app)
+      .put('/api/v1/products/does-not-exist/itinerary')
+      .send(baseItinerary());
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
+
+    const publish = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publish.status).toBe(200);
+    expect(publish.body.data.lifecycle).toBe('published');
+    expect(publish.body.data.itinerary).toEqual(itinerary);
+  });
+
+  it('manages tiered inclusions, exclusions, special notes, and FAQs with shared toggles (BR-033)', async () => {
+    const created = await createProduct();
+    const id = created.id as string;
+    expect(created.inclusionExclusionFaq).toBeNull();
+
+    const baseContent = {
+      inclusions: {
+        sameForAll: true,
+        tiers: {
+          budget: {
+            items: ['Breakfast included', 'Airport transfer'],
+            specialNotes: [
+              { heading: 'Valid dates', summary: 'Inclusions apply on select departure dates.' },
+            ],
+          },
+          standard: { items: [], specialNotes: [] },
+          premium: { items: ['Ignored because shared'], specialNotes: [] },
+        },
+      },
+      exclusions: {
+        sameForAll: false,
+        tiers: {
+          budget: { items: ['Flights'], specialNotes: [] },
+          standard: {
+            items: ['Flights', 'Dinner'],
+            specialNotes: [{ heading: 'Tipping', summary: 'Guide tips are not included.' }],
+          },
+          premium: { items: [], specialNotes: [] },
+        },
+      },
+      faqs: {
+        sameForAll: false,
+        tiers: {
+          budget: [{ question: 'Is breakfast included?', answer: 'Yes, daily breakfast.' }],
+          standard: [],
+          premium: [{ question: 'Airport pickup?', answer: 'Available on request.' }],
+        },
+      },
+    };
+
+    const saved = await request(app)
+      .put(`/api/v1/products/${id}/inclusion-exclusion-faq`)
+      .send(baseContent);
+    expect(saved.status).toBe(200);
+    const content = saved.body.data.inclusionExclusionFaq;
+    expect(content.inclusions.sameForAll).toBe(true);
+    expect(content.inclusions.tiers).toEqual({
+      budget: {
+        items: ['Breakfast included', 'Airport transfer'],
+        specialNotes: [
+          { heading: 'Valid dates', summary: 'Inclusions apply on select departure dates.' },
+        ],
+      },
+      standard: {
+        items: ['Breakfast included', 'Airport transfer'],
+        specialNotes: [
+          { heading: 'Valid dates', summary: 'Inclusions apply on select departure dates.' },
+        ],
+      },
+      premium: {
+        items: ['Breakfast included', 'Airport transfer'],
+        specialNotes: [
+          { heading: 'Valid dates', summary: 'Inclusions apply on select departure dates.' },
+        ],
+      },
+    });
+    expect(content.exclusions.sameForAll).toBe(false);
+    expect(content.exclusions.tiers.budget.items).toEqual(['Flights']);
+    expect(content.exclusions.tiers.standard).toEqual({
+      items: ['Flights', 'Dinner'],
+      specialNotes: [{ heading: 'Tipping', summary: 'Guide tips are not included.' }],
+    });
+    expect(content.exclusions.tiers.premium).toEqual({ items: [], specialNotes: [] });
+    expect(content.faqs.sameForAll).toBe(false);
+    expect(content.faqs.tiers.budget).toEqual([
+      { question: 'Is breakfast included?', answer: 'Yes, daily breakfast.' },
+    ]);
+    expect(content.faqs.tiers.standard).toEqual([]);
+    expect(content.faqs.tiers.premium).toEqual([
+      { question: 'Airport pickup?', answer: 'Available on request.' },
+    ]);
+
+    const fetched = await request(app).get(`/api/v1/products/${id}`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.data.inclusionExclusionFaq).toEqual(content);
+
+    const patched = await request(app)
+      .patch(`/api/v1/products/${id}`)
+      .send({
+        ...basePayload,
+        title: 'Content Preserved',
+        slug: 'content-preserved',
+        productCode: 'CM-CONTENT-01',
+      });
+    expect(patched.status).toBe(200);
+    expect(patched.body.data.inclusionExclusionFaq).toEqual(content);
+
+    const sharedFaqs = await request(app)
+      .put(`/api/v1/products/${id}/inclusion-exclusion-faq`)
+      .send({
+        ...baseContent,
+        faqs: {
+          sameForAll: true,
+          tiers: {
+            budget: [{ question: 'Shared question?', answer: 'Shared answer.' }],
+            standard: [{ question: 'Ignored?', answer: 'Ignored.' }],
+            premium: [{ question: 'Ignored too?', answer: 'Ignored too.' }],
+          },
+        },
+      });
+    expect(sharedFaqs.status).toBe(200);
+    expect(sharedFaqs.body.data.inclusionExclusionFaq.faqs).toEqual({
+      sameForAll: true,
+      tiers: {
+        budget: [{ question: 'Shared question?', answer: 'Shared answer.' }],
+        standard: [{ question: 'Shared question?', answer: 'Shared answer.' }],
+        premium: [{ question: 'Shared question?', answer: 'Shared answer.' }],
+      },
+    });
+
+    const invalidCases: Array<Record<string, unknown>> = [
+      {
+        ...baseContent,
+        inclusions: {
+          sameForAll: false,
+          tiers: { budget: { items: [''] } },
+        },
+      },
+      {
+        ...baseContent,
+        exclusions: {
+          sameForAll: false,
+          tiers: {
+            budget: { specialNotes: [{ heading: '', summary: 'Missing heading' }] },
+          },
+        },
+      },
+      {
+        ...baseContent,
+        faqs: {
+          sameForAll: false,
+          tiers: { budget: [{ question: 'Missing answer?', answer: '' }] },
+        },
+      },
+      {
+        ...baseContent,
+        inclusions: { sameForAll: 'yes' },
+      },
+    ];
+    for (const payload of invalidCases) {
+      const response = await request(app)
+        .put(`/api/v1/products/${id}/inclusion-exclusion-faq`)
+        .send(payload);
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+    }
+
+    const missing = await request(app)
+      .put('/api/v1/products/does-not-exist/inclusion-exclusion-faq')
+      .send(baseContent);
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
+  });
+
   it('lists products with search, filters, and pagination (BR-030)', async () => {
     const { audiences, themes } = await loadDefaults();
     const solo = audiences.find((item) => item.name === 'Solo')!;
@@ -670,6 +1218,10 @@ describe('Products HTTP API', () => {
       .put(`/api/v1/products/${third.id}/packages`)
       .send({ packages: [{ tier: 'standard' }] });
     expect(thirdPackages.status).toBe(200);
+    const thirdItinerary = await request(app)
+      .put(`/api/v1/products/${third.id}/itinerary`)
+      .send(baseItinerary());
+    expect(thirdItinerary.status).toBe(200);
     const publish = await request(app).post(`/api/v1/products/${third.id}/publish`);
     expect(publish.status).toBe(200);
 

@@ -1,5 +1,11 @@
 import { z } from 'zod';
 import {
+  PRODUCT_ITINERARY_DAY_KINDS,
+  PRODUCT_ITINERARY_START_END_TYPES,
+  PRODUCT_MEAL_TYPES,
+  PRODUCT_TRANSFER_MODES,
+} from '../../../domain/entities/product-itinerary.entity.js';
+import {
   PRODUCT_DEPARTURE_MODES,
   PRODUCT_LIFECYCLES,
   PRODUCT_OPERATED_BY,
@@ -40,6 +46,104 @@ const idSchema = z.string().trim().min(1).max(100);
 const requiredInteger = (min: number, max: number) =>
   z.preprocess(emptyStringToUndefined, z.coerce.number().int().min(min).max(max));
 
+const productSpecialNoteBodySchema = z.object({
+  heading: z.string().trim().min(1).max(160),
+  summary: z.string().trim().min(1).max(1000),
+});
+
+const productInclusionContentBodySchema = z.object({
+  items: z.array(z.string().trim().min(1).max(300)).max(50).optional().default([]),
+  specialNotes: z.array(productSpecialNoteBodySchema).max(20).optional().default([]),
+});
+
+const productInclusionSectionBodySchema = z.object({
+  sameForAll: z.boolean().optional().default(false),
+  tiers: z
+    .object({
+      budget: productInclusionContentBodySchema.optional(),
+      standard: productInclusionContentBodySchema.optional(),
+      premium: productInclusionContentBodySchema.optional(),
+    })
+    .optional(),
+});
+
+const productFaqItemBodySchema = z.object({
+  question: z.string().trim().min(1).max(300),
+  answer: z.string().trim().min(1).max(2000),
+});
+
+const productFaqSectionBodySchema = z.object({
+  sameForAll: z.boolean().optional().default(false),
+  tiers: z
+    .object({
+      budget: z.array(productFaqItemBodySchema).max(50).optional(),
+      standard: z.array(productFaqItemBodySchema).max(50).optional(),
+      premium: z.array(productFaqItemBodySchema).max(50).optional(),
+    })
+    .optional(),
+});
+
+export const productInclusionExclusionFaqBodySchema = z.object({
+  inclusions: productInclusionSectionBodySchema.optional().default({ sameForAll: false }),
+  exclusions: productInclusionSectionBodySchema.optional().default({ sameForAll: false }),
+  faqs: productFaqSectionBodySchema.optional().default({ sameForAll: false }),
+});
+
+export const updateProductInclusionExclusionFaqBodySchema = productInclusionExclusionFaqBodySchema;
+
+export const productItineraryTransferItemBodySchema = z.object({
+  type: z.literal('transfer'),
+  startDestinationId: idSchema,
+  startName: z.string().trim().min(1).max(160),
+  endDestinationId: idSchema,
+  endName: z.string().trim().min(1).max(160),
+  mode: z.enum(PRODUCT_TRANSFER_MODES),
+});
+
+export const productItineraryItemBodySchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('stay'), stayId: idSchema }),
+  productItineraryTransferItemBodySchema,
+  z.object({
+    type: z.literal('activity'),
+    activityId: idSchema,
+    leisure: z.boolean().optional().default(false),
+  }),
+  z.object({ type: z.literal('note'), note: z.string().trim().min(1).max(500) }),
+  z.object({
+    type: z.literal('meals'),
+    meals: z.array(z.enum(PRODUCT_MEAL_TYPES)).max(3).optional().default([]),
+  }),
+]);
+
+export const productItineraryTierBodySchema = z.object({
+  items: z.array(productItineraryItemBodySchema).max(50).optional().default([]),
+});
+
+export const productItineraryDayBodySchema = z.object({
+  kind: z.enum(PRODUCT_ITINERARY_DAY_KINDS),
+  dayNumber: z.number().int().min(1).max(60).nullable().optional(),
+  title: z.string().trim().min(1).max(160),
+  overnightDestinationId: z.preprocess(
+    (value) => (value === '' ? null : value),
+    z.string().trim().max(100).nullable().optional().default(null),
+  ),
+  description: z.string().trim().max(2000).optional().default(''),
+  tiers: z
+    .object({
+      budget: productItineraryTierBodySchema.optional(),
+      standard: productItineraryTierBodySchema.optional(),
+      premium: productItineraryTierBodySchema.optional(),
+    })
+    .optional(),
+});
+
+export const productItineraryBodySchema = z.object({
+  startEndType: z.enum(PRODUCT_ITINERARY_START_END_TYPES),
+  days: z.array(productItineraryDayBodySchema).max(60),
+});
+
+export const updateProductItineraryBodySchema = productItineraryBodySchema;
+
 export const productPackageBodySchema = z.object({
   tier: z.enum(PRODUCT_PACKAGE_TIERS),
   displayName: z.string().trim().max(60).optional(),
@@ -77,6 +181,8 @@ const productBodyBaseSchema = z.object({
   metaDescription: z.string().trim().max(320).optional().default(''),
   vibeTitle: z.string().trim().min(1).max(160).optional(),
   packages: z.array(productPackageBodySchema).max(3).optional(),
+  itinerary: productItineraryBodySchema.optional(),
+  inclusionExclusionFaq: productInclusionExclusionFaqBodySchema.optional(),
   activityRatings: z
     .array(
       z.object({

@@ -291,11 +291,14 @@ SUPPLY_OPTION_IN_USE` when referenced).
     `destinationId`, `audienceId`, `themeId`); responses resolve destinations,
     event activity, audiences, themes, and activity ratings.
   - `GET/POST /products`, `GET/PATCH /products/:id`,
-    `PUT /products/:id/packages`, `POST /products/:id/publish` — create/update
-    product details, save package tiers (canonical Budget/Standard/Premium +
-    website display names; at least one tier required), keep Draft vs
-    Published lifecycle server-managed, and publish drafts once after packages
-    exist.
+    `PUT /products/:id/packages`, `PUT /products/:id/itinerary`,
+    `PUT /products/:id/inclusion-exclusion-faq`, `POST /products/:id/publish` —
+    create/update product details, save package tiers (canonical
+    Budget/Standard/Premium + website display names; at least one tier
+    required), save the shared day-wise itinerary (per-tier stays, transfers,
+    activities, notes, meals), save inclusions/exclusions/special notes/FAQs
+    with shared-per-package toggles, keep Draft vs Published lifecycle
+    server-managed, and publish drafts once packages and an itinerary exist.
   - `GET/POST /products/audiences`, `GET/POST /products/themes` — manage the
     separate “Who it's for” and Product Theme option collections (seeded with
     Solo/Friends/Family/Couple and the seven default themes).
@@ -309,7 +312,11 @@ SUPPLY_OPTION_IN_USE` when referenced).
   - The frontend **Product** sidebar tab shows the product list with search,
     filters, publish/edit actions, and **Add a Product** which opens the
     stepper (Step 1: Product Details + Search & Sharing; Step 2: Packages with
-    Budget/Standard/Premium tier selection and website display names).
+    Budget/Standard/Premium tier selection and website display names; Step 3:
+    Itinerary with shared start/end pattern, day-wise details, and per-tier
+    stays, transfers, activities, notes, and meals; Step 4: Inclusion /
+    Exclusion / FAQ with tier tabs, shared toggles, reorderable entries,
+    special notes, and FAQs).
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 

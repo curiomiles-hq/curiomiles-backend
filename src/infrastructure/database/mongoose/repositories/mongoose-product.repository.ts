@@ -31,12 +31,12 @@ export class MongooseProductRepository implements ProductRepository {
 
     const skip = (query.page - 1) * query.limit;
     const [docs, total] = await Promise.all([
-      ProductModel.find(filter)
+      ProductModel.find(filter as never)
         .sort({ updatedAt: -1, _id: -1 })
         .skip(skip)
         .limit(query.limit)
         .lean<ProductRecord[]>(),
-      ProductModel.countDocuments(filter),
+      ProductModel.countDocuments(filter as never),
     ]);
     return { items: docs.map(toProductEntity), total };
   }

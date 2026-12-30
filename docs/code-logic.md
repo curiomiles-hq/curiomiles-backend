@@ -825,13 +825,41 @@ designation)`.
   - mandatory primary, start/end points, age and group ranges, women-only flag,
     optional event activity, audience/theme ids, metadata, editable vibe title
     (default `Is this trip for me?`, 1–160 chars), and unique activity category
-    ratings (1–5 stars), and package tiers (`packages` of `{ tier, displayName }`
+    ratings (1–5 stars), package tiers (`packages` of `{ tier, displayName }`
     normalized to canonical order with default display names; provided lists
-    require at least one tier). New products start in `draft` with `packages: []`
-    when omitted; update preserves existing packages when omitted or validates
-    replacements; `Product.updatePackages` replaces tiers (requiring at least
-    one); publish requires at least one tier (`PRODUCT_PACKAGES_REQUIRED`) and
-    moves `draft` → `published` once with `publishedBy`/`publishedAt`.
+    require at least one tier), and the shared day-wise `itinerary` (nullable
+    on drafts; validated by `normalizeProductItinerary`; update preserves it
+    when omitted; `updateItinerary` replaces it), and the nullable
+    `inclusionExclusionFaq` (validated by `normalizeProductInclusionExclusionFaq`;
+    preserved on update when omitted; `updateInclusionExclusionFaq` replaces
+    it). New products start in `draft` with `packages: []`,
+    `itinerary: null`, and `inclusionExclusionFaq: null` when omitted;
+    `updatePackages`, `updateItinerary`, and `updateInclusionExclusionFaq`
+    replace their respective fields; publish requires at least one tier
+    (`PRODUCT_PACKAGES_REQUIRED`), a saved itinerary
+    (`PRODUCT_ITINERARY_REQUIRED`), and moves `draft` → `published` once with
+    `publishedBy`/`publishedAt`.
+- `src/domain/entities/product-itinerary.entity.ts` — itinerary constants
+  (`PRODUCT_ITINERARY_START_END_TYPES`, `PRODUCT_TRANSFER_MODES`,
+  `PRODUCT_MEAL_TYPES`, `PRODUCT_ITINERARY_ITEM_TYPES`) and types
+  (`ProductItinerary`, day kinds `start`/`day`/`end`, tier content
+  `{ items: ProductItineraryItem[] }` with ordered `stay`, `transfer`,
+  `activity` (including `leisure` boolean defaulting false), `note`, and
+  `meals` items). `normalizeProductItinerary` validates
+  the selected start/end pattern, day count/order, required 1–160 char day
+  titles, optional overnight/description lengths, and per-tier ordered items
+  (stay/activity ids, transfer destinations/names/mode, 1–500 char notes,
+  canonical meals, max 50 items, valid types); `cloneProductItinerary`
+  deep-copies for entity restore/`toProps`.
+- `src/domain/entities/product-inclusion-exclusion-faq.entity.ts` — types for
+  `ProductInclusionExclusionFaq` with `inclusions`/`exclusions`
+  (`sameForAll`, per-tier `{ items, specialNotes }`) and `faqs` (`sameForAll`,
+  per-tier `{ question, answer }[]`). `emptyProductInclusionExclusionFaq`,
+  `cloneProductInclusionExclusionFaq`, and `normalizeProductInclusionExclusionFaq`
+  enforce defaults (`sameForAll` false, empty tiers), mirror the `budget` tier
+  into `standard`/`premium` when `sameForAll` is true, and validate limits/lengths
+  with `PRODUCT_INCLUSION_EXCLUSION_FAQ_INVALID` / `PRODUCT_INCLUSION_INVALID` /
+  `PRODUCT_EXCLUSION_INVALID` / `PRODUCT_FAQ_INVALID`.
 - `src/domain/entities/product-option.entity.ts` — `ProductAudience` and
   `ProductTheme` validate trimmed 1–60 char names, derive lowercase
   `nameKey`, store `sortOrder`, and support `create`/`restore`.
@@ -846,7 +874,8 @@ designation)`.
 - `dtos/product.dto.ts` + `mappers/product.mapper.ts` — `ProductDTO` includes
   resolved `destinations` (with `isPrimary`), `eventActivityName`, `audiences`,
   `themes`, and `activityRatings` with category names, plus `tripUrl`
-  (`https://curiomiles.com/trip/<slug>`); `ProductOptionDTO` exposes
+  (`https://curiomiles.com/trip/<slug>`), plus `packages`, `itinerary`, and
+  `inclusionExclusionFaq` (cloned or `null`); `ProductOptionDTO` exposes
   `{ id, name, sortOrder }`.
 - `use-cases/products/product-option.use-cases.ts` —
   `ListProductAudiencesUseCase`/`ListProductThemesUseCase` lazily seed defaults
@@ -858,35 +887,57 @@ designation)`.
   product/option/activity/supply-option/audit repositories and the destination
   reference port. Shared helpers build lookups for resolved DTO names, validate
   destination/activity/audience/theme/activity-category references, and assert
-  unique slug/product code. `ListProductsUseCase`, `GetProductUseCase`,
+  unique slug/product code. `validateItineraryReferences` walks each tier's
+  ordered items, resolving stay/activity ids through the stay/activity
+  repositories, transfer destination ids through `DestinationReferencePort`,
+  and checking every day's `overnightDestinationId` is one of the product's
+  `destinationIds` (`PRODUCT_ITINERARY_OVERNIGHT_INVALID`); `buildLookup`
+  resolves stay names/destinations/locations/star rating/type names, activity
+  names/destinations/categories/durations, transfer destination names, and
+  day `overnightDestinationName` for DTOs. `ListProductsUseCase`,
+  `GetProductUseCase`,
   `CreateProductUseCase`, `UpdateProductUseCase`, `UpdateProductPackagesUseCase`,
+  `UpdateProductItineraryUseCase`, `UpdateProductInclusionExclusionFaqUseCase`,
   and `PublishProductUseCase` implement the workflows, raise
-  `PRODUCT_NOT_FOUND` (404),
-  `PRODUCT_SLUG_TAKEN`/`PRODUCT_CODE_TAKEN` (409), and validation errors for
-  unresolved references; create/update/publish write audit logs.
+  `PRODUCT_NOT_FOUND` (404), `PRODUCT_SLUG_TAKEN`/`PRODUCT_CODE_TAKEN` (409),
+  and validation errors for unresolved references; create/update/publish and
+  packages/itinerary/inclusion-exclusion-FAQ updates write audit logs
+  (`product.inclusion_exclusion_faq_updated`).
+- `UpdateProductInclusionExclusionFaqUseCase` loads the product, calls
+  `Product.updateInclusionExclusionFaq` with the normalized payload, saves, and
+  clears/records audit metadata (`inclusionsSameForAll`,
+  `exclusionsSameForAll`, `faqsSameForAll`).
 
 ### Infrastructure
 
 - `models/product.model.ts` (`products` collection, unique `slug` and
   `productCodeKey`, indexes on lifecycle/visibility/operatedBy/productType/
-  departureMode/destinations/audiences/themes/activity/updatedAt) and
+  departureMode/destinations/audiences/themes/activity/updatedAt; embedded
+  sub-schemas for `itinerary` and nullable `inclusionExclusionFaq` with
+  per-tier inclusion content / special notes / FAQ lists) and
   `models/product-option.model.ts` (`product_audiences`, `product_themes` with
   unique `nameKey` and `sortOrder` index).
-- `mappers/product.mapper.ts`, `mappers/product-option.mapper.ts`, and
-  repositories `mongoose-product.repository.ts` (escaped title/slug/code `q`
-  regex, filters, updatedAt desc + `_id` desc sort) and
+- `mappers/product.mapper.ts` (maps embedded packages, itinerary, and
+  inclusion/exclusion/FAQ content through domain clone/normalizers),
+  `mappers/product-option.mapper.ts`, and repositories
+  `mongoose-product.repository.ts` (escaped title/slug/code `q` regex, filters,
+  updatedAt desc + `_id` desc sort) and
   `mongoose-product-option.repository.ts` (shared option repository base for
   both collections).
 
 ### Presentation
 
 - `schemas/product.schemas.ts` — create/update product body (all fields;
-  numeric fields parsed from inputs), list query schema (`page`, `limit` max
-  50 default 12, `q`, lifecycle/visibility/operator/type/departure filters,
-  destination/audience/theme id filters), product id and option name schemas.
+  numeric fields parsed from inputs; optional `inclusionExclusionFaq` sections),
+  inclusion/FAQ body schemas (`productInclusionExclusionFaqBodySchema`,
+  `updateProductInclusionExclusionFaqBodySchema`), list query schema (`page`,
+  `limit` max 50 default 12, `q`, lifecycle/visibility/operator/type/departure
+  filters, destination/audience/theme id filters), product id and option name
+  schemas.
 - `controllers/product.controller.ts` + `routes/product.routes.ts` — every
   route requires Bearer auth and `product.manage`: `GET/POST /products`,
   `GET/PATCH /products/:id`, `PUT /products/:id/packages`,
+  `PUT /products/:id/itinerary`, `PUT /products/:id/inclusion-exclusion-faq`,
   `POST /products/:id/publish`, and GET/POST `/products/audiences` and
   `/products/themes` (mounted before `/:id`).
 - `src/main/container.ts` wires product repositories, use cases, and
@@ -903,8 +954,46 @@ designation)`.
   save-and-continue), `product-packages-page.tsx` (stepper step 2 Packages:
   Budget/Standard/Premium checkbox cards, canonical backend tier badges,
   editable website display names, at-least-one-tier validation, and
-  `PUT /products/:id/packages`), `product-stepper-card.tsx` (step 1/2
-  navigation + lifecycle badge),
+  `PUT /products/:id/packages`), `product-itinerary-page.tsx` (stepper step 3
+  Itinerary: start/end pattern radio cards, day count, shared day cards with
+  Day Title / Overnight In or Journey Ends In / Description, tier tabs with
+  display names + Complete/Incomplete status, contextual overnight line, and
+  copy-day / copy-all-days handlers; `PUT /products/:id/itinerary`),
+  `itinerary-tier-content.tsx` (reference-style unified ordered row list per
+  day/tier mixing stays, transfers, activities, notes, and meals with drag/
+  drop + up/down reorder, Change/Edit dialogs, inline meals checkboxes, +Stay/
+  +Transfer/+Activity/+Meals/+Note toolbar, activity leisure toggle
+  (`Leisure activity` — customer does this activity on their own) with Leisure
+  badge, and Copy day / Copy all days actions), `itinerary-stay-dialogs.tsx` (Stays manager popup + stay picker),
+  `itinerary-transfer-dialog.tsx`, `itinerary-activity-dialog.tsx`,
+  `itinerary-meals-note-dialogs.tsx` (`NoteDialog`),
+  `product-inclusion-exclusion-faq-page.tsx` (stepper step 4 Inclusion /
+  Exclusion / FAQ: package display-name tier tabs, Inclusions and Exclusions
+  section editors with shared-package toggles, ordered item and special-note
+  lists, FAQ shared-toggle editor, autosave/draft status, Back to Itinerary,
+  and `PUT /products/:id/inclusion-exclusion-faq`),
+  `src/components/product/inclusion-exclusion-faq-editors.tsx`
+  (`InclusionSectionEditor`, `FaqSectionEditor`, toggle switches, and
+  add/edit dialogs for items, heading + summary special notes, and
+  question + answer FAQs; up/down reorder and remove controls),
+  `src/components/product/product-stepper-card.tsx` (4-step navigation + lifecycle badge),
+  `src/lib/product-draft.ts` (per-tab sessionStorage draft read/write/clear keyed
+  `curiomiles:product-draft:<productId|new>:<details|packages|itinerary|inclusion-exclusion-faq>`),
+  `src/components/product/product-draft-status.tsx` (Saving draft / Draft saved /
+  Unsaved changes kept locally / Draft save failed status).
+- Frontend persistence strategy: each step writes changes to a debounced
+  autosave queue for valid state, keeps an edit-version snapshot so newer edits
+  are not overwritten by stale responses, mirrors dirty form state to a
+  sessionStorage draft (restored on return, cleared after confirmed backend
+  save), and flushes valid state before stepper/back navigation. Product Step 1
+  creates a Draft in the database on Save / Next / stepper navigation to Step 2
+  (new products cannot reach Step 2 without a saved product); existing Step 1
+  edits autosave; Step 4 autosaves with the same ~1s debounce and flushes before
+  step navigation. Step 3 `Overnight In` / `Journey Ends In` is a Select whose
+  options are only the product's selected destinations (`product.destinations`).
+  On Step 4, turning a `sameForAll` toggle on mirrors the active tier's content
+  (or the first non-empty tier) into all three tiers immediately, and turning it
+  off keeps the identical content independently editable per tier.
   `src/components/product/event-activity-picker.tsx`,
   `src/components/product/destination-multi-picker.tsx`, and
   `src/components/product/product-options-dialog.tsx`.
@@ -1032,11 +1121,18 @@ designation)`.
 - `tests/unit/domain/product.entity.test.ts` — product defaults/derived
   departure mode, slug/code normalization, DMC validation, ranges/ratings,
   primary destination, lifecycle-preserving update, single publish transition.
+- `tests/unit/domain/product-inclusion-exclusion-faq.entity.test.ts` —
+  inclusion/exclusion/FAQ defaults, shared `sameForAll` budget mirroring,
+  per-tier preservation/cloning, validation error codes, and Product
+  store/update/preserve/replace behavior.
 - `tests/integration/products.routes.test.ts` — default option seeding and
   duplicate protection, product create/resolve/fetch, DMC/customised rules
   and validation error codes, unique slug/code conflicts, package tier
-  canonical mapping/validation/preserve-on-edit/publish guard, update/publish/
-  lifecycle immutability, list search/filter/pagination, and `product.manage`
-  RBAC.
+  canonical mapping/validation/preserve-on-edit/publish guard, shared
+  itinerary structure/content/reference + overnight-destination validation and
+  per-tier persistence, tiered inclusion/exclusion/special-note/FAQ management
+  with shared toggles (BR-033),
+  update/publish/lifecycle immutability, list search/filter/pagination, and
+  `product.manage` RBAC.
 - `tests/support/http.ts` — test JWT helper and authed Supertest wrapper used
   by integration tests.

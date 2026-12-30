@@ -3,9 +3,17 @@ import type {
   ProductLifecycle,
   ProductOperatedBy,
   ProductPackage,
+  ProductPackageTier,
   ProductType,
   ProductVisibility,
 } from '../../domain/entities/product.entity.js';
+import type { ProductInclusionExclusionFaq } from '../../domain/entities/product-inclusion-exclusion-faq.entity.js';
+import type {
+  ProductItineraryDayKind,
+  ProductItineraryStartEndType,
+  ProductMealType,
+  ProductTransferMode,
+} from '../../domain/entities/product-itinerary.entity.js';
 
 export interface ProductOptionDTO {
   id: string;
@@ -28,6 +36,74 @@ export interface ProductActivityRatingDTO {
   categoryId: string;
   categoryName: string;
   stars: number;
+}
+
+export interface ProductItineraryStayItemDTO {
+  type: 'stay';
+  stayId: string;
+  name: string;
+  destination: string;
+  location: string;
+  starRating: number;
+  typeName: string;
+}
+
+export interface ProductItineraryTransferItemDTO {
+  type: 'transfer';
+  startDestinationId: string;
+  startDestinationName: string;
+  startName: string;
+  endDestinationId: string;
+  endDestinationName: string;
+  endName: string;
+  mode: ProductTransferMode;
+}
+
+export interface ProductItineraryActivityItemDTO {
+  type: 'activity';
+  activityId: string;
+  leisure: boolean;
+  name: string;
+  destination: string;
+  categoryName: string;
+  durationMinutes: number;
+}
+
+export interface ProductItineraryNoteItemDTO {
+  type: 'note';
+  note: string;
+}
+
+export interface ProductItineraryMealsItemDTO {
+  type: 'meals';
+  meals: ProductMealType[];
+}
+
+export type ProductItineraryItemDTO =
+  | ProductItineraryStayItemDTO
+  | ProductItineraryTransferItemDTO
+  | ProductItineraryActivityItemDTO
+  | ProductItineraryNoteItemDTO
+  | ProductItineraryMealsItemDTO;
+
+export interface ProductItineraryTierDTO {
+  items: ProductItineraryItemDTO[];
+}
+
+export interface ProductItineraryDayDTO {
+  key: string;
+  kind: ProductItineraryDayKind;
+  dayNumber: number | null;
+  title: string;
+  overnightDestinationId: string | null;
+  overnightDestinationName: string | null;
+  description: string;
+  tiers: Record<ProductPackageTier, ProductItineraryTierDTO>;
+}
+
+export interface ProductItineraryDTO {
+  startEndType: ProductItineraryStartEndType;
+  days: ProductItineraryDayDTO[];
 }
 
 export interface ProductDTO {
@@ -63,6 +139,8 @@ export interface ProductDTO {
   metaDescription: string;
   vibeTitle: string;
   packages: ProductPackage[];
+  itinerary: ProductItineraryDTO | null;
+  inclusionExclusionFaq: ProductInclusionExclusionFaq | null;
   activityRatings: ProductActivityRatingDTO[];
   createdBy: string;
   updatedBy: string;

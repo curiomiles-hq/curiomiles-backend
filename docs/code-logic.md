@@ -990,8 +990,15 @@ title, alt, width, height, durationSeconds }` with cover `type` and
 - `src/main/container.ts` wires product repositories, use cases, and
   controller; `src/main/app.ts` exposes `productController`.
 - Frontend: `src/pages/products/products-page.tsx` (search, filters, paginated
-  cards showing package labels with canonical mapping, Publish routes to Step 6
-  checks screen, edit, Packages action, manage options dialog),
+  list layout with product details, destinations, packages with canonical
+  mapping, updated/published dates, and View, Edit, Publish actions;
+  View and product title open the read-only view; Publish routes to Step 6
+  checks screen; manage options dialog),
+  `product-view-page.tsx` (`/products/:id/view` read-only view of all saved
+  product data: Product Details, Packages, Itinerary with tier tabs and
+  read-only item rows, Inclusion / Exclusion / FAQ, and Desktop/Mobile media
+  with cover previews; no inputs/forms/mutations, explicit Edit Product link
+  and Review & Publish link for drafts),
   `product-stepper-page.tsx` (stepper step 1
   Product Details + Search & Sharing; create/update; Review & Publish routes to
   Step 6; conditional DMC

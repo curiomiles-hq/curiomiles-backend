@@ -83,6 +83,15 @@ export class MongooseMediaAssetRepository implements MediaAssetRepository {
     return doc ? toMediaAssetEntity(doc) : null;
   }
 
+  async findByIds(ids: string[]): Promise<MediaAsset[]> {
+    const objectIds = ids
+      .map((id) => parseObjectId(id))
+      .filter((objectId): objectId is Types.ObjectId => objectId !== null);
+    if (objectIds.length === 0) return [];
+    const docs = await MediaAssetModel.find({ _id: { $in: objectIds } }).lean<MediaAssetRecord[]>();
+    return docs.map(toMediaAssetEntity);
+  }
+
   generateId(): string {
     return new Types.ObjectId().toHexString();
   }

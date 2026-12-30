@@ -8,6 +8,8 @@ import type {
   ProductVisibility,
 } from '../../domain/entities/product.entity.js';
 import type { ProductInclusionExclusionFaq } from '../../domain/entities/product-inclusion-exclusion-faq.entity.js';
+import type { ProductMediaCoverType } from '../../domain/entities/product-media.entity.js';
+import type { MediaType } from '../../domain/entities/media-asset.entity.js';
 import type {
   ProductItineraryDayKind,
   ProductItineraryStartEndType,
@@ -106,6 +108,34 @@ export interface ProductItineraryDTO {
   days: ProductItineraryDayDTO[];
 }
 
+export interface ProductMediaAssetDTO {
+  id: string;
+  url: string;
+  mediaType: MediaType;
+  mimeType: string;
+  title: string;
+  alt: string;
+  width: number | null;
+  height: number | null;
+  durationSeconds: number | null;
+}
+
+export interface ProductMediaCoverDTO {
+  type: ProductMediaCoverType;
+  mediaIds: string[];
+  items: ProductMediaAssetDTO[];
+}
+
+export interface ProductMediaViewportDTO {
+  items: ProductMediaAssetDTO[];
+  cover: ProductMediaCoverDTO | null;
+}
+
+export interface ProductMediaDTO {
+  desktop: ProductMediaViewportDTO;
+  mobile: ProductMediaViewportDTO;
+}
+
 export interface ProductDTO {
   id: string;
   title: string;
@@ -141,6 +171,7 @@ export interface ProductDTO {
   packages: ProductPackage[];
   itinerary: ProductItineraryDTO | null;
   inclusionExclusionFaq: ProductInclusionExclusionFaq | null;
+  media: ProductMediaDTO | null;
   activityRatings: ProductActivityRatingDTO[];
   createdBy: string;
   updatedBy: string;

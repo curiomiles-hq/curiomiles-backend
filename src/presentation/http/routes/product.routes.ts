@@ -25,6 +25,7 @@ export function createProductRouter(
     canManageProducts,
     controller.updateInclusionExclusionFaq,
   );
+  router.put('/:id/media', canManageProducts, controller.updateMedia);
   router.post('/:id/publish', canManageProducts, controller.publish);
 
   return router;

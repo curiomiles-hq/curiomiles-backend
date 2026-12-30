@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import { MongoMemoryServer } from 'mongodb-memory-server';
+import { Types } from 'mongoose';
 import supertest from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Activity } from '../../src/domain/entities/activity.entity.js';
@@ -20,6 +21,7 @@ import { ActivityModel } from '../../src/infrastructure/database/mongoose/models
 import { DepartmentModel } from '../../src/infrastructure/database/mongoose/models/department.model.js';
 import { DesignationModel } from '../../src/infrastructure/database/mongoose/models/designation.model.js';
 import { DestinationModel } from '../../src/infrastructure/database/mongoose/models/destination.model.js';
+import { MediaAssetModel } from '../../src/infrastructure/database/mongoose/models/media-asset.model.js';
 import { PermissionRuleModel } from '../../src/infrastructure/database/mongoose/models/permission-rule.model.js';
 import {
   ProductAudienceModel,
@@ -131,6 +133,35 @@ describe('Products HTTP API', () => {
     return activity.id;
   }
 
+  let mediaSequence = 0;
+  async function seedMediaAsset(
+    mediaType: 'image' | 'video',
+    overrides: Record<string, unknown> = {},
+  ): Promise<string> {
+    mediaSequence += 1;
+    const isVideo = mediaType === 'video';
+    const extension = isVideo ? 'mp4' : 'png';
+    const created = await MediaAssetModel.create({
+      folderId: 'folder-test',
+      fileName: `asset-${mediaSequence}.${extension}`,
+      key: `website-database-store/media-service/folder-test/asset-${mediaSequence}-${new Types.ObjectId().toHexString()}.${extension}`,
+      url: `https://cdn.example.com/media/asset-${mediaSequence}.${extension}`,
+      mimeType: isVideo ? 'video/mp4' : 'image/png',
+      mediaType,
+      sizeBytes: 2048,
+      width: 1200,
+      height: 800,
+      durationSeconds: isVideo ? 12.5 : null,
+      title: isVideo ? `Cover video ${mediaSequence}` : `Product image ${mediaSequence}`,
+      alt: 'Media alt text',
+      tags: [],
+      source: 'internal',
+      createdBy: productUserId,
+      ...overrides,
+    });
+    return created._id.toString();
+  }
+
   beforeAll(async () => {
     mongo = await MongoMemoryServer.create();
     const env = loadEnv({
@@ -147,6 +178,7 @@ describe('Products HTTP API', () => {
       DepartmentModel.init(),
       DesignationModel.init(),
       DestinationModel.init(),
+      MediaAssetModel.init(),
       PermissionRuleModel.init(),
       ProductModel.init(),
       ProductAudienceModel.init(),
@@ -385,6 +417,7 @@ describe('Products HTTP API', () => {
       packages: [],
       itinerary: null,
       inclusionExclusionFaq: null,
+      media: null,
       createdBy: productUserId,
       updatedBy: productUserId,
       publishedBy: null,
@@ -1169,6 +1202,225 @@ describe('Products HTTP API', () => {
     const missing = await request(app)
       .put('/api/v1/products/does-not-exist/inclusion-exclusion-faq')
       .send(baseContent);
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
+  });
+
+  it('manages desktop and mobile media with single, carousel, and video covers (BR-034)', async () => {
+    const created = await createProduct();
+    const id = created.id as string;
+    expect(created.media).toBeNull();
+
+    const desktopA = await seedMediaAsset('image');
+    const desktopB = await seedMediaAsset('image');
+    const desktopC = await seedMediaAsset('image');
+    const mobileA = await seedMediaAsset('image');
+    const mobileB = await seedMediaAsset('image');
+    const videoA = await seedMediaAsset('video');
+
+    const carouselPayload = {
+      desktop: {
+        items: [desktopA, desktopB, desktopC],
+        cover: { type: 'image_carousel', mediaIds: [desktopB, desktopA] },
+      },
+      mobile: {
+        items: [mobileA, mobileB],
+        cover: { type: 'single_image', mediaIds: [mobileA] },
+      },
+    };
+
+    const saved = await request(app).put(`/api/v1/products/${id}/media`).send(carouselPayload);
+    expect(saved.status).toBe(200);
+    const media = saved.body.data.media;
+    expect(media.desktop.items.map((item: { id: string }) => item.id)).toEqual([
+      desktopA,
+      desktopB,
+      desktopC,
+    ]);
+    expect(media.desktop.items[0]).toMatchObject({
+      id: desktopA,
+      url: 'https://cdn.example.com/media/asset-1.png',
+      mediaType: 'image',
+      mimeType: 'image/png',
+      title: 'Product image 1',
+      alt: 'Media alt text',
+      width: 1200,
+      height: 800,
+      durationSeconds: null,
+    });
+    expect(media.desktop.cover).toMatchObject({
+      type: 'image_carousel',
+      mediaIds: [desktopB, desktopA],
+    });
+    expect(
+      media.desktop.cover.items.map((item: { id: string; mediaType: string }) => [
+        item.id,
+        item.mediaType,
+      ]),
+    ).toEqual([
+      [desktopB, 'image'],
+      [desktopA, 'image'],
+    ]);
+    expect(media.mobile.items.map((item: { id: string }) => item.id)).toEqual([mobileA, mobileB]);
+    expect(media.mobile.cover).toMatchObject({
+      type: 'single_image',
+      mediaIds: [mobileA],
+    });
+    expect(media.mobile.cover.items[0]).toMatchObject({
+      id: mobileA,
+      mediaType: 'image',
+      url: 'https://cdn.example.com/media/asset-4.png',
+    });
+
+    const fetched = await request(app).get(`/api/v1/products/${id}`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.data.media).toEqual(media);
+
+    const preserved = await request(app)
+      .patch(`/api/v1/products/${id}`)
+      .send({
+        ...basePayload,
+        title: 'Media Preserved',
+        slug: 'media-preserved',
+        productCode: 'CM-MEDIA-01',
+      });
+    expect(preserved.status).toBe(200);
+    expect(preserved.body.data.media).toEqual(media);
+
+    const videoPayload = {
+      ...carouselPayload,
+      desktop: {
+        items: [desktopA, desktopB],
+        cover: { type: 'video', mediaIds: [videoA] },
+      },
+    };
+    const savedVideo = await request(app).put(`/api/v1/products/${id}/media`).send(videoPayload);
+    expect(savedVideo.status).toBe(200);
+    expect(savedVideo.body.data.media.desktop.cover).toMatchObject({
+      type: 'video',
+      mediaIds: [videoA],
+    });
+    expect(savedVideo.body.data.media.desktop.cover.items).toEqual([
+      {
+        id: videoA,
+        url: 'https://cdn.example.com/media/asset-6.mp4',
+        mediaType: 'video',
+        mimeType: 'video/mp4',
+        title: 'Cover video 6',
+        alt: 'Media alt text',
+        width: 1200,
+        height: 800,
+        durationSeconds: 12.5,
+      },
+    ]);
+
+    const createdWithMedia = await createProduct({
+      title: 'Media Product',
+      slug: 'media-product',
+      productCode: 'CM-MEDIA-02',
+      media: {
+        desktop: {
+          items: [desktopA],
+          cover: { type: 'single_image', mediaIds: [desktopA] },
+        },
+        mobile: {
+          items: [mobileA],
+          cover: { type: 'video', mediaIds: [videoA] },
+        },
+      },
+    });
+    const createdMedia = createdWithMedia.media as {
+      desktop: { cover: { type: string } };
+      mobile: { cover: { type: string } };
+    };
+    expect(createdMedia.desktop.cover.type).toBe('single_image');
+    expect(createdMedia.mobile.cover.type).toBe('video');
+
+    const invalidCases: Array<[Record<string, unknown>, string]> = [
+      [
+        {
+          desktop: { items: [desktopA], cover: null },
+          mobile: carouselPayload.mobile,
+        },
+        'PRODUCT_MEDIA_COVER_REQUIRED',
+      ],
+      [
+        {
+          desktop: { items: [], cover: { type: 'single_image', mediaIds: [desktopA] } },
+          mobile: carouselPayload.mobile,
+        },
+        'PRODUCT_MEDIA_ITEMS_REQUIRED',
+      ],
+      [
+        {
+          desktop: {
+            items: [desktopA, desktopB],
+            cover: { type: 'single_image', mediaIds: [desktopA, desktopB] },
+          },
+          mobile: carouselPayload.mobile,
+        },
+        'PRODUCT_MEDIA_COVER_INVALID',
+      ],
+      [
+        {
+          desktop: {
+            items: [desktopA, desktopB],
+            cover: { type: 'image_carousel', mediaIds: [desktopA] },
+          },
+          mobile: carouselPayload.mobile,
+        },
+        'PRODUCT_MEDIA_COVER_INVALID',
+      ],
+      [
+        {
+          desktop: {
+            items: [desktopA],
+            cover: { type: 'single_image', mediaIds: [desktopB] },
+          },
+          mobile: carouselPayload.mobile,
+        },
+        'PRODUCT_MEDIA_COVER_INVALID',
+      ],
+      [
+        {
+          desktop: {
+            items: ['000000000000000000000000'],
+            cover: { type: 'single_image', mediaIds: ['000000000000000000000000'] },
+          },
+          mobile: carouselPayload.mobile,
+        },
+        'PRODUCT_MEDIA_ITEM_INVALID',
+      ],
+      [
+        {
+          desktop: {
+            items: [desktopA],
+            cover: { type: 'video', mediaIds: [desktopB] },
+          },
+          mobile: carouselPayload.mobile,
+        },
+        'PRODUCT_MEDIA_VIDEO_COVER_INVALID',
+      ],
+      [
+        {
+          desktop: {
+            items: [desktopA],
+            cover: { type: 'video', mediaIds: ['000000000000000000000000'] },
+          },
+          mobile: carouselPayload.mobile,
+        },
+        'PRODUCT_MEDIA_VIDEO_COVER_INVALID',
+      ],
+    ];
+    for (const [payload, code] of invalidCases) {
+      const response = await request(app).put(`/api/v1/products/${id}/media`).send(payload);
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: { code } });
+    }
+
+    const missing = await request(app)
+      .put('/api/v1/products/does-not-exist/media')
+      .send(carouselPayload);
     expect(missing.status).toBe(404);
     expect(missing.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
   });

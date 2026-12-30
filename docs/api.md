@@ -1019,7 +1019,9 @@ All Product APIs require the Bearer token and backend permission
 day fields including `overnightDestinationId`/`overnightDestinationName` and
 per-tier ordered `items` mixing stays, transfers, activities, notes, and meals,
 or `null`), `inclusionExclusionFaq` (`{ inclusions, exclusions, faqs }` with
-shared toggles and per-tier content, or `null`), `activityRatings`
+shared toggles and per-tier content, or `null`), `media` (`{ desktop, mobile }`
+with resolved image `items` and `cover` `{ type, mediaIds, items }`, or `null`),
+`activityRatings`
 (`{ categoryId, categoryName, stars }[]`),
 `createdBy`, `updatedBy`, `publishedBy`, `publishedAt`, `createdAt`,
 `updatedAt`.
@@ -1108,6 +1110,19 @@ fields:
       }
     }
   },
+  "media": {
+    "desktop": {
+      "items": ["<imageMediaAssetId>", "<imageMediaAssetId>"],
+      "cover": {
+        "type": "image_carousel",
+        "mediaIds": ["<imageMediaAssetId>", "<imageMediaAssetId>"]
+      }
+    },
+    "mobile": {
+      "items": ["<imageMediaAssetId>"],
+      "cover": { "type": "video", "mediaIds": ["<videoMediaAssetId>"] }
+    }
+  },
   "activityRatings": [{ "categoryId": "<activityCategoryOptionId>", "stars": 5 }]
 }
 ```
@@ -1132,6 +1147,12 @@ is `true`, the canonical `budget` tier content is mirrored to `standard` and
 `premium` on save. Inclusions/exclusions accept up to 50 items (1–300 chars) and
 up to 20 special notes (`heading` 1–160, `summary` 1–1000) per tier; FAQs accept
 up to 50 entries (`question` 1–300, `answer` 1–2000) per tier.
+`media` is optional on create/update (omitted creates `null` on POST and
+preserves existing media on PATCH). Each viewport (`desktop`, `mobile`) requires
+1–30 unique image asset ids in `items` and a `cover`: `single_image` (exactly 1
+image id from `items`), `image_carousel` (2–10 unique image ids from `items`), or
+`video` (exactly 1 video asset id from Media Gallery). Image ids must resolve
+to Media Gallery image assets; video cover ids must resolve to video assets.
 `activityRatings.categoryId` values must be `activity_category` options
 from Supply Options; stars are 1–5 and each category can be rated once.
 
@@ -1195,6 +1216,14 @@ endDestinationId, endDestinationName, endName, mode }`. Invalid references
   `400 PRODUCT_INCLUSION_EXCLUSION_FAQ_INVALID` / `PRODUCT_INCLUSION_INVALID` /
   `PRODUCT_EXCLUSION_INVALID` / `PRODUCT_FAQ_INVALID` (shape errors may also
   surface as `400 VALIDATION_ERROR`); unknown product → `404 PRODUCT_NOT_FOUND`.
+- `PUT /products/:id/media` — replace product media with body
+  `{ desktop: { items, cover }, mobile: { items, cover } }` using the limits and
+  cover rules above. Returns `200 { data: Product }` with resolved image/video
+  summaries; errors: `PRODUCT_MEDIA_INVALID`,
+  `PRODUCT_MEDIA_ITEMS_REQUIRED`, `PRODUCT_MEDIA_COVER_REQUIRED`,
+  `PRODUCT_MEDIA_COVER_INVALID`, `PRODUCT_MEDIA_ITEM_INVALID`,
+  `PRODUCT_MEDIA_VIDEO_COVER_INVALID` (400); unknown product →
+  `404 PRODUCT_NOT_FOUND`.
 - `POST /products/:id/publish` — move `draft` → `published` (requires at least
   one package tier, otherwise `400 PRODUCT_PACKAGES_REQUIRED`, and a saved
   itinerary, otherwise `400 PRODUCT_ITINERARY_REQUIRED`), recording
@@ -1231,7 +1260,10 @@ Product validation error codes include `PRODUCT_TITLE_INVALID`,
 `PRODUCT_ITINERARY_ACTIVITY_INVALID`, `PRODUCT_ITINERARY_TRANSFER_INVALID`,
 `PRODUCT_ITINERARY_NOTE_INVALID`, `PRODUCT_ITINERARY_MEAL_INVALID`,
 `PRODUCT_INCLUSION_EXCLUSION_FAQ_INVALID`, `PRODUCT_INCLUSION_INVALID`,
-`PRODUCT_EXCLUSION_INVALID`, `PRODUCT_FAQ_INVALID`, and
+`PRODUCT_EXCLUSION_INVALID`, `PRODUCT_FAQ_INVALID`, `PRODUCT_MEDIA_INVALID`,
+`PRODUCT_MEDIA_ITEMS_REQUIRED`, `PRODUCT_MEDIA_COVER_REQUIRED`,
+`PRODUCT_MEDIA_COVER_INVALID`, `PRODUCT_MEDIA_ITEM_INVALID`,
+`PRODUCT_MEDIA_VIDEO_COVER_INVALID`, and
 `PRODUCT_LIFECYCLE_INVALID`.
 
 ## Error envelope

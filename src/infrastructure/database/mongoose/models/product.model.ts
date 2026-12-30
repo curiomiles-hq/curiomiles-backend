@@ -124,6 +124,30 @@ const productInclusionExclusionFaqSchema = new Schema(
   { _id: false },
 );
 
+const productMediaCoverSchema = new Schema(
+  {
+    type: { type: String, required: true, enum: ['single_image', 'image_carousel', 'video'] },
+    mediaIds: { type: [String], default: [] },
+  },
+  { _id: false },
+);
+
+const productMediaViewportSchema = new Schema(
+  {
+    items: { type: [String], default: [] },
+    cover: { type: productMediaCoverSchema, default: null },
+  },
+  { _id: false },
+);
+
+const productMediaSchema = new Schema(
+  {
+    desktop: { type: productMediaViewportSchema, required: true },
+    mobile: { type: productMediaViewportSchema, required: true },
+  },
+  { _id: false },
+);
+
 const productPackageSchema = new Schema(
   {
     tier: { type: String, required: true, enum: ['budget', 'standard', 'premium'] },
@@ -196,6 +220,7 @@ const productSchema = new Schema(
     packages: { type: [productPackageSchema], default: [] },
     itinerary: { type: productItinerarySchema, default: null },
     inclusionExclusionFaq: { type: productInclusionExclusionFaqSchema, default: null },
+    media: { type: productMediaSchema, default: null },
     activityRatings: { type: [productActivityRatingSchema], default: [] },
     createdBy: { type: String, required: true },
     updatedBy: { type: String, required: true },

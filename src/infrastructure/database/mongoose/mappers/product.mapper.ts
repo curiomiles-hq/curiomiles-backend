@@ -19,6 +19,11 @@ import type {
   ProductInclusionExclusionFaq,
   ProductInclusionSection,
 } from '../../../../domain/entities/product-inclusion-exclusion-faq.entity.js';
+import type {
+  ProductMedia,
+  ProductMediaCover,
+  ProductMediaViewportContent,
+} from '../../../../domain/entities/product-media.entity.js';
 import { toIdString, type MongooseId } from '../object-id.js';
 
 export interface ProductRecord {
@@ -52,6 +57,7 @@ export interface ProductRecord {
   packages?: ProductPackage[];
   itinerary?: ProductItinerary | null;
   inclusionExclusionFaq?: ProductInclusionExclusionFaq | null;
+  media?: ProductMedia | null;
   activityRatings?: ProductActivityRating[];
   createdBy: string;
   updatedBy: string;
@@ -164,6 +170,28 @@ function toInclusionExclusionFaq(
   };
 }
 
+function toMediaCover(cover: ProductMediaCover | null | undefined): ProductMediaCover | null {
+  if (!cover) return null;
+  return { type: cover.type, mediaIds: [...(cover.mediaIds ?? [])] };
+}
+
+function toMediaViewport(
+  viewport: ProductMediaViewportContent | undefined,
+): ProductMediaViewportContent {
+  return {
+    items: [...(viewport?.items ?? [])],
+    cover: toMediaCover(viewport?.cover),
+  };
+}
+
+function toMedia(record: ProductMedia | null | undefined): ProductMedia | null {
+  if (!record) return null;
+  return {
+    desktop: toMediaViewport(record.desktop),
+    mobile: toMediaViewport(record.mobile),
+  };
+}
+
 export function toProductEntity(record: ProductRecord): Product {
   return Product.restore({
     id: toIdString(record._id),
@@ -196,6 +224,7 @@ export function toProductEntity(record: ProductRecord): Product {
     packages: (record.packages ?? []).map((pkg) => ({ ...pkg })),
     itinerary: toItinerary(record.itinerary),
     inclusionExclusionFaq: toInclusionExclusionFaq(record.inclusionExclusionFaq),
+    media: toMedia(record.media),
     activityRatings: (record.activityRatings ?? []).map((rating) => ({
       categoryId: rating.categoryId,
       stars: rating.stars,

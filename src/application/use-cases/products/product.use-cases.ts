@@ -11,6 +11,7 @@ import type {
 import type { StayRepository } from '../../../domain/repositories/stay.repository.js';
 import type { SupplyOptionRepository } from '../../../domain/repositories/supply-option.repository.js';
 import type { DestinationReferencePort } from '../../ports/destination-reference.port.js';
+import type { MediaAssetRepository } from '../../../domain/repositories/media-asset.repository.js';
 import type { ProductListDTO, ProductDTO } from '../../dtos/product.dto.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors/application.error.js';
 import { toProductDTO, type ProductLookup } from '../../mappers/product.mapper.js';
@@ -23,6 +24,7 @@ import {
   PRODUCT_ITINERARY_TIERS,
   type ProductItinerary,
 } from '../../../domain/entities/product-itinerary.entity.js';
+import type { ProductMedia } from '../../../domain/entities/product-media.entity.js';
 
 export interface ProductDependencies {
   products: ProductRepository;
@@ -32,6 +34,7 @@ export interface ProductDependencies {
   activities: ActivityRepository;
   stays: StayRepository;
   supplyOptions: SupplyOptionRepository;
+  mediaAssets: MediaAssetRepository;
   auditLogs: AuditLogRepository;
 }
 
@@ -75,14 +78,28 @@ async function buildLookup(products: Product[], deps: ProductDependencies): Prom
   );
   const audienceIds = uniqueIds(propsList.flatMap((props) => props.audienceIds));
   const themeIds = uniqueIds(propsList.flatMap((props) => props.themeIds));
+  const mediaIds = uniqueIds(
+    propsList.flatMap((props) =>
+      props.media
+        ? [
+            ...props.media.desktop.items,
+            ...props.media.mobile.items,
+            ...(props.media.desktop.cover?.mediaIds ?? []),
+            ...(props.media.mobile.cover?.mediaIds ?? []),
+          ]
+        : [],
+    ),
+  );
 
-  const [destinationRefs, activityDocs, stayDocs, audiences, themes] = await Promise.all([
-    destinationIds.length > 0 ? deps.destinationReferences.findByIds(destinationIds) : [],
-    Promise.all(activityIds.map((id) => deps.activities.findById(id))),
-    Promise.all(stayIds.map((id) => deps.stays.findById(id))),
-    audienceIds.length > 0 ? deps.audiences.findByIds(audienceIds) : [],
-    themeIds.length > 0 ? deps.themes.findByIds(themeIds) : [],
-  ]);
+  const [destinationRefs, activityDocs, stayDocs, audiences, themes, mediaAssets] =
+    await Promise.all([
+      destinationIds.length > 0 ? deps.destinationReferences.findByIds(destinationIds) : [],
+      Promise.all(activityIds.map((id) => deps.activities.findById(id))),
+      Promise.all(stayIds.map((id) => deps.stays.findById(id))),
+      audienceIds.length > 0 ? deps.audiences.findByIds(audienceIds) : [],
+      themeIds.length > 0 ? deps.themes.findByIds(themeIds) : [],
+      mediaIds.length > 0 ? deps.mediaAssets.findByIds(mediaIds) : [],
+    ]);
 
   const presentActivities = activityDocs.filter(
     (activity): activity is NonNullable<typeof activity> => activity !== null,
@@ -138,6 +155,25 @@ async function buildLookup(products: Product[], deps: ProductDependencies): Prom
     audiences: new Map(audiences.map((item) => [item.toProps().id, item.toProps().name])),
     themes: new Map(themes.map((item) => [item.toProps().id, item.toProps().name])),
     activityCategories: categoryNames,
+    mediaAssets: new Map(
+      mediaAssets.map((asset) => {
+        const props = asset.toProps();
+        return [
+          props.id,
+          {
+            id: props.id,
+            url: props.url,
+            mediaType: props.mediaType,
+            mimeType: props.mimeType,
+            title: props.title,
+            alt: props.alt,
+            width: props.width,
+            height: props.height,
+            durationSeconds: props.durationSeconds,
+          },
+        ];
+      }),
+    ),
   };
   return lookup;
 }
@@ -266,6 +302,50 @@ async function validateItineraryReferences(
   }
 }
 
+async function validateMediaReferences(
+  media: ProductMedia,
+  deps: ProductDependencies,
+): Promise<void> {
+  const imageIds = uniqueIds([
+    ...media.desktop.items,
+    ...media.mobile.items,
+    ...(media.desktop.cover?.type !== 'video' ? (media.desktop.cover?.mediaIds ?? []) : []),
+    ...(media.mobile.cover?.type !== 'video' ? (media.mobile.cover?.mediaIds ?? []) : []),
+  ]);
+  if (imageIds.length > 0) {
+    const assets = await deps.mediaAssets.findByIds(imageIds);
+    const imageSet = new Set(
+      assets
+        .filter((asset) => asset.toProps().mediaType === 'image')
+        .map((asset) => asset.toProps().id),
+    );
+    if (imageIds.some((id) => !imageSet.has(id))) {
+      throw new ValidationError(
+        'One or more selected product images are invalid.',
+        'PRODUCT_MEDIA_ITEM_INVALID',
+      );
+    }
+  }
+  const videoIds = uniqueIds([
+    ...(media.desktop.cover?.type === 'video' ? media.desktop.cover.mediaIds : []),
+    ...(media.mobile.cover?.type === 'video' ? media.mobile.cover.mediaIds : []),
+  ]);
+  if (videoIds.length > 0) {
+    const assets = await deps.mediaAssets.findByIds(videoIds);
+    const videoSet = new Set(
+      assets
+        .filter((asset) => asset.toProps().mediaType === 'video')
+        .map((asset) => asset.toProps().id),
+    );
+    if (videoIds.some((id) => !videoSet.has(id))) {
+      throw new ValidationError(
+        'Choose a valid video cover from the media gallery.',
+        'PRODUCT_MEDIA_VIDEO_COVER_INVALID',
+      );
+    }
+  }
+}
+
 async function assertUniqueFields(
   props: ProductProps,
   deps: ProductDependencies,
@@ -321,6 +401,9 @@ export class CreateProductUseCase {
     if (props.itinerary) {
       await validateItineraryReferences(props.itinerary, this.deps, props.destinationIds);
     }
+    if (props.media) {
+      await validateMediaReferences(props.media, this.deps);
+    }
     await assertUniqueFields(props, this.deps);
     const saved = await this.deps.products.save(product);
     await this.deps.auditLogs.create({
@@ -352,6 +435,9 @@ export class UpdateProductUseCase {
     await validateReferences(props, this.deps);
     if (input.itinerary !== undefined && props.itinerary) {
       await validateItineraryReferences(props.itinerary, this.deps, props.destinationIds);
+    }
+    if (input.media !== undefined && props.media) {
+      await validateMediaReferences(props.media, this.deps);
     }
     await assertUniqueFields(props, this.deps, existing.id);
     const saved = await this.deps.products.save(product);
@@ -446,6 +532,38 @@ export class UpdateProductInclusionExclusionFaqUseCase {
         inclusionsSameForAll: props.inclusionExclusionFaq?.inclusions.sameForAll ?? false,
         exclusionsSameForAll: props.inclusionExclusionFaq?.exclusions.sameForAll ?? false,
         faqsSameForAll: props.inclusionExclusionFaq?.faqs.sameForAll ?? false,
+      },
+    });
+    return toDTOWithLookup(saved, this.deps);
+  }
+}
+
+export class UpdateProductMediaUseCase {
+  constructor(private readonly deps: ProductDependencies) {}
+
+  async execute(id: string, input: unknown, actorId: string): Promise<ProductDTO> {
+    const existing = await this.deps.products.findById(id);
+    if (!existing) {
+      throw new NotFoundError('Product not found.', 'PRODUCT_NOT_FOUND');
+    }
+    const product = Product.updateMedia(existing.toProps(), input, actorId);
+    const props = product.toProps();
+    if (props.media) {
+      await validateMediaReferences(props.media, this.deps);
+    }
+    const saved = await this.deps.products.save(product);
+    const savedProps = saved.toProps();
+    await this.deps.auditLogs.create({
+      actorId,
+      action: 'product.media_updated',
+      entityType: 'product',
+      entityId: saved.id,
+      summary: `Updated media for "${savedProps.title}" (${savedProps.productCode})`,
+      metadata: {
+        desktopImageCount: savedProps.media?.desktop.items.length ?? 0,
+        mobileImageCount: savedProps.media?.mobile.items.length ?? 0,
+        desktopCoverType: savedProps.media?.desktop.cover?.type ?? 'none',
+        mobileCoverType: savedProps.media?.mobile.cover?.type ?? 'none',
       },
     });
     return toDTOWithLookup(saved, this.deps);

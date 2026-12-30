@@ -82,6 +82,7 @@ import {
   ListProductsUseCase,
   PublishProductUseCase,
   UpdateProductInclusionExclusionFaqUseCase,
+  UpdateProductMediaUseCase,
   UpdateProductItineraryUseCase,
   UpdateProductPackagesUseCase,
   UpdateProductUseCase,
@@ -258,6 +259,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
     activities: activityRepository,
     stays: stayRepository,
     supplyOptions: supplyOptionRepository,
+    mediaAssets: mediaAssetRepository,
     auditLogs: auditLogRepository,
   };
 
@@ -446,6 +448,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
       new UpdateProductPackagesUseCase(productDependencies),
       new UpdateProductItineraryUseCase(productDependencies),
       new UpdateProductInclusionExclusionFaqUseCase(productDependencies),
+      new UpdateProductMediaUseCase(productDependencies),
       new PublishProductUseCase(productDependencies),
       new ListProductAudiencesUseCase(productAudienceRepository),
       new CreateProductAudienceUseCase(productAudienceRepository),

@@ -5,12 +5,20 @@ import type {
   ProductItineraryTierContent,
 } from '../../domain/entities/product-itinerary.entity.js';
 import { cloneProductInclusionExclusionFaq } from '../../domain/entities/product-inclusion-exclusion-faq.entity.js';
+import type {
+  ProductMedia,
+  ProductMediaViewportContent,
+} from '../../domain/entities/product-media.entity.js';
+import type { MediaType } from '../../domain/entities/media-asset.entity.js';
 import type { ProductAudience, ProductTheme } from '../../domain/entities/product-option.entity.js';
 import type {
   ProductDTO,
   ProductItineraryDayDTO,
   ProductItineraryDTO,
   ProductItineraryTierDTO,
+  ProductMediaAssetDTO,
+  ProductMediaDTO,
+  ProductMediaViewportDTO,
   ProductOptionDTO,
   ProductOptionRefDTO,
 } from '../dtos/product.dto.js';
@@ -34,6 +42,7 @@ export interface ProductLookup {
   audiences: Map<string, string>;
   themes: Map<string, string>;
   activityCategories: Map<string, string>;
+  mediaAssets: Map<string, ProductMediaAssetDTO>;
 }
 
 export function emptyProductLookup(): ProductLookup {
@@ -44,6 +53,7 @@ export function emptyProductLookup(): ProductLookup {
     audiences: new Map(),
     themes: new Map(),
     activityCategories: new Map(),
+    mediaAssets: new Map(),
   };
 }
 
@@ -143,6 +153,51 @@ function toItineraryDTO(product: Product, lookup: ProductLookup): ProductItinera
   };
 }
 
+function toMediaAssetDTO(
+  lookup: ProductLookup,
+  id: string,
+  fallbackType: MediaType = 'image',
+): ProductMediaAssetDTO {
+  const asset = lookup.mediaAssets.get(id);
+  if (asset) return { ...asset };
+  return {
+    id,
+    url: '',
+    mediaType: fallbackType,
+    mimeType: '',
+    title: 'Unavailable media',
+    alt: '',
+    width: null,
+    height: null,
+    durationSeconds: null,
+  };
+}
+
+function toMediaViewportDTO(
+  viewport: ProductMediaViewportContent,
+  lookup: ProductLookup,
+): ProductMediaViewportDTO {
+  return {
+    items: viewport.items.map((id) => toMediaAssetDTO(lookup, id, 'image')),
+    cover: viewport.cover
+      ? {
+          type: viewport.cover.type,
+          mediaIds: [...viewport.cover.mediaIds],
+          items: viewport.cover.mediaIds.map((id) =>
+            toMediaAssetDTO(lookup, id, viewport.cover?.type === 'video' ? 'video' : 'image'),
+          ),
+        }
+      : null,
+  };
+}
+
+function toMediaDTO(media: ProductMedia, lookup: ProductLookup): ProductMediaDTO {
+  return {
+    desktop: toMediaViewportDTO(media.desktop, lookup),
+    mobile: toMediaViewportDTO(media.mobile, lookup),
+  };
+}
+
 export function toProductDTO(product: Product, lookup: ProductLookup): ProductDTO {
   const props = product.toProps();
   return {
@@ -188,6 +243,7 @@ export function toProductDTO(product: Product, lookup: ProductLookup): ProductDT
     inclusionExclusionFaq: props.inclusionExclusionFaq
       ? cloneProductInclusionExclusionFaq(props.inclusionExclusionFaq)
       : null,
+    media: props.media ? toMediaDTO(props.media, lookup) : null,
     activityRatings: props.activityRatings.map((rating) => ({
       categoryId: rating.categoryId,
       categoryName: lookup.activityCategories.get(rating.categoryId) ?? rating.categoryId,

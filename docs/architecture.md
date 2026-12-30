@@ -262,7 +262,9 @@ other layer instantiates adapters. New modules extend the container and router.
   with `sameForAll` + per-tier ordered `items` and `specialNotes`
   `{ heading, summary }`, and FAQ sections with `sameForAll` + per-tier ordered
   `{ question, answer }` lists; when `sameForAll` is true budget content is
-  mirrored to standard/premium), `activityRatings`,
+  mirrored to standard/premium), `media` (nullable `{ desktop, mobile }`;
+  each viewport has ordered image asset id `items` and a required `cover` of
+  `single_image`, `image_carousel`, or `video` with `mediaIds`), `activityRatings`,
   `createdBy`/
   `updatedBy`), `product_audiences` (defaults Solo, Friends, Family, Couple),
   and `product_themes` (defaults Weekend Getaways, Adventure, Luxury, Culture,
@@ -364,4 +366,7 @@ shell; ADR-0008 records canonical package tiers with editable website labels;
 ADR-0009 records the shared day-wise itinerary with per-tier content;
 ADR-0010 records the stepper autosave and local draft persistence strategy;
 ADR-0011 records the inclusion/exclusion/special-note/FAQ model, shared
-`sameForAll` mirroring, and the fourth stepper step.
+`sameForAll` mirroring, and the fourth stepper step; ADR-0012 records the
+desktop/mobile product media model, cover variants, and the fifth stepper step
+(superseded for upload entry points by ADR-0013, which uses the Media Gallery
+picker upload flow for product media).

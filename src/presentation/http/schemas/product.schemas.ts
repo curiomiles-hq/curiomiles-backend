@@ -13,6 +13,7 @@ import {
   PRODUCT_TYPES,
   PRODUCT_VISIBILITIES,
 } from '../../../domain/entities/product.entity.js';
+import { PRODUCT_MEDIA_COVER_TYPES } from '../../../domain/entities/product-media.entity.js';
 
 function emptyStringToUndefined(value: unknown): unknown {
   return typeof value === 'string' && value.trim() === '' ? undefined : value;
@@ -90,6 +91,23 @@ export const productInclusionExclusionFaqBodySchema = z.object({
 });
 
 export const updateProductInclusionExclusionFaqBodySchema = productInclusionExclusionFaqBodySchema;
+
+const productMediaCoverBodySchema = z.object({
+  type: z.enum(PRODUCT_MEDIA_COVER_TYPES),
+  mediaIds: z.array(idSchema).min(1).max(10),
+});
+
+const productMediaViewportBodySchema = z.object({
+  items: z.array(idSchema).max(30).optional().default([]),
+  cover: productMediaCoverBodySchema.nullable().optional().default(null),
+});
+
+export const productMediaBodySchema = z.object({
+  desktop: productMediaViewportBodySchema,
+  mobile: productMediaViewportBodySchema,
+});
+
+export const updateProductMediaBodySchema = productMediaBodySchema;
 
 export const productItineraryTransferItemBodySchema = z.object({
   type: z.literal('transfer'),
@@ -183,6 +201,7 @@ const productBodyBaseSchema = z.object({
   packages: z.array(productPackageBodySchema).max(3).optional(),
   itinerary: productItineraryBodySchema.optional(),
   inclusionExclusionFaq: productInclusionExclusionFaqBodySchema.optional(),
+  media: productMediaBodySchema.optional(),
   activityRatings: z
     .array(
       z.object({

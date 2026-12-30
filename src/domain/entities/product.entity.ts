@@ -11,6 +11,12 @@ import {
   type ProductInclusionExclusionFaq,
   type ProductInclusionExclusionFaqInput,
 } from './product-inclusion-exclusion-faq.entity.js';
+import {
+  cloneProductMedia,
+  normalizeProductMedia,
+  type ProductMedia,
+  type ProductMediaInput,
+} from './product-media.entity.js';
 
 export const PRODUCT_OPERATED_BY = ['in_house', 'partner', 'dmc'] as const;
 export type ProductOperatedBy = (typeof PRODUCT_OPERATED_BY)[number];
@@ -85,6 +91,7 @@ export interface ProductProps {
   packages: ProductPackage[];
   itinerary: ProductItinerary | null;
   inclusionExclusionFaq: ProductInclusionExclusionFaq | null;
+  media: ProductMedia | null;
   activityRatings: ProductActivityRating[];
   createdBy: string;
   updatedBy: string;
@@ -121,6 +128,7 @@ export interface ProductInput {
   packages?: ProductPackageInput[];
   itinerary?: ProductItineraryInput;
   inclusionExclusionFaq?: ProductInclusionExclusionFaqInput;
+  media?: ProductMediaInput;
   activityRatings?: Array<{ categoryId: string; stars: number }>;
 }
 
@@ -137,10 +145,12 @@ type NormalizedProductInput = Omit<
   | 'packages'
   | 'itinerary'
   | 'inclusionExclusionFaq'
+  | 'media'
 > & {
   packages?: ProductPackage[];
   itinerary?: ProductItinerary;
   inclusionExclusionFaq?: ProductInclusionExclusionFaq;
+  media?: ProductMedia;
 };
 
 function isHttpUrl(value: string): boolean {
@@ -470,6 +480,7 @@ function normalizeProductInput(input: ProductInput): NormalizedProductInput {
     input.inclusionExclusionFaq === undefined
       ? undefined
       : normalizeProductInclusionExclusionFaq(input.inclusionExclusionFaq);
+  const media = input.media === undefined ? undefined : normalizeProductMedia(input.media);
 
   const productCodeData = normalizeProductCode(input.productCode);
   const activityRatings = normalizeActivityRatings(input.activityRatings);
@@ -503,6 +514,7 @@ function normalizeProductInput(input: ProductInput): NormalizedProductInput {
     packages,
     itinerary,
     inclusionExclusionFaq,
+    media,
     activityRatings,
   };
 }
@@ -512,7 +524,7 @@ export class Product {
 
   static create(input: ProductInput, actorId: string): Product {
     const normalized = normalizeProductInput(input);
-    const { packages, itinerary, inclusionExclusionFaq, ...fields } = normalized;
+    const { packages, itinerary, inclusionExclusionFaq, media, ...fields } = normalized;
     const now = new Date().toISOString();
     return new Product({
       id: '',
@@ -520,6 +532,7 @@ export class Product {
       packages: packages ?? [],
       itinerary: itinerary ?? null,
       inclusionExclusionFaq: inclusionExclusionFaq ?? null,
+      media: media ?? null,
       lifecycle: 'draft',
       createdBy: actorId,
       updatedBy: actorId,
@@ -532,13 +545,14 @@ export class Product {
 
   static update(existing: ProductProps, input: ProductInput, actorId: string): Product {
     const normalized = normalizeProductInput(input);
-    const { packages, itinerary, inclusionExclusionFaq, ...fields } = normalized;
+    const { packages, itinerary, inclusionExclusionFaq, media, ...fields } = normalized;
     return new Product({
       ...existing,
       ...fields,
       packages: packages ?? existing.packages,
       itinerary: itinerary ?? existing.itinerary,
       inclusionExclusionFaq: inclusionExclusionFaq ?? existing.inclusionExclusionFaq,
+      media: media ?? existing.media,
       lifecycle: existing.lifecycle,
       createdBy: existing.createdBy,
       updatedBy: actorId,
@@ -587,6 +601,16 @@ export class Product {
     });
   }
 
+  static updateMedia(existing: ProductProps, mediaInput: unknown, actorId: string): Product {
+    const media = normalizeProductMedia(mediaInput);
+    return new Product({
+      ...existing,
+      media,
+      updatedBy: actorId,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   static publish(existing: ProductProps, actorId: string): Product {
     if (existing.lifecycle === 'published') {
       throw new DomainError('Product is already published.', 'PRODUCT_LIFECYCLE_INVALID');
@@ -622,6 +646,7 @@ export class Product {
       inclusionExclusionFaq: props.inclusionExclusionFaq
         ? cloneProductInclusionExclusionFaq(props.inclusionExclusionFaq)
         : null,
+      media: props.media ? cloneProductMedia(props.media) : null,
       activityRatings: props.activityRatings.map((rating) => ({ ...rating })),
     });
   }
@@ -641,6 +666,7 @@ export class Product {
       inclusionExclusionFaq: this.props.inclusionExclusionFaq
         ? cloneProductInclusionExclusionFaq(this.props.inclusionExclusionFaq)
         : null,
+      media: this.props.media ? cloneProductMedia(this.props.media) : null,
       activityRatings: this.props.activityRatings.map((rating) => ({ ...rating })),
     };
   }

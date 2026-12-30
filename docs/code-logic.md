@@ -832,10 +832,12 @@ designation)`.
     when omitted; `updateItinerary` replaces it), and the nullable
     `inclusionExclusionFaq` (validated by `normalizeProductInclusionExclusionFaq`;
     preserved on update when omitted; `updateInclusionExclusionFaq` replaces
-    it). New products start in `draft` with `packages: []`,
-    `itinerary: null`, and `inclusionExclusionFaq: null` when omitted;
-    `updatePackages`, `updateItinerary`, and `updateInclusionExclusionFaq`
-    replace their respective fields; publish requires at least one tier
+    it), and nullable `media` (validated by `normalizeProductMedia`, preserved
+    on update when omitted; `updateMedia` replaces it). New products start in
+    `draft` with `packages: []`, `itinerary: null`, `inclusionExclusionFaq: null`,
+    and `media: null` when omitted; `updatePackages`, `updateItinerary`,
+    `updateInclusionExclusionFaq`, and `updateMedia` replace their respective
+    fields; publish requires at least one tier
     (`PRODUCT_PACKAGES_REQUIRED`), a saved itinerary
     (`PRODUCT_ITINERARY_REQUIRED`), and moves `draft` → `published` once with
     `publishedBy`/`publishedAt`.
@@ -860,6 +862,15 @@ designation)`.
   into `standard`/`premium` when `sameForAll` is true, and validate limits/lengths
   with `PRODUCT_INCLUSION_EXCLUSION_FAQ_INVALID` / `PRODUCT_INCLUSION_INVALID` /
   `PRODUCT_EXCLUSION_INVALID` / `PRODUCT_FAQ_INVALID`.
+- `src/domain/entities/product-media.entity.ts` — `PRODUCT_MEDIA_VIEWPORTS`
+  (`desktop`/`mobile`), `PRODUCT_MEDIA_COVER_TYPES` (`single_image`/
+  `image_carousel`/`video`), limits (30 images per viewport, 10 carousel
+  images), and `normalizeProductMedia` / `cloneProductMedia`. Requires 1–30
+  unique image ids per viewport, a cover per viewport, image covers drawn from
+  that viewport's items (single = 1, carousel = 2–10 ordered ids), and video
+  covers with exactly one id; errors: `PRODUCT_MEDIA_INVALID`,
+  `PRODUCT_MEDIA_ITEMS_REQUIRED`, `PRODUCT_MEDIA_COVER_REQUIRED`,
+  `PRODUCT_MEDIA_COVER_INVALID`.
 - `src/domain/entities/product-option.entity.ts` — `ProductAudience` and
   `ProductTheme` validate trimmed 1–60 char names, derive lowercase
   `nameKey`, store `sortOrder`, and support `create`/`restore`.
@@ -874,8 +885,11 @@ designation)`.
 - `dtos/product.dto.ts` + `mappers/product.mapper.ts` — `ProductDTO` includes
   resolved `destinations` (with `isPrimary`), `eventActivityName`, `audiences`,
   `themes`, and `activityRatings` with category names, plus `tripUrl`
-  (`https://curiomiles.com/trip/<slug>`), plus `packages`, `itinerary`, and
-  `inclusionExclusionFaq` (cloned or `null`); `ProductOptionDTO` exposes
+  (`https://curiomiles.com/trip/<slug>`), plus `packages`, `itinerary`,
+  `inclusionExclusionFaq` (cloned or `null`), and `media` (each viewport's
+  image items and cover items resolved to `{ id, url, mediaType, mimeType,
+title, alt, width, height, durationSeconds }` with cover `type` and
+  `mediaIds`, or `null`); `ProductOptionDTO` exposes
   `{ id, name, sortOrder }`.
 - `use-cases/products/product-option.use-cases.ts` —
   `ListProductAudiencesUseCase`/`ListProductThemesUseCase` lazily seed defaults
@@ -898,27 +912,39 @@ designation)`.
   `GetProductUseCase`,
   `CreateProductUseCase`, `UpdateProductUseCase`, `UpdateProductPackagesUseCase`,
   `UpdateProductItineraryUseCase`, `UpdateProductInclusionExclusionFaqUseCase`,
-  and `PublishProductUseCase` implement the workflows, raise
-  `PRODUCT_NOT_FOUND` (404), `PRODUCT_SLUG_TAKEN`/`PRODUCT_CODE_TAKEN` (409),
-  and validation errors for unresolved references; create/update/publish and
-  packages/itinerary/inclusion-exclusion-FAQ updates write audit logs
-  (`product.inclusion_exclusion_faq_updated`).
+  `UpdateProductMediaUseCase`, and `PublishProductUseCase` implement the
+  workflows, raise `PRODUCT_NOT_FOUND` (404),
+  `PRODUCT_SLUG_TAKEN`/`PRODUCT_CODE_TAKEN` (409), and validation errors for
+  unresolved references; create/update/publish and packages/itinerary/
+  inclusion-exclusion-FAQ/media updates write audit logs
+  (`product.inclusion_exclusion_faq_updated`, `product.media_updated`).
+- `validateMediaReferences` resolves all image item ids through
+  `MediaAssetRepository.findByIds`, verifying they exist and are images
+  (`PRODUCT_MEDIA_ITEM_INVALID`), and resolves video cover ids verifying
+  existence and `mediaType === "video"` (`PRODUCT_MEDIA_VIDEO_COVER_INVALID`).
+  `buildLookup` also loads all referenced media assets to populate the media
+  lookup map for DTO resolution.
 - `UpdateProductInclusionExclusionFaqUseCase` loads the product, calls
   `Product.updateInclusionExclusionFaq` with the normalized payload, saves, and
   clears/records audit metadata (`inclusionsSameForAll`,
   `exclusionsSameForAll`, `faqsSameForAll`).
+- `UpdateProductMediaUseCase` loads the product, calls `Product.updateMedia`,
+  validates media references, saves, and records audit metadata
+  (`desktopImageCount`, `mobileImageCount`, `desktopCoverType`,
+  `mobileCoverType`).
 
 ### Infrastructure
 
 - `models/product.model.ts` (`products` collection, unique `slug` and
   `productCodeKey`, indexes on lifecycle/visibility/operatedBy/productType/
   departureMode/destinations/audiences/themes/activity/updatedAt; embedded
-  sub-schemas for `itinerary` and nullable `inclusionExclusionFaq` with
-  per-tier inclusion content / special notes / FAQ lists) and
+  sub-schemas for `itinerary`, nullable `inclusionExclusionFaq` with per-tier
+  inclusion content / special notes / FAQ lists, and nullable `media` with
+  desktop/mobile image id arrays and cover `{ type, mediaIds }`) and
   `models/product-option.model.ts` (`product_audiences`, `product_themes` with
   unique `nameKey` and `sortOrder` index).
-- `mappers/product.mapper.ts` (maps embedded packages, itinerary, and
-  inclusion/exclusion/FAQ content through domain clone/normalizers),
+- `mappers/product.mapper.ts` (maps embedded packages, itinerary,
+  inclusion/exclusion/FAQ, and media content through domain clone/normalizers),
   `mappers/product-option.mapper.ts`, and repositories
   `mongoose-product.repository.ts` (escaped title/slug/code `q` regex, filters,
   updatedAt desc + `_id` desc sort) and
@@ -930,7 +956,8 @@ designation)`.
 - `schemas/product.schemas.ts` — create/update product body (all fields;
   numeric fields parsed from inputs; optional `inclusionExclusionFaq` sections),
   inclusion/FAQ body schemas (`productInclusionExclusionFaqBodySchema`,
-  `updateProductInclusionExclusionFaqBodySchema`), list query schema (`page`,
+  `updateProductInclusionExclusionFaqBodySchema`), media body schema
+  (`productMediaBodySchema` / `updateProductMediaBodySchema`), list query schema (`page`,
   `limit` max 50 default 12, `q`, lifecycle/visibility/operator/type/departure
   filters, destination/audience/theme id filters), product id and option name
   schemas.
@@ -938,8 +965,8 @@ designation)`.
   route requires Bearer auth and `product.manage`: `GET/POST /products`,
   `GET/PATCH /products/:id`, `PUT /products/:id/packages`,
   `PUT /products/:id/itinerary`, `PUT /products/:id/inclusion-exclusion-faq`,
-  `POST /products/:id/publish`, and GET/POST `/products/audiences` and
-  `/products/themes` (mounted before `/:id`).
+  `PUT /products/:id/media`, `POST /products/:id/publish`, and GET/POST
+  `/products/audiences` and `/products/themes` (mounted before `/:id`).
 - `src/main/container.ts` wires product repositories, use cases, and
   controller; `src/main/app.ts` exposes `productController`.
 - Frontend: `src/pages/products/products-page.tsx` (search, filters, paginated
@@ -971,14 +998,25 @@ designation)`.
   Exclusion / FAQ: package display-name tier tabs, Inclusions and Exclusions
   section editors with shared-package toggles, ordered item and special-note
   lists, FAQ shared-toggle editor, autosave/draft status, Back to Itinerary,
-  and `PUT /products/:id/inclusion-exclusion-faq`),
+  Next: Media, and `PUT /products/:id/inclusion-exclusion-faq`),
   `src/components/product/inclusion-exclusion-faq-editors.tsx`
   (`InclusionSectionEditor`, `FaqSectionEditor`, toggle switches, and
   add/edit dialogs for items, heading + summary special notes, and
   question + answer FAQs; up/down reorder and remove controls),
-  `src/components/product/product-stepper-card.tsx` (4-step navigation + lifecycle badge),
+  `product-media-page.tsx` (stepper step 5 Media: separate Desktop/Mobile
+  image lists, cover selection with single image / image carousel / single
+  video modes, Media Gallery pickers (multi-select images with upload and
+  single-select video with upload), validation, autosave/draft status, Back to
+  Inclusion / Exclusion / FAQ, and `PUT /products/:id/media`),
+  `src/components/product/product-media-viewport-editor.tsx` (per-viewport
+  image grid with dimensions/aspect ratio, cover toggle buttons and badges,
+  image reorder/remove, cover previews including video player, Add Desktop/
+  Mobile Images button, Choose Video Cover button),
+  extended `media-picker-dialog.tsx` / `media-upload-dialog.tsx` (optional
+  image/video media-kind filtering, video thumbnails, video upload support),
+  `src/components/product/product-stepper-card.tsx` (5-step navigation + lifecycle badge),
   `src/lib/product-draft.ts` (per-tab sessionStorage draft read/write/clear keyed
-  `curiomiles:product-draft:<productId|new>:<details|packages|itinerary|inclusion-exclusion-faq>`),
+  `curiomiles:product-draft:<productId|new>:<details|packages|itinerary|inclusion-exclusion-faq|media>`),
   `src/components/product/product-draft-status.tsx` (Saving draft / Draft saved /
   Unsaved changes kept locally / Draft save failed status).
 - Frontend persistence strategy: each step writes changes to a debounced
@@ -988,12 +1026,17 @@ designation)`.
   save), and flushes valid state before stepper/back navigation. Product Step 1
   creates a Draft in the database on Save / Next / stepper navigation to Step 2
   (new products cannot reach Step 2 without a saved product); existing Step 1
-  edits autosave; Step 4 autosaves with the same ~1s debounce and flushes before
-  step navigation. Step 3 `Overnight In` / `Journey Ends In` is a Select whose
-  options are only the product's selected destinations (`product.destinations`).
-  On Step 4, turning a `sameForAll` toggle on mirrors the active tier's content
-  (or the first non-empty tier) into all three tiers immediately, and turning it
-  off keeps the identical content independently editable per tier.
+  edits autosave; Step 4 and Step 5 autosave with the same ~1s debounce and
+  flush before step navigation. Step 3 `Overnight In` / `Journey Ends In` is a
+  Select whose options are only the product's selected destinations
+  (`product.destinations`). On Step 4, turning a `sameForAll` toggle on mirrors
+  the active tier's content (or the first non-empty tier) into all three tiers
+  immediately, and turning it off keeps the identical content independently
+  editable per tier. On Step 5, image cover selection derives `single_image`
+  for one selected image and `image_carousel` for multiple selected images in
+  image order; choosing a video replaces the image cover. New images are
+  uploaded through the existing Media Gallery picker flow and then added via
+  Add selected to the viewport whose picker was opened.
   `src/components/product/event-activity-picker.tsx`,
   `src/components/product/destination-multi-picker.tsx`, and
   `src/components/product/product-options-dialog.tsx`.
@@ -1125,13 +1168,18 @@ designation)`.
   inclusion/exclusion/FAQ defaults, shared `sameForAll` budget mirroring,
   per-tier preservation/cloning, validation error codes, and Product
   store/update/preserve/replace behavior.
+- `tests/unit/domain/product-media.entity.test.ts` — desktop/mobile media
+  normalization, image/cover limits and validation codes, single image /
+  carousel / video cover rules, clone behavior, and Product media
+  store/update/preserve/replace behavior.
 - `tests/integration/products.routes.test.ts` — default option seeding and
   duplicate protection, product create/resolve/fetch, DMC/customised rules
   and validation error codes, unique slug/code conflicts, package tier
   canonical mapping/validation/preserve-on-edit/publish guard, shared
   itinerary structure/content/reference + overnight-destination validation and
   per-tier persistence, tiered inclusion/exclusion/special-note/FAQ management
-  with shared toggles (BR-033),
+  with shared toggles (BR-033), desktop/mobile media with image/video cover
+  validation and resolved DTOs (BR-034),
   update/publish/lifecycle immutability, list search/filter/pagination, and
   `product.manage` RBAC.
 - `tests/support/http.ts` — test JWT helper and authed Supertest wrapper used

@@ -12,6 +12,7 @@ import type {
   PublishProductUseCase,
   UpdateProductInclusionExclusionFaqUseCase,
   UpdateProductItineraryUseCase,
+  UpdateProductMediaUseCase,
   UpdateProductPackagesUseCase,
   UpdateProductUseCase,
 } from '../../../application/use-cases/products/product.use-cases.js';
@@ -24,6 +25,7 @@ import {
   updateProductBodySchema,
   updateProductInclusionExclusionFaqBodySchema,
   updateProductItineraryBodySchema,
+  updateProductMediaBodySchema,
   updateProductPackagesBodySchema,
 } from '../schemas/product.schemas.js';
 
@@ -36,6 +38,7 @@ export class ProductController {
     private readonly updateProductPackagesUseCase: UpdateProductPackagesUseCase,
     private readonly updateProductItineraryUseCase: UpdateProductItineraryUseCase,
     private readonly updateProductInclusionExclusionFaqUseCase: UpdateProductInclusionExclusionFaqUseCase,
+    private readonly updateProductMediaUseCase: UpdateProductMediaUseCase,
     private readonly publishProductUseCase: PublishProductUseCase,
     private readonly listProductAudiencesUseCase: ListProductAudiencesUseCase,
     private readonly createProductAudienceUseCase: CreateProductAudienceUseCase,
@@ -94,6 +97,15 @@ export class ProductController {
     response.status(200).json({
       data: await this.updateProductInclusionExclusionFaqUseCase.execute(id, input, actorId),
     });
+  };
+
+  updateMedia: RequestHandler = async (request, response) => {
+    const { id } = productIdParamSchema.parse(request.params);
+    const input = updateProductMediaBodySchema.parse(request.body);
+    const actorId = getAuthenticatedUserId(request);
+    response
+      .status(200)
+      .json({ data: await this.updateProductMediaUseCase.execute(id, input, actorId) });
   };
 
   publish: RequestHandler = async (request, response) => {

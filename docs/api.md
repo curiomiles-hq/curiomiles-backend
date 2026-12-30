@@ -926,8 +926,9 @@ Supported media are detected automatically from file magic bytes:
 | Video | `video/mp4`, `video/webm`, `video/quicktime`         | `MEDIA_MAX_VIDEO_UPLOAD_MB` (200 MB) |
 
 `MediaAsset` fields: `id`, `folderId`, `fileName`, `key`, `url`, `mimeType`,
-`mediaType` (`image` | `video`), `sizeBytes`, `title`, `alt`, `destinationId`,
-`destinationName`, `tags`, `source` (`internal` | `vendor`), `createdBy`,
+`mediaType` (`image` | `video`), `sizeBytes`, `width`, `height`,
+`durationSeconds`, `title`, `alt`, `destinationId`, `destinationName`, `tags`,
+`source` (`internal` | `vendor`), `createdBy`,
 `createdAt`, `updatedAt`. `url` is the S3/CDN link in production or the local
 development media link (`http://localhost:<PORT>/api/v1/media/files/...`).
 
@@ -962,8 +963,9 @@ createdAt, updatedAt }] }` sorted by name.
   newest first; unknown folder → `404 MEDIA_FOLDER_NOT_FOUND`.
 - `POST /media/folders/:folderId/assets` — multipart upload used for local
   storage; fields `file` (required), `title` (required, 1–160), `alt?`,
-  `destinationId?`, `source` (`internal` | `vendor`, default `internal`), and
-  `tags` (repeated fields or comma-separated). `201 { data: MediaAsset }`.
+  `destinationId?`, `source` (`internal` | `vendor`, default `internal`),
+  `tags` (repeated fields or comma-separated), and optional `width`, `height`,
+  `durationSeconds` (video). `201 { data: MediaAsset }`.
   Errors: `404 MEDIA_FOLDER_NOT_FOUND`, `400 MEDIA_UPLOAD_INVALID`,
   `400 MEDIA_ASSET_SIZE_INVALID`, `400 MEDIA_ASSET_TYPE_INVALID`,
   `400 MEDIA_ASSET_TITLE_INVALID`, `400 MEDIA_ASSET_DESTINATION_INVALID`,
@@ -977,7 +979,8 @@ tags?, source }`; returns `{ data: { uploadUrl, method: "PUT", headers:
   folder, media type/size, metadata, destination, and tags. Local storage →
   `503 MEDIA_DIRECT_UPLOAD_UNAVAILABLE`.
 - `POST /media/uploads/complete` — S3 direct upload step 2 (JSON body)
-  `{ folderId, key, fileName, title, alt?, destinationId?, tags?, source }`;
+  `{ folderId, key, fileName, title, alt?, destinationId?, tags?, source,
+width?, height?, durationSeconds? }`;
   verifies the uploaded object exists, sniffs its leading bytes to confirm
   image/video type and extension, checks size, then persists and returns
   `201 { data: MediaAsset }`. Invalid or mismatched objects are deleted.

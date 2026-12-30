@@ -102,6 +102,9 @@ describe('MediaAsset entity', () => {
       destinationId: 'destination-1',
       tags: ['Beach', 'Sunny'],
       source: 'vendor',
+      width: null,
+      height: null,
+      durationSeconds: null,
       createdBy: 'actor-1',
     });
 
@@ -135,6 +138,62 @@ describe('MediaAsset entity', () => {
     });
     expect(mediaTypeForMimeType('image/webp')).toBe('image');
     expect(mediaTypeForMimeType('video/webm')).toBe('video');
+  });
+
+  it('stores validated dimensions and video duration (BR-025)', () => {
+    const image = MediaAsset.create(
+      makeInput({ width: 1200, height: 800, durationSeconds: 5 }) as never,
+      'actor-1',
+    );
+    expect(image.toProps()).toMatchObject({
+      mediaType: 'image',
+      width: 1200,
+      height: 800,
+      durationSeconds: null,
+    });
+
+    const video = MediaAsset.create(
+      makeInput({
+        fileName: 'clip.mp4',
+        key: 'website-database-store/media-service/folder-1/clip.mp4',
+        url: 'https://media.test/media/folder-1/clip.mp4',
+        mimeType: 'video/mp4',
+        width: 1080,
+        height: 1920,
+        durationSeconds: 12.3456,
+      }) as never,
+      'actor-1',
+    );
+    expect(video.toProps()).toMatchObject({
+      mediaType: 'video',
+      width: 1080,
+      height: 1920,
+      durationSeconds: 12.346,
+    });
+
+    expect(() => MediaAsset.create(makeInput({ width: 100 }) as never, 'actor')).toThrowError(
+      /width and height must be provided together/,
+    );
+    expect(() =>
+      MediaAsset.create(makeInput({ width: 0, height: 100 }) as never, 'actor'),
+    ).toThrowError(/positive whole pixels/);
+    expect(() =>
+      MediaAsset.create(makeInput({ width: 100, height: 100.5 }) as never, 'actor'),
+    ).toThrowError(/positive whole pixels/);
+    expect(() =>
+      MediaAsset.create(
+        makeInput({
+          fileName: 'clip.mp4',
+          key: 'website-database-store/media-service/folder-1/clip.mp4',
+          url: 'https://media.test/media/folder-1/clip.mp4',
+          mimeType: 'video/mp4',
+          width: 100,
+          height: 100,
+          durationSeconds: 0,
+        }) as never,
+        'actor',
+      ),
+    ).toThrowError(/Video duration is invalid/);
   });
 
   it('updates metadata while preserving identity and media fields (BR-027)', () => {

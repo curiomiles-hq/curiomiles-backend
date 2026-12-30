@@ -225,7 +225,8 @@ other layer instantiates adapters. New modules extend the container and router.
   description, `createdBy`) and `mediaAssets` (`folderId` indexed with
   `createdAt`, `mediaType` indexed with `createdAt`, unique storage `key`,
   `fileName`, `url`, `mimeType`, `mediaType` (`image`/`video`), `sizeBytes`,
-  `title`, `alt`, `destinationId` indexed, `tags`, `source`
+  `width`, `height`, `durationSeconds`, `title`, `alt`, `destinationId` indexed,
+  `tags`, `source`
   (`internal`/`vendor`), `createdBy`). Media type and MIME type are detected
   from magic bytes (JPEG/PNG/WebP/GIF images; MP4/WebM/QuickTime videos).
   Uploaded objects are stored through `MediaStoragePort`:

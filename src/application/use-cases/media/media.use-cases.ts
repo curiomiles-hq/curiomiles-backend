@@ -13,6 +13,8 @@ import {
   MediaAsset,
   mediaTypeForMimeType,
   normalizeMediaFileName,
+  normalizeMediaDimensions,
+  normalizeMediaDuration,
   normalizeMediaKey,
   normalizeMediaMetadata,
   normalizeMediaMimeType,
@@ -262,6 +264,9 @@ export interface CreateMediaAssetInput {
   destinationId?: string | null;
   tags?: string[];
   source: string;
+  width?: number;
+  height?: number;
+  durationSeconds?: number;
   data: Uint8Array;
 }
 
@@ -311,6 +316,9 @@ export class CreateMediaAssetUseCase {
         url,
         mimeType: detected.mimeType,
         sizeBytes: input.data.length,
+        width: input.width,
+        height: input.height,
+        durationSeconds: input.durationSeconds,
         ...resolved.metadata,
       },
       actorId,
@@ -341,6 +349,9 @@ export interface PresignMediaUploadInput {
   destinationId?: string | null;
   tags?: string[];
   source: string;
+  width?: number;
+  height?: number;
+  durationSeconds?: number;
 }
 
 export interface PresignMediaUploadResult {
@@ -377,6 +388,8 @@ export class PresignMediaUploadUseCase {
     const mediaType = mediaTypeForMimeType(mimeType);
     const sizeBytes = normalizeMediaSize(input.sizeBytes);
     assertWithinLimit(mediaType, sizeBytes, this.maxImageBytes, this.maxVideoBytes);
+    normalizeMediaDimensions(input.width, input.height);
+    normalizeMediaDuration(mediaType, input.durationSeconds);
     normalizeMediaFileName(input.fileName);
     const resolved = await resolveMediaMetadata(this.assets, this.destinationReferences, input);
     const assetId = this.assets.generateId();
@@ -411,6 +424,9 @@ export interface CompleteMediaUploadInput {
   destinationId?: string | null;
   tags?: string[];
   source: string;
+  width?: number;
+  height?: number;
+  durationSeconds?: number;
 }
 
 export class CompleteMediaUploadUseCase {
@@ -490,6 +506,9 @@ export class CompleteMediaUploadUseCase {
           url,
           mimeType: detected.mimeType,
           sizeBytes,
+          width: input.width,
+          height: input.height,
+          durationSeconds: input.durationSeconds,
           ...resolved.metadata,
         },
         actorId,

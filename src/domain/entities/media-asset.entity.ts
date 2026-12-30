@@ -79,6 +79,9 @@ export interface MediaAssetProps {
   mimeType: MediaMimeType;
   mediaType: MediaType;
   sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  durationSeconds: number | null;
   title: string;
   alt: string;
   destinationId: string | null;
@@ -112,6 +115,9 @@ export interface MediaAssetInput extends MediaMetadataInput {
   url: string;
   mimeType: string;
   sizeBytes: number;
+  width?: unknown;
+  height?: unknown;
+  durationSeconds?: unknown;
 }
 
 export interface MediaAssetUpdateInput {
@@ -190,6 +196,50 @@ export function normalizeMediaSize(value: unknown): number {
     throw new DomainError('Media file size is invalid.', 'MEDIA_ASSET_SIZE_INVALID');
   }
   return value;
+}
+
+const MAX_MEDIA_DIMENSION = 100_000;
+const MAX_MEDIA_DURATION_SECONDS = 86_400;
+
+export function normalizeMediaDimensions(
+  width: unknown,
+  height: unknown,
+): { width: number | null; height: number | null } {
+  const hasWidth = width !== undefined && width !== null;
+  const hasHeight = height !== undefined && height !== null;
+  if (!hasWidth && !hasHeight) return { width: null, height: null };
+  if (!hasWidth || !hasHeight) {
+    throw new DomainError(
+      'Media width and height must be provided together.',
+      'MEDIA_ASSET_DIMENSIONS_INVALID',
+    );
+  }
+  const normalizedWidth = typeof width === 'number' ? width : Number.NaN;
+  const normalizedHeight = typeof height === 'number' ? height : Number.NaN;
+  if (
+    !Number.isInteger(normalizedWidth) ||
+    !Number.isInteger(normalizedHeight) ||
+    normalizedWidth < 1 ||
+    normalizedHeight < 1 ||
+    normalizedWidth > MAX_MEDIA_DIMENSION ||
+    normalizedHeight > MAX_MEDIA_DIMENSION
+  ) {
+    throw new DomainError(
+      'Media width and height must be positive whole pixels.',
+      'MEDIA_ASSET_DIMENSIONS_INVALID',
+    );
+  }
+  return { width: normalizedWidth, height: normalizedHeight };
+}
+
+export function normalizeMediaDuration(mediaType: MediaType, value: unknown): number | null {
+  if (mediaType !== 'video') return null;
+  if (value === undefined || value === null) return null;
+  const duration = typeof value === 'number' ? value : Number.NaN;
+  if (!Number.isFinite(duration) || duration <= 0 || duration > MAX_MEDIA_DURATION_SECONDS) {
+    throw new DomainError('Video duration is invalid.', 'MEDIA_ASSET_DURATION_INVALID');
+  }
+  return Math.round(duration * 1000) / 1000;
 }
 
 export function normalizeMediaTitle(value: unknown): string {
@@ -278,7 +328,10 @@ export class MediaAsset {
 
   static create(input: MediaAssetInput, actorId: string, id = ''): MediaAsset {
     const mimeType = normalizeMediaMimeType(input.mimeType);
+    const mediaType = mediaTypeForMimeType(mimeType);
     const metadata = normalizeMediaMetadata(input);
+    const dimensions = normalizeMediaDimensions(input.width, input.height);
+    const durationSeconds = normalizeMediaDuration(mediaType, input.durationSeconds);
     const now = new Date().toISOString();
     return new MediaAsset({
       id,
@@ -287,8 +340,11 @@ export class MediaAsset {
       key: normalizeMediaKey(input.key),
       url: normalizeMediaUrl(input.url),
       mimeType,
-      mediaType: mediaTypeForMimeType(mimeType),
+      mediaType,
       sizeBytes: normalizeMediaSize(input.sizeBytes),
+      width: dimensions.width,
+      height: dimensions.height,
+      durationSeconds,
       title: metadata.title,
       alt: metadata.alt,
       destinationId: metadata.destinationId,

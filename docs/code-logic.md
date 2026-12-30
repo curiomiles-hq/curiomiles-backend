@@ -702,7 +702,9 @@ designation)`.
   (`video/mp4`, `video/webm`, `video/quicktime`), `MEDIA_EXTENSIONS`,
   `mediaTypeForMimeType`, and validation helpers (`normalizeMediaMetadata`,
   file name/key/url/mime/size/title/alt/destinationId/tags/source). `MediaAsset`
-  stores `mediaType` (`image`/`video`), title (1–160), alt (max 160),
+  stores `mediaType` (`image`/`video`), optional `width`/`height` (positive
+  integers, both or neither), video `durationSeconds` (positive ≤ 86400s,
+  cleared for images), title (1–160), alt (max 160),
   destinationId (nullable), tags (deduped case-insensitively, max 20, 1–40
   chars, no commas), and source (`internal`/`vendor`).
 - `src/domain/services/media-type.ts` — `detectImageMimeType`,
@@ -721,7 +723,7 @@ designation)`.
   `MediaDirectUploadPort` (`createUploadUrl`, `readObjectHead`,
   `inspectObject`).
 - `dtos/media.dto.ts` / `mappers/media.mapper.ts` — folder DTO with `assetCount`;
-  asset DTO with media type, metadata, tags, source, resolved `destinationName`,
+  asset DTO with media type, `width`/`height`/`durationSeconds`, metadata, tags, source, resolved `destinationName`,
   storage `key` and link `url`.
 - `use-cases/media/media.use-cases.ts`:
   - `ListMediaFoldersUseCase`, `CreateMediaFolderUseCase` (unique
@@ -732,7 +734,7 @@ designation)`.
   - `ListMediaTagsUseCase` — unique existing tags with usage counts (optional
     `q` prefix filter) for upload suggestions.
   - `CreateMediaAssetUseCase` — validates folder, buffer, magic-byte-detected
-    type, type-specific size limits, metadata/title/source, destination
+    type, type-specific size limits, dimensions/duration, metadata/title/source, destination
     existence (via `DestinationReferencePort`), canonical tags; generates
     `website-database-store/media-service/{name}-{folderId}/{imageName}-{assetId}<ext>`
     (`MEDIA_STORAGE_PREFIX`, `buildMediaFolderKeyPrefix`, `buildMediaObjectKey`;

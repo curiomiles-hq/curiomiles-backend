@@ -31,6 +31,18 @@ const mediaMetadataBodySchema = z.object({
   ),
   tags: tagsFieldSchema.optional().default([]),
   source: z.enum(MEDIA_SOURCES).default('internal'),
+  width: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).max(100_000).optional(),
+  ),
+  height: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().int().min(1).max(100_000).optional(),
+  ),
+  durationSeconds: z.preprocess(
+    emptyStringToUndefined,
+    z.coerce.number().finite().min(0).max(86_400).optional(),
+  ),
 });
 
 export const mediaFolderCreateBodySchema = z.object({

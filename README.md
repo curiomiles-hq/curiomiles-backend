@@ -278,7 +278,7 @@ SUPPLY_OPTION_IN_USE` when referenced).
     folders; responses include `assetCount`.
   - `GET /media/assets` (`folderId`, `q`, `mediaType` `image|video`, `source`,
     `destinationId`, `tag`, `page`, `limit`) → paginated images and videos with
-    title, alt text, destination, tags, and source.
+    title, alt text, destination, tags, source, dimensions/aspect ratio, and video duration.
   - `POST /media/folders/:folderId/assets` (multipart `file`, `title`, optional
     `alt`, `destinationId`, `tags`, `source`) → local-storage upload path.
   - `POST /media/uploads/presign` + `POST /media/uploads/complete` → presigned

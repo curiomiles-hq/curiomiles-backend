@@ -45,6 +45,9 @@ export interface MediaAssetRecord {
   mimeType: string;
   mediaType?: string;
   sizeBytes: number;
+  width?: number | null;
+  height?: number | null;
+  durationSeconds?: number | null;
   title?: string;
   alt?: string;
   destinationId?: string | null;
@@ -67,6 +70,9 @@ export function toMediaAssetEntity(record: MediaAssetRecord): MediaAsset {
     mediaType: (record.mediaType ??
       (mimeType.startsWith('video/') ? 'video' : 'image')) as MediaType,
     sizeBytes: record.sizeBytes,
+    width: record.width ?? null,
+    height: record.height ?? null,
+    durationSeconds: record.durationSeconds ?? null,
     title: record.title ?? record.fileName,
     alt: record.alt ?? '',
     destinationId: record.destinationId ?? null,

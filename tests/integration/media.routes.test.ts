@@ -345,6 +345,9 @@ describe('Media gallery HTTP API', () => {
       destinationId,
       tags: ['Beach', 'Sunny'],
       source: 'vendor',
+      width: '1200',
+      height: '800',
+      durationSeconds: '5',
     });
     expect(imageUpload.status).toBe(201);
     const image = imageUpload.body.data as {
@@ -375,6 +378,9 @@ describe('Media gallery HTTP API', () => {
       destinationName: 'Manali',
       tags: ['Beach', 'Sunny'],
       source: 'vendor',
+      width: 1200,
+      height: 800,
+      durationSeconds: null,
     });
     expect(image.key).toMatch(
       new RegExp(
@@ -390,6 +396,9 @@ describe('Media gallery HTTP API', () => {
     const videoUpload = await uploadAsset(folder.id, 'clip.mp4', MP4_BYTES, 'video/mp4', {
       title: 'Property tour',
       tags: ['Beach'],
+      width: '1080',
+      height: '1920',
+      durationSeconds: '12.5',
     });
     expect(videoUpload.status).toBe(201);
     const video = videoUpload.body.data as {
@@ -410,6 +419,9 @@ describe('Media gallery HTTP API', () => {
       destinationName: null,
       tags: ['Beach'],
       source: 'internal',
+      width: 1080,
+      height: 1920,
+      durationSeconds: 12.5,
     });
     expect(video.key).toMatch(/\.mp4$/);
     expect(storage.objects.get(video.key)?.contentType).toBe('video/mp4');
@@ -671,6 +683,26 @@ describe('Media gallery HTTP API', () => {
     expect(oversized.status).toBe(400);
     expect(oversized.body).toMatchObject({ error: { code: 'MEDIA_ASSET_SIZE_INVALID' } });
 
+    const partialDimensions = await uploadAsset(folder.id, 'a.png', PNG_BYTES, 'image/png', {
+      title: 'Partial dimensions',
+      width: '100',
+    });
+    expect(partialDimensions.status).toBe(400);
+    expect(partialDimensions.body).toMatchObject({
+      error: { code: 'MEDIA_ASSET_DIMENSIONS_INVALID' },
+    });
+
+    const invalidVideoDuration = await uploadAsset(folder.id, 'clip.mp4', MP4_BYTES, 'video/mp4', {
+      title: 'Invalid duration',
+      width: '100',
+      height: '100',
+      durationSeconds: '0',
+    });
+    expect(invalidVideoDuration.status).toBe(400);
+    expect(invalidVideoDuration.body).toMatchObject({
+      error: { code: 'MEDIA_ASSET_DURATION_INVALID' },
+    });
+
     const unknownFolder = await uploadAsset('0123456789abcdef01234567');
     expect(unknownFolder.status).toBe(404);
     expect(unknownFolder.body).toMatchObject({ error: { code: 'MEDIA_FOLDER_NOT_FOUND' } });
@@ -699,6 +731,8 @@ describe('Media gallery HTTP API', () => {
       destinationId,
       tags: ['Direct', 'direct'],
       source: 'vendor',
+      width: 640,
+      height: 640,
     });
     expect(imagePresign.status).toBe(200);
     const imageTicket = imagePresign.body.data as {
@@ -736,6 +770,8 @@ describe('Media gallery HTTP API', () => {
       destinationId,
       tags: ['direct'],
       source: 'vendor',
+      width: 640,
+      height: 640,
     });
     expect(imageComplete.status).toBe(201);
     expect(imageComplete.body.data).toMatchObject({
@@ -752,6 +788,9 @@ describe('Media gallery HTTP API', () => {
       destinationName: 'Manali',
       tags: ['direct'],
       source: 'vendor',
+      width: 640,
+      height: 640,
+      durationSeconds: null,
     });
     expect(storage.objects.has(imageTicket.key)).toBe(true);
 
@@ -762,6 +801,9 @@ describe('Media gallery HTTP API', () => {
       sizeBytes: MP4_BYTES.length,
       title: 'Tour video',
       source: 'internal',
+      width: 1920,
+      height: 1080,
+      durationSeconds: 42.5,
     });
     expect(videoPresign.status).toBe(200);
     const videoTicket = videoPresign.body.data as { key: string };
@@ -773,6 +815,9 @@ describe('Media gallery HTTP API', () => {
       fileName: 'tour.mp4',
       title: 'Tour video',
       source: 'internal',
+      width: 1920,
+      height: 1080,
+      durationSeconds: 42.5,
     });
     expect(videoComplete.status).toBe(201);
     expect(videoComplete.body.data).toMatchObject({
@@ -780,6 +825,9 @@ describe('Media gallery HTTP API', () => {
       mediaType: 'video',
       title: 'Tour video',
       source: 'internal',
+      width: 1920,
+      height: 1080,
+      durationSeconds: 42.5,
     });
 
     const videos = await request(app).get(

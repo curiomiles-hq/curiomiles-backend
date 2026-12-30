@@ -18,6 +18,9 @@ export interface MediaAssetDTO {
   mimeType: string;
   mediaType: MediaType;
   sizeBytes: number;
+  width: number | null;
+  height: number | null;
+  durationSeconds: number | null;
   title: string;
   alt: string;
   destinationId: string | null;

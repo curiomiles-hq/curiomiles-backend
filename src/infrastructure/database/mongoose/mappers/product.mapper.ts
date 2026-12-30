@@ -1,6 +1,7 @@
 import {
   Product,
   type ProductActivityRating,
+  type ProductPackage,
   type ProductDepartureMode,
   type ProductLifecycle,
   type ProductOperatedBy,
@@ -37,6 +38,7 @@ export interface ProductRecord {
   metaTitle?: string;
   metaDescription?: string;
   vibeTitle?: string;
+  packages?: ProductPackage[];
   activityRatings?: ProductActivityRating[];
   createdBy: string;
   updatedBy: string;
@@ -84,6 +86,7 @@ export function toProductEntity(record: ProductRecord): Product {
     metaTitle: record.metaTitle ?? '',
     metaDescription: record.metaDescription ?? '',
     vibeTitle: record.vibeTitle ?? 'Is this trip for me?',
+    packages: (record.packages ?? []).map((pkg) => ({ ...pkg })),
     activityRatings: (record.activityRatings ?? []).map((rating) => ({
       categoryId: rating.categoryId,
       stars: rating.stars,

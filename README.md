@@ -291,8 +291,11 @@ SUPPLY_OPTION_IN_USE` when referenced).
     `destinationId`, `audienceId`, `themeId`); responses resolve destinations,
     event activity, audiences, themes, and activity ratings.
   - `GET/POST /products`, `GET/PATCH /products/:id`,
-    `POST /products/:id/publish` — create/update product details, keep Draft vs
-    Published lifecycle server-managed, and publish drafts once.
+    `PUT /products/:id/packages`, `POST /products/:id/publish` — create/update
+    product details, save package tiers (canonical Budget/Standard/Premium +
+    website display names; at least one tier required), keep Draft vs
+    Published lifecycle server-managed, and publish drafts once after packages
+    exist.
   - `GET/POST /products/audiences`, `GET/POST /products/themes` — manage the
     separate “Who it's for” and Product Theme option collections (seeded with
     Solo/Friends/Family/Couple and the seven default themes).
@@ -305,7 +308,8 @@ SUPPLY_OPTION_IN_USE` when referenced).
     activity category 1–5 star ratings from Supply Options.
   - The frontend **Product** sidebar tab shows the product list with search,
     filters, publish/edit actions, and **Add a Product** which opens the
-    stepper (first step: Product Details + Search & Sharing).
+    stepper (Step 1: Product Details + Search & Sharing; Step 2: Packages with
+    Budget/Standard/Premium tier selection and website display names).
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 

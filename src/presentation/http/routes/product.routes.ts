@@ -18,6 +18,7 @@ export function createProductRouter(
   router.post('/', canManageProducts, controller.create);
   router.get('/:id', canManageProducts, controller.get);
   router.patch('/:id', canManageProducts, controller.update);
+  router.put('/:id/packages', canManageProducts, controller.updatePackages);
   router.post('/:id/publish', canManageProducts, controller.publish);
 
   return router;

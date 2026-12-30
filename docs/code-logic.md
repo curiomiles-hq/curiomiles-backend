@@ -815,7 +815,9 @@ designation)`.
   (`public`/`internal`), `PRODUCT_LIFECYCLES` (`draft`/`published`),
   `PRODUCT_TYPES` (`community`/`customised`), `PRODUCT_DEPARTURE_MODES`
   (`fixed_dates`/`on_request`), `PRODUCT_SLUG_PREFIX`
-  (`curiomiles.com/trip/`), and `DEFAULT_VIBE_TITLE` (`Is this trip for me?`). `Product.create`,
+  (`curiomiles.com/trip/`), `DEFAULT_VIBE_TITLE` (`Is this trip for me?`), and
+  `PRODUCT_PACKAGE_TIERS` (`budget`/`standard`/`premium`) with
+  `PRODUCT_PACKAGE_TIER_LABELS`. `Product.create`,
   `Product.update`, `Product.publish`, and `Product.restore` normalize/validate
   title, slug (derived from title when empty), DMC details (required only for
   `dmc`, cleared otherwise), visibility, product code + uppercase unique
@@ -823,9 +825,13 @@ designation)`.
   - mandatory primary, start/end points, age and group ranges, women-only flag,
     optional event activity, audience/theme ids, metadata, editable vibe title
     (default `Is this trip for me?`, 1–160 chars), and unique activity category
-    ratings (1–5 stars). New products start
-    in `draft`; update preserves lifecycle and publication fields; publish moves
-    `draft` → `published` once with `publishedBy`/`publishedAt`.
+    ratings (1–5 stars), and package tiers (`packages` of `{ tier, displayName }`
+    normalized to canonical order with default display names; provided lists
+    require at least one tier). New products start in `draft` with `packages: []`
+    when omitted; update preserves existing packages when omitted or validates
+    replacements; `Product.updatePackages` replaces tiers (requiring at least
+    one); publish requires at least one tier (`PRODUCT_PACKAGES_REQUIRED`) and
+    moves `draft` → `published` once with `publishedBy`/`publishedAt`.
 - `src/domain/entities/product-option.entity.ts` — `ProductAudience` and
   `ProductTheme` validate trimmed 1–60 char names, derive lowercase
   `nameKey`, store `sortOrder`, and support `create`/`restore`.
@@ -853,8 +859,9 @@ designation)`.
   reference port. Shared helpers build lookups for resolved DTO names, validate
   destination/activity/audience/theme/activity-category references, and assert
   unique slug/product code. `ListProductsUseCase`, `GetProductUseCase`,
-  `CreateProductUseCase`, `UpdateProductUseCase`, and `PublishProductUseCase`
-  implement the workflows, raise `PRODUCT_NOT_FOUND` (404),
+  `CreateProductUseCase`, `UpdateProductUseCase`, `UpdateProductPackagesUseCase`,
+  and `PublishProductUseCase` implement the workflows, raise
+  `PRODUCT_NOT_FOUND` (404),
   `PRODUCT_SLUG_TAKEN`/`PRODUCT_CODE_TAKEN` (409), and validation errors for
   unresolved references; create/update/publish write audit logs.
 
@@ -879,18 +886,26 @@ designation)`.
   destination/audience/theme id filters), product id and option name schemas.
 - `controllers/product.controller.ts` + `routes/product.routes.ts` — every
   route requires Bearer auth and `product.manage`: `GET/POST /products`,
-  `GET/PATCH /products/:id`, `POST /products/:id/publish`, and GET/POST
-  `/products/audiences` and `/products/themes` (mounted before `/:id`).
+  `GET/PATCH /products/:id`, `PUT /products/:id/packages`,
+  `POST /products/:id/publish`, and GET/POST `/products/audiences` and
+  `/products/themes` (mounted before `/:id`).
 - `src/main/container.ts` wires product repositories, use cases, and
   controller; `src/main/app.ts` exposes `productController`.
 - Frontend: `src/pages/products/products-page.tsx` (search, filters, paginated
-  cards, publish, edit, manage options dialog), `product-stepper-page.tsx`
-  (stepper step 1 Product Details + Search & Sharing; create/update/publish;
-  conditional DMC fields; read-only lifecycle/departure mode; destination
-  multi-picker with primary; searchable event activity picker; audience/theme
-  chips; visibility with no default selection; editable “Vibe of this
-  Product” copy combined with activity category rating rows and an “Add
-  Category” button; supply-options link),
+  cards showing package labels with canonical mapping, publish, edit, Packages
+  action, manage options dialog), `product-stepper-page.tsx` (stepper step 1
+  Product Details + Search & Sharing; create/update/publish; conditional DMC
+  fields; read-only lifecycle/departure mode; destination multi-picker with
+  primary; searchable event activity picker; audience/theme chips; visibility
+  with no default selection; “Vibe of this Product” heading with a Title input
+  defaulting to `Is this trip for me?` and activity category rating rows with
+  an “Add Category” button; supply-options link; `Next: Packages`
+  save-and-continue), `product-packages-page.tsx` (stepper step 2 Packages:
+  Budget/Standard/Premium checkbox cards, canonical backend tier badges,
+  editable website display names, at-least-one-tier validation, and
+  `PUT /products/:id/packages`), `product-stepper-card.tsx` (step 1/2
+  navigation + lifecycle badge),
+  `src/components/product/event-activity-picker.tsx`,
   `src/components/product/destination-multi-picker.tsx`, and
   `src/components/product/product-options-dialog.tsx`.
 
@@ -1019,7 +1034,8 @@ designation)`.
   primary destination, lifecycle-preserving update, single publish transition.
 - `tests/integration/products.routes.test.ts` — default option seeding and
   duplicate protection, product create/resolve/fetch, DMC/customised rules
-  and validation error codes, unique slug/code conflicts, update/publish/
+  and validation error codes, unique slug/code conflicts, package tier
+  canonical mapping/validation/preserve-on-edit/publish guard, update/publish/
   lifecycle immutability, list search/filter/pagination, and `product.manage`
   RBAC.
 - `tests/support/http.ts` — test JWT helper and authed Supertest wrapper used

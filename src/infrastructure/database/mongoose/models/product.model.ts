@@ -1,5 +1,13 @@
 import { Schema, model } from 'mongoose';
 
+const productPackageSchema = new Schema(
+  {
+    tier: { type: String, required: true, enum: ['budget', 'standard', 'premium'] },
+    displayName: { type: String, required: true },
+  },
+  { _id: false },
+);
+
 const productActivityRatingSchema = new Schema(
   {
     categoryId: { type: String, required: true },
@@ -61,6 +69,7 @@ const productSchema = new Schema(
     metaTitle: { type: String, default: '' },
     metaDescription: { type: String, default: '' },
     vibeTitle: { type: String, required: true },
+    packages: { type: [productPackageSchema], default: [] },
     activityRatings: { type: [productActivityRatingSchema], default: [] },
     createdBy: { type: String, required: true },
     updatedBy: { type: String, required: true },

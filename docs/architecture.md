@@ -252,7 +252,9 @@ other layer instantiates adapters. New modules extend the container and router.
   `productCodeKey`, `productType`, derived `departureMode`, `destinationIds`
   with `primaryDestinationId`, `startPoint`/`endPoint`, age/group ranges,
   `womenOnly`, `eventActivityId`, `audienceIds`, `themeIds`, `metaTitle`,
-  `metaDescription`, `vibeTitle` (default `Is this trip for me?`), `activityRatings`, `createdBy`/
+  `metaDescription`, `vibeTitle` (default `Is this trip for me?`), `packages`
+  (canonical `budget`/`standard`/`premium` tier + editable website
+  `displayName`), `activityRatings`, `createdBy`/
   `updatedBy`), `product_audiences` (defaults Solo, Friends, Family, Couple),
   and `product_themes` (defaults Weekend Getaways, Adventure, Luxury, Culture,
   Festivals, Wellness, Romantic Escapes). Product option collections store

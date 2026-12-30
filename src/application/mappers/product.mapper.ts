@@ -69,6 +69,7 @@ export function toProductDTO(product: Product, lookup: ProductLookup): ProductDT
     metaTitle: props.metaTitle,
     metaDescription: props.metaDescription,
     vibeTitle: props.vibeTitle,
+    packages: props.packages.map((pkg) => ({ ...pkg })),
     activityRatings: props.activityRatings.map((rating) => ({
       categoryId: rating.categoryId,
       categoryName: lookup.activityCategories.get(rating.categoryId) ?? rating.categoryId,

@@ -40,6 +40,7 @@ describe('Product entity', () => {
       metaTitle: '',
       metaDescription: '',
       vibeTitle: DEFAULT_VIBE_TITLE,
+      packages: [],
       activityRatings: [],
       publishedBy: null,
       publishedAt: null,
@@ -189,11 +190,20 @@ describe('Product entity', () => {
       publishedBy: null,
     });
 
-    const published = Product.publish(updated, 'actor-3').toProps();
+    expect(() => Product.publish(updated, 'actor-3')).toThrowError(
+      expect.objectContaining({ code: 'PRODUCT_PACKAGES_REQUIRED' }),
+    );
+    const packaged = Product.updatePackages(
+      updated,
+      [{ tier: 'standard', displayName: 'Comfort' }],
+      'actor-2',
+    ).toProps();
+    const published = Product.publish(packaged, 'actor-3').toProps();
     expect(published).toMatchObject({
       lifecycle: 'published',
       updatedBy: 'actor-3',
       publishedBy: 'actor-3',
+      packages: [{ tier: 'standard', displayName: 'Comfort' }],
     });
     expect(published.publishedAt).toEqual(expect.any(String));
 
@@ -208,5 +218,77 @@ describe('Product entity', () => {
     ).toProps();
     expect(editedAfterPublish.lifecycle).toBe('published');
     expect(editedAfterPublish.publishedBy).toBe('actor-3');
+  });
+
+  it('normalizes package tiers, keeps canonical mapping, and requires at least one (BR-031)', () => {
+    const withPackages = Product.create(
+      baseInput({
+        packages: [
+          { tier: 'premium', displayName: ' Signature ' },
+          { tier: 'budget' },
+          { tier: 'standard', displayName: 'Comfort' },
+        ],
+      }),
+      'actor-1',
+    ).toProps();
+    expect(withPackages.packages).toEqual([
+      { tier: 'budget', displayName: 'Budget' },
+      { tier: 'standard', displayName: 'Comfort' },
+      { tier: 'premium', displayName: 'Signature' },
+    ]);
+
+    expect(Product.create(baseInput(), 'actor-1').toProps().packages).toEqual([]);
+
+    expect(() => Product.create(baseInput({ packages: [] }), 'actor-1')).toThrowError(
+      expect.objectContaining({ code: 'PRODUCT_PACKAGES_REQUIRED' }),
+    );
+
+    const invalidCases: Array<[ProductInput['packages'], string]> = [
+      [[{ tier: 'luxury' }], 'PRODUCT_PACKAGE_TIER_INVALID'],
+      [[{ tier: 'budget' }, { tier: 'budget' }], 'PRODUCT_PACKAGE_TIER_DUPLICATE'],
+      [[{ tier: 'standard', displayName: '   ' }], 'PRODUCT_PACKAGE_NAME_INVALID'],
+      [[{ tier: 'premium', displayName: 'x'.repeat(61) }], 'PRODUCT_PACKAGE_NAME_INVALID'],
+    ];
+    for (const [packages, code] of invalidCases) {
+      expect(() => Product.create(baseInput({ packages }), 'actor-1')).toThrowError(
+        expect.objectContaining({ code }),
+      );
+    }
+
+    const draft = Product.restore({
+      ...Product.create(baseInput(), 'actor-1').toProps(),
+      id: 'product-packages',
+    });
+    expect(() => Product.publish(draft.toProps(), 'actor-1')).toThrowError(
+      expect.objectContaining({ code: 'PRODUCT_PACKAGES_REQUIRED' }),
+    );
+    const updatedPackages = Product.updatePackages(
+      draft.toProps(),
+      [{ tier: 'premium', displayName: 'Luxury' }],
+      'actor-2',
+    ).toProps();
+    expect(updatedPackages).toMatchObject({
+      id: 'product-packages',
+      updatedBy: 'actor-2',
+      packages: [{ tier: 'premium', displayName: 'Luxury' }],
+    });
+
+    const preserved = Product.update(
+      updatedPackages,
+      baseInput({ title: 'Updated Escape' }),
+      'actor-3',
+    ).toProps();
+    expect(preserved.packages).toEqual([{ tier: 'premium', displayName: 'Luxury' }]);
+
+    const replaced = Product.update(
+      updatedPackages,
+      baseInput({ title: 'Updated Escape', packages: [{ tier: 'budget' }] }),
+      'actor-3',
+    ).toProps();
+    expect(replaced.packages).toEqual([{ tier: 'budget', displayName: 'Budget' }]);
+
+    expect(() => Product.updatePackages(updatedPackages, [], 'actor-3')).toThrowError(
+      expect.objectContaining({ code: 'PRODUCT_PACKAGES_REQUIRED' }),
+    );
   });
 });

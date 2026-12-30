@@ -3,6 +3,7 @@ import {
   PRODUCT_DEPARTURE_MODES,
   PRODUCT_LIFECYCLES,
   PRODUCT_OPERATED_BY,
+  PRODUCT_PACKAGE_TIERS,
   PRODUCT_TYPES,
   PRODUCT_VISIBILITIES,
 } from '../../../domain/entities/product.entity.js';
@@ -39,6 +40,15 @@ const idSchema = z.string().trim().min(1).max(100);
 const requiredInteger = (min: number, max: number) =>
   z.preprocess(emptyStringToUndefined, z.coerce.number().int().min(min).max(max));
 
+export const productPackageBodySchema = z.object({
+  tier: z.enum(PRODUCT_PACKAGE_TIERS),
+  displayName: z.string().trim().max(60).optional(),
+});
+
+export const updateProductPackagesBodySchema = z.object({
+  packages: z.array(productPackageBodySchema).max(3),
+});
+
 const productBodyBaseSchema = z.object({
   title: z.string().trim().min(2).max(160),
   slug: z.string().trim().max(160).optional().default(''),
@@ -66,6 +76,7 @@ const productBodyBaseSchema = z.object({
   metaTitle: z.string().trim().max(160).optional().default(''),
   metaDescription: z.string().trim().max(320).optional().default(''),
   vibeTitle: z.string().trim().min(1).max(160).optional(),
+  packages: z.array(productPackageBodySchema).max(3).optional(),
   activityRatings: z
     .array(
       z.object({

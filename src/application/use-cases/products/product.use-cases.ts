@@ -237,6 +237,31 @@ export class UpdateProductUseCase {
   }
 }
 
+export class UpdateProductPackagesUseCase {
+  constructor(private readonly deps: ProductDependencies) {}
+
+  async execute(id: string, packages: unknown, actorId: string): Promise<ProductDTO> {
+    const existing = await this.deps.products.findById(id);
+    if (!existing) {
+      throw new NotFoundError('Product not found.', 'PRODUCT_NOT_FOUND');
+    }
+    const product = Product.updatePackages(existing.toProps(), packages, actorId);
+    const saved = await this.deps.products.save(product);
+    const props = saved.toProps();
+    await this.deps.auditLogs.create({
+      actorId,
+      action: 'product.packages_updated',
+      entityType: 'product',
+      entityId: saved.id,
+      summary: `Updated package tiers for "${props.title}" (${props.productCode})`,
+      metadata: {
+        packageTiers: props.packages.map((pkg) => pkg.tier).join(','),
+      },
+    });
+    return toDTOWithLookup(saved, this.deps);
+  }
+}
+
 export class PublishProductUseCase {
   constructor(private readonly deps: ProductDependencies) {}
 

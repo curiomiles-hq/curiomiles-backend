@@ -18,6 +18,25 @@ export type ProductDepartureMode = (typeof PRODUCT_DEPARTURE_MODES)[number];
 export const PRODUCT_SLUG_PREFIX = 'curiomiles.com/trip/';
 export const DEFAULT_VIBE_TITLE = 'Is this trip for me?';
 
+export const PRODUCT_PACKAGE_TIERS = ['budget', 'standard', 'premium'] as const;
+export type ProductPackageTier = (typeof PRODUCT_PACKAGE_TIERS)[number];
+
+export const PRODUCT_PACKAGE_TIER_LABELS: Record<ProductPackageTier, string> = {
+  budget: 'Budget',
+  standard: 'Standard',
+  premium: 'Premium',
+};
+
+export interface ProductPackage {
+  tier: ProductPackageTier;
+  displayName: string;
+}
+
+export interface ProductPackageInput {
+  tier: string;
+  displayName?: string;
+}
+
 export interface ProductActivityRating {
   categoryId: string;
   stars: number;
@@ -51,6 +70,7 @@ export interface ProductProps {
   metaTitle: string;
   metaDescription: string;
   vibeTitle: string;
+  packages: ProductPackage[];
   activityRatings: ProductActivityRating[];
   createdBy: string;
   updatedBy: string;
@@ -84,6 +104,7 @@ export interface ProductInput {
   metaTitle?: string;
   metaDescription?: string;
   vibeTitle?: string;
+  packages?: ProductPackageInput[];
   activityRatings?: Array<{ categoryId: string; stars: number }>;
 }
 
@@ -97,7 +118,8 @@ type NormalizedProductInput = Omit<
   | 'publishedAt'
   | 'createdAt'
   | 'updatedAt'
->;
+  | 'packages'
+> & { packages?: ProductPackage[] };
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -207,6 +229,57 @@ function normalizeRange(
     throw new DomainError(message, code);
   }
   return { min, max };
+}
+
+function normalizePackages(value: unknown): ProductPackage[] {
+  if (!Array.isArray(value)) {
+    throw new DomainError('Packages must be a list of package tiers.', 'PRODUCT_PACKAGES_INVALID');
+  }
+  const seen = new Set<ProductPackageTier>();
+  const packages: ProductPackage[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object') {
+      throw new DomainError(
+        'Choose a valid package tier (Budget, Standard, or Premium).',
+        'PRODUCT_PACKAGE_TIER_INVALID',
+      );
+    }
+    const record = raw as { tier?: unknown; displayName?: unknown };
+    const tier = typeof record.tier === 'string' ? record.tier.trim().toLowerCase() : '';
+    if (!PRODUCT_PACKAGE_TIERS.includes(tier as ProductPackageTier)) {
+      throw new DomainError(
+        'Choose a valid package tier (Budget, Standard, or Premium).',
+        'PRODUCT_PACKAGE_TIER_INVALID',
+      );
+    }
+    const packageTier = tier as ProductPackageTier;
+    if (seen.has(packageTier)) {
+      throw new DomainError(
+        'Each package tier can only appear once.',
+        'PRODUCT_PACKAGE_TIER_DUPLICATE',
+      );
+    }
+    seen.add(packageTier);
+    const label = PRODUCT_PACKAGE_TIER_LABELS[packageTier];
+    let displayName = label;
+    if (record.displayName !== undefined && record.displayName !== null) {
+      displayName = typeof record.displayName === 'string' ? record.displayName.trim() : '';
+    }
+    if (displayName.length < 1 || displayName.length > 60) {
+      throw new DomainError(
+        'Package display name is required (max 60 characters).',
+        'PRODUCT_PACKAGE_NAME_INVALID',
+      );
+    }
+    packages.push({ tier: packageTier, displayName });
+  }
+  if (packages.length === 0) {
+    throw new DomainError('Select at least one package tier.', 'PRODUCT_PACKAGES_REQUIRED');
+  }
+  return packages.sort(
+    (left, right) =>
+      PRODUCT_PACKAGE_TIERS.indexOf(left.tier) - PRODUCT_PACKAGE_TIERS.indexOf(right.tier),
+  );
 }
 
 function normalizeActivityRatings(value: unknown): ProductActivityRating[] {
@@ -368,6 +441,8 @@ function normalizeProductInput(input: ProductInput): NormalizedProductInput {
       ? DEFAULT_VIBE_TITLE
       : normalizeText(input.vibeTitle, 160, 'PRODUCT_VIBE_TITLE_INVALID', 'Vibe title', true);
 
+  const packages = input.packages === undefined ? undefined : normalizePackages(input.packages);
+
   const productCodeData = normalizeProductCode(input.productCode);
   const activityRatings = normalizeActivityRatings(input.activityRatings);
 
@@ -397,6 +472,7 @@ function normalizeProductInput(input: ProductInput): NormalizedProductInput {
     metaTitle,
     metaDescription,
     vibeTitle,
+    packages,
     activityRatings,
   };
 }
@@ -406,10 +482,12 @@ export class Product {
 
   static create(input: ProductInput, actorId: string): Product {
     const normalized = normalizeProductInput(input);
+    const { packages, ...fields } = normalized;
     const now = new Date().toISOString();
     return new Product({
       id: '',
-      ...normalized,
+      ...fields,
+      packages: packages ?? [],
       lifecycle: 'draft',
       createdBy: actorId,
       updatedBy: actorId,
@@ -422,9 +500,11 @@ export class Product {
 
   static update(existing: ProductProps, input: ProductInput, actorId: string): Product {
     const normalized = normalizeProductInput(input);
+    const { packages, ...fields } = normalized;
     return new Product({
       ...existing,
-      ...normalized,
+      ...fields,
+      packages: packages ?? existing.packages,
       lifecycle: existing.lifecycle,
       createdBy: existing.createdBy,
       updatedBy: actorId,
@@ -435,9 +515,25 @@ export class Product {
     });
   }
 
+  static updatePackages(existing: ProductProps, packagesInput: unknown, actorId: string): Product {
+    const packages = normalizePackages(packagesInput);
+    return new Product({
+      ...existing,
+      packages,
+      updatedBy: actorId,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   static publish(existing: ProductProps, actorId: string): Product {
     if (existing.lifecycle === 'published') {
       throw new DomainError('Product is already published.', 'PRODUCT_LIFECYCLE_INVALID');
+    }
+    if (existing.packages.length === 0) {
+      throw new DomainError(
+        'Select at least one package tier before publishing.',
+        'PRODUCT_PACKAGES_REQUIRED',
+      );
     }
     const now = new Date().toISOString();
     return new Product({
@@ -456,6 +552,7 @@ export class Product {
       destinationIds: [...props.destinationIds],
       audienceIds: [...props.audienceIds],
       themeIds: [...props.themeIds],
+      packages: props.packages.map((pkg) => ({ ...pkg })),
       activityRatings: props.activityRatings.map((rating) => ({ ...rating })),
     });
   }
@@ -470,6 +567,7 @@ export class Product {
       destinationIds: [...this.props.destinationIds],
       audienceIds: [...this.props.audienceIds],
       themeIds: [...this.props.themeIds],
+      packages: this.props.packages.map((pkg) => ({ ...pkg })),
       activityRatings: this.props.activityRatings.map((rating) => ({ ...rating })),
     };
   }

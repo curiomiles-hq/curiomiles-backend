@@ -81,6 +81,7 @@ import {
   GetProductUseCase,
   ListProductsUseCase,
   PublishProductUseCase,
+  UpdateProductPackagesUseCase,
   UpdateProductUseCase,
   type ProductDependencies,
 } from '../application/use-cases/products/product.use-cases.js';
@@ -439,6 +440,7 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
       new GetProductUseCase(productDependencies),
       new CreateProductUseCase(productDependencies),
       new UpdateProductUseCase(productDependencies),
+      new UpdateProductPackagesUseCase(productDependencies),
       new PublishProductUseCase(productDependencies),
       new ListProductAudiencesUseCase(productAudienceRepository),
       new CreateProductAudienceUseCase(productAudienceRepository),

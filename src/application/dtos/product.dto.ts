@@ -2,6 +2,7 @@ import type {
   ProductDepartureMode,
   ProductLifecycle,
   ProductOperatedBy,
+  ProductPackage,
   ProductType,
   ProductVisibility,
 } from '../../domain/entities/product.entity.js';
@@ -61,6 +62,7 @@ export interface ProductDTO {
   metaTitle: string;
   metaDescription: string;
   vibeTitle: string;
+  packages: ProductPackage[];
   activityRatings: ProductActivityRatingDTO[];
   createdBy: string;
   updatedBy: string;

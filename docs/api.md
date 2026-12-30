@@ -1014,7 +1014,8 @@ All Product APIs require the Bearer token and backend permission
 `eventActivityId`, `eventActivityName`, `audienceIds`, `audiences`
 (`{ id, name }[]`), `themeIds`, `themes`, `metaTitle`, `metaDescription`,
 `vibeTitle` (Title input under the “Vibe of this Product” heading, default
-`Is this trip for me?`), `activityRatings`
+`Is this trip for me?`), `packages` (`{ tier: "budget" | "standard" |
+"premium", displayName }[]`), `activityRatings`
 (`{ categoryId, categoryName, stars }[]`),
 `createdBy`, `updatedBy`, `publishedBy`, `publishedAt`, `createdAt`,
 `updatedAt`.
@@ -1049,6 +1050,7 @@ fields:
   "metaTitle": "Kasauli Weekend Escape",
   "metaDescription": "A weekend in the hills.",
   "vibeTitle": "Is this trip for me?",
+  "packages": [{ "tier": "budget", "displayName": "Essential" }],
   "activityRatings": [{ "categoryId": "<activityCategoryOptionId>", "stars": 5 }]
 }
 ```
@@ -1060,8 +1062,13 @@ server-managed (starts `draft`; ignored if sent by clients). `destinationIds`
 must resolve through the Destination service and include `primaryDestinationId`.
 `eventActivityId` must resolve through Activities. `audienceIds` and `themeIds`
 must resolve from the option collections below. `vibeTitle` defaults to `Is this trip for me?` when omitted (1–160 chars).
-`activityRatings.categoryId` values must be `activity_category` options from
-Supply Options; stars are 1–5 and each category can be rated once.
+`packages` is optional on product create/update: omitting it creates a draft
+with `[]` on POST and preserves existing tiers on PATCH; when supplied it must
+contain 1–3 unique tiers from `budget`/`standard`/`premium` (canonical order is
+returned) with optional `displayName` (1–60 chars, defaults to Budget /
+Standard / Premium). `activityRatings.categoryId` values must be
+`activity_category` options from Supply Options; stars are 1–5 and each
+category can be rated once.
 
 ### Product endpoints
 
@@ -1077,7 +1084,16 @@ Supply Options; stars are 1–5 and each category can be rated once.
 - `PATCH /products/:id` — update product fields, preserving lifecycle and
   publication metadata (`200 { data: Product }`); unknown →
   `404 PRODUCT_NOT_FOUND`.
-- `POST /products/:id/publish` — move `draft` → `published`, recording
+- `PUT /products/:id/packages` — replace package tiers with body
+  `{ packages: [{ tier, displayName? }] }`; requires at least one tier
+  (`400 PRODUCT_PACKAGES_REQUIRED`) and unique `budget`/`standard`/`premium`
+  tiers (`400 PRODUCT_PACKAGE_TIER_DUPLICATE`; invalid tier →
+  `400 VALIDATION_ERROR`); blank/invalid display name →
+  `400 PRODUCT_PACKAGE_NAME_INVALID` / `VALIDATION_ERROR`; returns
+  `200 { data: Product }` with tiers in canonical order; unknown product →
+  `404 PRODUCT_NOT_FOUND`.
+- `POST /products/:id/publish` — move `draft` → `published` (requires at least
+  one package tier, otherwise `400 PRODUCT_PACKAGES_REQUIRED`), recording
   `publishedBy`/`publishedAt` (`200 { data: Product }`); repeat → `400
 PRODUCT_LIFECYCLE_INVALID`; unknown → `404 PRODUCT_NOT_FOUND`.
 - `GET /products/audiences` / `GET /products/themes` — return seeded/saved
@@ -1097,8 +1113,10 @@ Product validation error codes include `PRODUCT_TITLE_INVALID`,
 `PRODUCT_PRIMARY_DESTINATION_INVALID`, `PRODUCT_AGE_RANGE_INVALID`,
 `PRODUCT_GROUP_SIZE_INVALID`, `PRODUCT_EVENT_ACTIVITY_INVALID`,
 `PRODUCT_AUDIENCE_INVALID`, `PRODUCT_THEME_INVALID`,
-`PRODUCT_ACTIVITY_RATING_INVALID`, `PRODUCT_ACTIVITY_CATEGORY_INVALID`, and
-`PRODUCT_LIFECYCLE_INVALID`.
+`PRODUCT_ACTIVITY_RATING_INVALID`, `PRODUCT_ACTIVITY_CATEGORY_INVALID`,
+`PRODUCT_PACKAGES_REQUIRED`, `PRODUCT_PACKAGES_INVALID`,
+`PRODUCT_PACKAGE_TIER_INVALID`, `PRODUCT_PACKAGE_TIER_DUPLICATE`,
+`PRODUCT_PACKAGE_NAME_INVALID`, and `PRODUCT_LIFECYCLE_INVALID`.
 
 ## Error envelope
 

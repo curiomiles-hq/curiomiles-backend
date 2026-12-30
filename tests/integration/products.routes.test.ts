@@ -329,6 +329,7 @@ describe('Products HTTP API', () => {
       metaTitle: 'Kasauli Weekend Escape',
       metaDescription: 'A weekend in the hills.',
       vibeTitle: DEFAULT_VIBE_TITLE,
+      packages: [],
       createdBy: productUserId,
       updatedBy: productUserId,
       publishedBy: null,
@@ -485,12 +486,27 @@ describe('Products HTTP API', () => {
       vibeTitle: 'Vibe of the Hills',
     });
 
+    const packagesResponse = await request(app)
+      .put(`/api/v1/products/${id}/packages`)
+      .send({
+        packages: [{ tier: 'premium', displayName: ' Signature ' }, { tier: 'budget' }],
+      });
+    expect(packagesResponse.status).toBe(200);
+    expect(packagesResponse.body.data.packages).toEqual([
+      { tier: 'budget', displayName: 'Budget' },
+      { tier: 'premium', displayName: 'Signature' },
+    ]);
+
     const publishResponse = await request(app).post(`/api/v1/products/${id}/publish`);
     expect(publishResponse.status).toBe(200);
     expect(publishResponse.body.data).toMatchObject({
       id,
       lifecycle: 'published',
       publishedBy: productUserId,
+      packages: [
+        { tier: 'budget', displayName: 'Budget' },
+        { tier: 'premium', displayName: 'Signature' },
+      ],
     });
     expect(publishResponse.body.data.publishedAt).toEqual(expect.any(String));
 
@@ -513,6 +529,10 @@ describe('Products HTTP API', () => {
       title: 'Edited While Published',
       lifecycle: 'published',
       publishedBy: productUserId,
+      packages: [
+        { tier: 'budget', displayName: 'Budget' },
+        { tier: 'premium', displayName: 'Signature' },
+      ],
     });
 
     const missing = await request(app).patch('/api/v1/products/does-not-exist').send(basePayload);
@@ -526,6 +546,83 @@ describe('Products HTTP API', () => {
     const missingPublish = await request(app).post('/api/v1/products/does-not-exist/publish');
     expect(missingPublish.status).toBe(404);
     expect(missingPublish.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
+  });
+
+  it('manages package tiers with canonical backend mapping and requires one on publish (BR-031)', async () => {
+    const created = await createProduct();
+    const id = created.id as string;
+    expect(created.packages).toEqual([]);
+
+    const publishWithoutPackages = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publishWithoutPackages.status).toBe(400);
+    expect(publishWithoutPackages.body).toMatchObject({
+      error: { code: 'PRODUCT_PACKAGES_REQUIRED' },
+    });
+
+    const saved = await request(app)
+      .put(`/api/v1/products/${id}/packages`)
+      .send({
+        packages: [{ tier: 'premium', displayName: ' Signature ' }, { tier: 'budget' }],
+      });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data.packages).toEqual([
+      { tier: 'budget', displayName: 'Budget' },
+      { tier: 'premium', displayName: 'Signature' },
+    ]);
+
+    const fetched = await request(app).get(`/api/v1/products/${id}`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.data.packages).toEqual(saved.body.data.packages);
+
+    const patched = await request(app)
+      .patch(`/api/v1/products/${id}`)
+      .send({
+        ...basePayload,
+        title: 'Packaged Escape',
+        slug: 'packaged-escape',
+        productCode: 'CM-PACKAGED-01',
+      });
+    expect(patched.status).toBe(200);
+    expect(patched.body.data.packages).toEqual(saved.body.data.packages);
+
+    const createdWithPackages = await createProduct({
+      title: 'Package Ready',
+      slug: 'package-ready',
+      productCode: 'CM-PACKAGE-READY',
+      packages: [{ tier: 'standard', displayName: ' Comfort ' }],
+    });
+    expect(createdWithPackages.packages).toEqual([{ tier: 'standard', displayName: 'Comfort' }]);
+
+    const cases: Array<[unknown, string, number]> = [
+      [[], 'PRODUCT_PACKAGES_REQUIRED', 400],
+      [[{ tier: 'luxury' }], 'VALIDATION_ERROR', 400],
+      [[{ tier: 'budget' }, { tier: 'budget' }], 'PRODUCT_PACKAGE_TIER_DUPLICATE', 400],
+      [[{ tier: 'standard', displayName: '   ' }], 'PRODUCT_PACKAGE_NAME_INVALID', 400],
+      [[{ tier: 'premium', displayName: 'x'.repeat(61) }], 'VALIDATION_ERROR', 400],
+    ];
+    for (const [packages, code, status] of cases) {
+      const response = await request(app).put(`/api/v1/products/${id}/packages`).send({ packages });
+      expect(response.status, `${code}: ${JSON.stringify(response.body)}`).toBe(status);
+      expect(response.body).toMatchObject({ error: { code } });
+    }
+
+    const invalidCreate = await request(app)
+      .post('/api/v1/products')
+      .send({
+        ...basePayload,
+        title: 'No Tiers',
+        slug: 'no-tiers',
+        productCode: 'CM-NO-TIERS',
+        packages: [],
+      });
+    expect(invalidCreate.status).toBe(400);
+    expect(invalidCreate.body).toMatchObject({ error: { code: 'PRODUCT_PACKAGES_REQUIRED' } });
+
+    const missing = await request(app)
+      .put('/api/v1/products/does-not-exist/packages')
+      .send({ packages: [{ tier: 'budget' }] });
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
   });
 
   it('lists products with search, filters, and pagination (BR-030)', async () => {
@@ -569,6 +666,10 @@ describe('Products HTTP API', () => {
       audienceIds: [family.id],
       themeIds: [adventure.id, culture.id],
     });
+    const thirdPackages = await request(app)
+      .put(`/api/v1/products/${third.id}/packages`)
+      .send({ packages: [{ tier: 'standard' }] });
+    expect(thirdPackages.status).toBe(200);
     const publish = await request(app).post(`/api/v1/products/${third.id}/publish`);
     expect(publish.status).toBe(200);
 

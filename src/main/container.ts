@@ -78,9 +78,11 @@ import {
 } from '../application/use-cases/products/product-option.use-cases.js';
 import {
   CreateProductUseCase,
+  GetProductPublishingChecksUseCase,
   GetProductUseCase,
   ListProductsUseCase,
   PublishProductUseCase,
+  SaveProductDraftUseCase,
   UpdateProductInclusionExclusionFaqUseCase,
   UpdateProductMediaUseCase,
   UpdateProductItineraryUseCase,
@@ -449,6 +451,8 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
       new UpdateProductItineraryUseCase(productDependencies),
       new UpdateProductInclusionExclusionFaqUseCase(productDependencies),
       new UpdateProductMediaUseCase(productDependencies),
+      new GetProductPublishingChecksUseCase(productDependencies),
+      new SaveProductDraftUseCase(productDependencies),
       new PublishProductUseCase(productDependencies),
       new ListProductAudiencesUseCase(productAudienceRepository),
       new CreateProductAudienceUseCase(productAudienceRepository),

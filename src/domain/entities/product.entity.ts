@@ -17,6 +17,10 @@ import {
   type ProductMedia,
   type ProductMediaInput,
 } from './product-media.entity.js';
+import {
+  evaluateProductPublishingChecks,
+  PRODUCT_PUBLISHING_CHECK_ERROR_CODES,
+} from './product-publishing.entity.js';
 
 export const PRODUCT_OPERATED_BY = ['in_house', 'partner', 'dmc'] as const;
 export type ProductOperatedBy = (typeof PRODUCT_OPERATED_BY)[number];
@@ -304,9 +308,6 @@ function normalizePackages(value: unknown): ProductPackage[] {
       );
     }
     packages.push({ tier: packageTier, displayName });
-  }
-  if (packages.length === 0) {
-    throw new DomainError('Select at least one package tier.', 'PRODUCT_PACKAGES_REQUIRED');
   }
   return packages.sort(
     (left, right) =>
@@ -611,18 +612,31 @@ export class Product {
     });
   }
 
+  static saveDraft(existing: ProductProps, actorId: string): Product {
+    if (existing.lifecycle === 'published') {
+      throw new DomainError(
+        'Published products cannot be saved as a draft.',
+        'PRODUCT_LIFECYCLE_INVALID',
+      );
+    }
+    return new Product({
+      ...existing,
+      updatedBy: actorId,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   static publish(existing: ProductProps, actorId: string): Product {
     if (existing.lifecycle === 'published') {
       throw new DomainError('Product is already published.', 'PRODUCT_LIFECYCLE_INVALID');
     }
-    if (existing.packages.length === 0) {
+    const checklist = evaluateProductPublishingChecks(existing);
+    const firstFailed = checklist.checks.find((check) => !check.passed);
+    if (firstFailed) {
       throw new DomainError(
-        'Select at least one package tier before publishing.',
-        'PRODUCT_PACKAGES_REQUIRED',
+        firstFailed.message,
+        PRODUCT_PUBLISHING_CHECK_ERROR_CODES[firstFailed.key],
       );
-    }
-    if (!existing.itinerary) {
-      throw new DomainError('Save an itinerary before publishing.', 'PRODUCT_ITINERARY_REQUIRED');
     }
     const now = new Date().toISOString();
     return new Product({

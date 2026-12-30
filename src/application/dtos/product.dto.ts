@@ -9,6 +9,10 @@ import type {
 } from '../../domain/entities/product.entity.js';
 import type { ProductInclusionExclusionFaq } from '../../domain/entities/product-inclusion-exclusion-faq.entity.js';
 import type { ProductMediaCoverType } from '../../domain/entities/product-media.entity.js';
+import type {
+  ProductPublishingCheckKey,
+  ProductPublishingCheckStep,
+} from '../../domain/entities/product-publishing.entity.js';
 import type { MediaType } from '../../domain/entities/media-asset.entity.js';
 import type {
   ProductItineraryDayKind,
@@ -134,6 +138,21 @@ export interface ProductMediaViewportDTO {
 export interface ProductMediaDTO {
   desktop: ProductMediaViewportDTO;
   mobile: ProductMediaViewportDTO;
+}
+
+export interface ProductPublishingCheckDTO {
+  key: ProductPublishingCheckKey;
+  label: string;
+  step: ProductPublishingCheckStep;
+  passed: boolean;
+  message: string;
+}
+
+export interface ProductPublishingChecklistDTO {
+  ready: boolean;
+  passed: number;
+  total: number;
+  checks: ProductPublishingCheckDTO[];
 }
 
 export interface ProductDTO {

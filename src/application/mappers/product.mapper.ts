@@ -10,6 +10,7 @@ import type {
   ProductMediaViewportContent,
 } from '../../domain/entities/product-media.entity.js';
 import type { MediaType } from '../../domain/entities/media-asset.entity.js';
+import type { ProductPublishingChecklist } from '../../domain/entities/product-publishing.entity.js';
 import type { ProductAudience, ProductTheme } from '../../domain/entities/product-option.entity.js';
 import type {
   ProductDTO,
@@ -21,6 +22,7 @@ import type {
   ProductMediaViewportDTO,
   ProductOptionDTO,
   ProductOptionRefDTO,
+  ProductPublishingChecklistDTO,
 } from '../dtos/product.dto.js';
 
 export interface ProductLookup {
@@ -195,6 +197,17 @@ function toMediaDTO(media: ProductMedia, lookup: ProductLookup): ProductMediaDTO
   return {
     desktop: toMediaViewportDTO(media.desktop, lookup),
     mobile: toMediaViewportDTO(media.mobile, lookup),
+  };
+}
+
+export function toProductPublishingChecklistDTO(
+  checklist: ProductPublishingChecklist,
+): ProductPublishingChecklistDTO {
+  return {
+    ready: checklist.ready,
+    passed: checklist.passed,
+    total: checklist.total,
+    checks: checklist.checks.map((check) => ({ ...check })),
   };
 }
 

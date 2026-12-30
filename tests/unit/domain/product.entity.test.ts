@@ -51,6 +51,36 @@ function baseItineraryInput(
   };
 }
 
+function completeInclusionExclusionFaq() {
+  return {
+    inclusions: {
+      sameForAll: true,
+      tiers: { budget: { items: ['Breakfast'] } },
+    },
+    exclusions: {
+      sameForAll: true,
+      tiers: { budget: { items: ['Flights'] } },
+    },
+    faqs: {
+      sameForAll: true,
+      tiers: { budget: [{ question: 'Is breakfast included?', answer: 'Yes.' }] },
+    },
+  };
+}
+
+function completeMedia() {
+  return {
+    desktop: {
+      items: ['image-1'],
+      cover: { type: 'single_image', mediaIds: ['image-1'] },
+    },
+    mobile: {
+      items: ['image-2'],
+      cover: { type: 'video', mediaIds: ['video-1'] },
+    },
+  };
+}
+
 describe('Product entity', () => {
   it('starts in draft and derives departure mode and defaults (BR-028)', () => {
     const community = Product.create(baseInput(), 'actor-1').toProps();
@@ -233,7 +263,25 @@ describe('Product entity', () => {
       baseItineraryInput(),
       'actor-2',
     ).toProps();
-    const published = Product.publish(withItinerary, 'actor-3').toProps();
+    expect(() => Product.publish(withItinerary, 'actor-3')).toThrowError(
+      expect.objectContaining({ code: 'PRODUCT_INCLUSIONS_REQUIRED' }),
+    );
+    const withContent = Product.updateInclusionExclusionFaq(
+      withItinerary,
+      completeInclusionExclusionFaq(),
+      'actor-2',
+    ).toProps();
+    expect(() => Product.publish(withContent, 'actor-3')).toThrowError(
+      expect.objectContaining({ code: 'PRODUCT_MEDIA_ITEMS_REQUIRED' }),
+    );
+    const withMedia = Product.updateMedia(withContent, completeMedia(), 'actor-2').toProps();
+    const draftSaved = Product.saveDraft(withMedia, 'actor-5').toProps();
+    expect(draftSaved).toMatchObject({
+      lifecycle: 'draft',
+      updatedBy: 'actor-5',
+      createdBy: 'actor-1',
+    });
+    const published = Product.publish(withMedia, 'actor-3').toProps();
     expect(published).toMatchObject({
       lifecycle: 'published',
       updatedBy: 'actor-3',
@@ -243,6 +291,9 @@ describe('Product entity', () => {
     expect(published.publishedAt).toEqual(expect.any(String));
 
     expect(() => Product.publish(published, 'actor-3')).toThrowError(
+      expect.objectContaining({ code: 'PRODUCT_LIFECYCLE_INVALID' }),
+    );
+    expect(() => Product.saveDraft(published, 'actor-3')).toThrowError(
       expect.objectContaining({ code: 'PRODUCT_LIFECYCLE_INVALID' }),
     );
 
@@ -274,9 +325,7 @@ describe('Product entity', () => {
 
     expect(Product.create(baseInput(), 'actor-1').toProps().packages).toEqual([]);
 
-    expect(() => Product.create(baseInput({ packages: [] }), 'actor-1')).toThrowError(
-      expect.objectContaining({ code: 'PRODUCT_PACKAGES_REQUIRED' }),
-    );
+    expect(Product.create(baseInput({ packages: [] }), 'actor-1').toProps().packages).toEqual([]);
 
     const invalidCases: Array<[ProductInput['packages'], string]> = [
       [[{ tier: 'luxury' }], 'PRODUCT_PACKAGE_TIER_INVALID'],
@@ -322,9 +371,7 @@ describe('Product entity', () => {
     ).toProps();
     expect(replaced.packages).toEqual([{ tier: 'budget', displayName: 'Budget' }]);
 
-    expect(() => Product.updatePackages(updatedPackages, [], 'actor-3')).toThrowError(
-      expect.objectContaining({ code: 'PRODUCT_PACKAGES_REQUIRED' }),
-    );
+    expect(Product.updatePackages(updatedPackages, [], 'actor-3').toProps().packages).toEqual([]);
   });
 
   it('normalizes shared day-wise itinerary and per-tier content (BR-032)', () => {

@@ -12,9 +12,17 @@ import type { StayRepository } from '../../../domain/repositories/stay.repositor
 import type { SupplyOptionRepository } from '../../../domain/repositories/supply-option.repository.js';
 import type { DestinationReferencePort } from '../../ports/destination-reference.port.js';
 import type { MediaAssetRepository } from '../../../domain/repositories/media-asset.repository.js';
-import type { ProductListDTO, ProductDTO } from '../../dtos/product.dto.js';
+import type {
+  ProductDTO,
+  ProductListDTO,
+  ProductPublishingChecklistDTO,
+} from '../../dtos/product.dto.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../errors/application.error.js';
-import { toProductDTO, type ProductLookup } from '../../mappers/product.mapper.js';
+import {
+  toProductDTO,
+  toProductPublishingChecklistDTO,
+  type ProductLookup,
+} from '../../mappers/product.mapper.js';
 import {
   Product,
   type ProductInput,
@@ -25,6 +33,7 @@ import {
   type ProductItinerary,
 } from '../../../domain/entities/product-itinerary.entity.js';
 import type { ProductMedia } from '../../../domain/entities/product-media.entity.js';
+import { evaluateProductPublishingChecks } from '../../../domain/entities/product-publishing.entity.js';
 
 export interface ProductDependencies {
   products: ProductRepository;
@@ -565,6 +574,41 @@ export class UpdateProductMediaUseCase {
         desktopCoverType: savedProps.media?.desktop.cover?.type ?? 'none',
         mobileCoverType: savedProps.media?.mobile.cover?.type ?? 'none',
       },
+    });
+    return toDTOWithLookup(saved, this.deps);
+  }
+}
+
+export class GetProductPublishingChecksUseCase {
+  constructor(private readonly deps: ProductDependencies) {}
+
+  async execute(id: string): Promise<ProductPublishingChecklistDTO> {
+    const product = await this.deps.products.findById(id);
+    if (!product) {
+      throw new NotFoundError('Product not found.', 'PRODUCT_NOT_FOUND');
+    }
+    return toProductPublishingChecklistDTO(evaluateProductPublishingChecks(product.toProps()));
+  }
+}
+
+export class SaveProductDraftUseCase {
+  constructor(private readonly deps: ProductDependencies) {}
+
+  async execute(id: string, actorId: string): Promise<ProductDTO> {
+    const existing = await this.deps.products.findById(id);
+    if (!existing) {
+      throw new NotFoundError('Product not found.', 'PRODUCT_NOT_FOUND');
+    }
+    const product = Product.saveDraft(existing.toProps(), actorId);
+    const saved = await this.deps.products.save(product);
+    const props = saved.toProps();
+    await this.deps.auditLogs.create({
+      actorId,
+      action: 'product.draft_saved',
+      entityType: 'product',
+      entityId: saved.id,
+      summary: `Saved draft for "${props.title}" (${props.productCode})`,
+      metadata: { slug: props.slug, lifecycle: props.lifecycle },
     });
     return toDTOWithLookup(saved, this.deps);
   }

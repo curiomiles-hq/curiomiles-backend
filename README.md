@@ -293,14 +293,15 @@ SUPPLY_OPTION_IN_USE` when referenced).
   - `GET/POST /products`, `GET/PATCH /products/:id`,
     `PUT /products/:id/packages`, `PUT /products/:id/itinerary`,
     `PUT /products/:id/inclusion-exclusion-faq`, `PUT /products/:id/media`,
+    `GET /products/:id/publishing-checks`, `POST /products/:id/save-draft`,
     `POST /products/:id/publish` — create/update product details, save package
-    tiers (canonical Budget/Standard/Premium + website display names; at least
-    one tier required), save the shared day-wise itinerary (per-tier stays,
+    tiers (canonical Budget/Standard/Premium + website display names; drafts may
+    save zero tiers, at least one required to publish), save the shared day-wise itinerary (per-tier stays,
     transfers, activities, notes, meals), save inclusions/exclusions/special
     notes/FAQs with shared-per-package toggles, save desktop/mobile product
     media with single image, image carousel, or single video covers, keep Draft
-    vs Published lifecycle server-managed, and publish drafts once packages and
-    an itinerary exist.
+    vs Published lifecycle server-managed, return publishing checks, save
+    drafts explicitly, and publish drafts only after all publishing checks pass.
   - `GET/POST /products/audiences`, `GET/POST /products/themes` — manage the
     separate “Who it's for” and Product Theme option collections (seeded with
     Solo/Friends/Family/Couple and the seven default themes).
@@ -320,7 +321,8 @@ SUPPLY_OPTION_IN_USE` when referenced).
     Exclusion / FAQ with tier tabs, shared toggles, reorderable entries,
     special notes, and FAQs; Step 5: Media with separate Desktop/Mobile image
     lists, Media Gallery selection with upload, reorder, and
-    single image / carousel / single video covers).
+    single image / carousel / single video covers; Step 6: Publish with grouped
+    Publishing Checks, Save Draft, and Publish actions).
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 

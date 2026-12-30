@@ -1135,10 +1135,11 @@ must resolve through the Destination service and include `primaryDestinationId`.
 `eventActivityId` must resolve through Activities. `audienceIds` and `themeIds`
 must resolve from the option collections below. `vibeTitle` defaults to `Is this trip for me?` when omitted (1–160 chars).
 `packages` is optional on product create/update: omitting it creates a draft
-with `[]` on POST and preserves existing tiers on PATCH; when supplied it must
-contain 1–3 unique tiers from `budget`/`standard`/`premium` (canonical order is
-returned) with optional `displayName` (1–60 chars, defaults to Budget /
-Standard / Premium). `itinerary` is optional on create/update (omitted creates `null` on POST and
+with `[]` on POST and preserves existing tiers on PATCH; when supplied it may
+contain 0–3 unique tiers from `budget`/`standard`/`premium` (canonical order is
+returned; an explicit empty list clears draft tiers) with optional `displayName`
+(1–60 chars, defaults to Budget / Standard / Premium). At least one tier is
+required to publish (see publishing checks). `itinerary` is optional on create/update (omitted creates `null` on POST and
 preserves the existing itinerary on PATCH; when supplied it is validated as
 below). `inclusionExclusionFaq` is optional on create/update: omitting it creates
 `null` on POST and preserves existing content on PATCH; each section defaults
@@ -1171,10 +1172,10 @@ from Supply Options; stars are 1–5 and each category can be rated once.
   publication metadata (`200 { data: Product }`); unknown →
   `404 PRODUCT_NOT_FOUND`.
 - `PUT /products/:id/packages` — replace package tiers with body
-  `{ packages: [{ tier, displayName? }] }`; requires at least one tier
-  (`400 PRODUCT_PACKAGES_REQUIRED`) and unique `budget`/`standard`/`premium`
-  tiers (`400 PRODUCT_PACKAGE_TIER_DUPLICATE`; invalid tier →
-  `400 VALIDATION_ERROR`); blank/invalid display name →
+  `{ packages: [{ tier, displayName? }] }`; drafts may save `packages: []` and
+  clear tiers (publishing still requires at least one tier); tiers must be
+  unique `budget`/`standard`/`premium` (`400 PRODUCT_PACKAGE_TIER_DUPLICATE`;
+  invalid tier → `400 VALIDATION_ERROR`); blank/invalid display name →
   `400 PRODUCT_PACKAGE_NAME_INVALID` / `VALIDATION_ERROR`; returns
   `200 { data: Product }` with tiers in canonical order; unknown product →
   `404 PRODUCT_NOT_FOUND`.
@@ -1224,11 +1225,22 @@ endDestinationId, endDestinationName, endName, mode }`. Invalid references
   `PRODUCT_MEDIA_COVER_INVALID`, `PRODUCT_MEDIA_ITEM_INVALID`,
   `PRODUCT_MEDIA_VIDEO_COVER_INVALID` (400); unknown product →
   `404 PRODUCT_NOT_FOUND`.
-- `POST /products/:id/publish` — move `draft` → `published` (requires at least
-  one package tier, otherwise `400 PRODUCT_PACKAGES_REQUIRED`, and a saved
-  itinerary, otherwise `400 PRODUCT_ITINERARY_REQUIRED`), recording
-  `publishedBy`/`publishedAt` (`200 { data: Product }`); repeat → `400
-PRODUCT_LIFECYCLE_INVALID`; unknown → `404 PRODUCT_NOT_FOUND`.
+- `GET /products/:id/publishing-checks` — return the publishing checklist
+  `{ ready, passed, total, checks }` where each check is
+  `{ key, label, step (1–5), passed, message }`. Checks cover Product Details,
+  Packages, Itinerary, Inclusions, Exclusions, FAQs, Desktop Images, Mobile
+  Images, Desktop Cover, and Mobile Cover. Unknown → `404 PRODUCT_NOT_FOUND`.
+- `POST /products/:id/save-draft` — save the current product as a draft
+  (`200 { data: Product }`, audit log `product.draft_saved`); already published
+  → `400 PRODUCT_LIFECYCLE_INVALID`; unknown → `404 PRODUCT_NOT_FOUND`.
+- `POST /products/:id/publish` — move `draft` → `published` only after all
+  publishing checks pass (`PRODUCT_DETAILS_INCOMPLETE`,
+  `PRODUCT_PACKAGES_REQUIRED`, `PRODUCT_ITINERARY_REQUIRED`,
+  `PRODUCT_INCLUSIONS_REQUIRED`, `PRODUCT_EXCLUSIONS_REQUIRED`,
+  `PRODUCT_FAQ_REQUIRED`, `PRODUCT_MEDIA_ITEMS_REQUIRED`,
+  `PRODUCT_MEDIA_COVER_REQUIRED`), recording `publishedBy`/`publishedAt`
+  (`200 { data: Product }`); repeat → `400 PRODUCT_LIFECYCLE_INVALID`; unknown
+  → `404 PRODUCT_NOT_FOUND`.
 - `GET /products/audiences` / `GET /products/themes` — return seeded/saved
   options ordered by `sortOrder`:
   `{ data: [{ id, name, sortOrder }] }`.
@@ -1263,8 +1275,9 @@ Product validation error codes include `PRODUCT_TITLE_INVALID`,
 `PRODUCT_EXCLUSION_INVALID`, `PRODUCT_FAQ_INVALID`, `PRODUCT_MEDIA_INVALID`,
 `PRODUCT_MEDIA_ITEMS_REQUIRED`, `PRODUCT_MEDIA_COVER_REQUIRED`,
 `PRODUCT_MEDIA_COVER_INVALID`, `PRODUCT_MEDIA_ITEM_INVALID`,
-`PRODUCT_MEDIA_VIDEO_COVER_INVALID`, and
-`PRODUCT_LIFECYCLE_INVALID`.
+`PRODUCT_MEDIA_VIDEO_COVER_INVALID`, `PRODUCT_DETAILS_INCOMPLETE`,
+`PRODUCT_INCLUSIONS_REQUIRED`, `PRODUCT_EXCLUSIONS_REQUIRED`,
+`PRODUCT_FAQ_REQUIRED`, and `PRODUCT_LIFECYCLE_INVALID`.
 
 ## Error envelope
 

@@ -369,4 +369,6 @@ ADR-0011 records the inclusion/exclusion/special-note/FAQ model, shared
 `sameForAll` mirroring, and the fourth stepper step; ADR-0012 records the
 desktop/mobile product media model, cover variants, and the fifth stepper step
 (superseded for upload entry points by ADR-0013, which uses the Media Gallery
-picker upload flow for product media).
+picker upload flow for product media); ADR-0014 records server-side publishing
+checks, Save Draft, and the sixth Publish stepper screen; ADR-0015 records
+optional draft package tiers and selected-tier-only authoring in Steps 3–4.

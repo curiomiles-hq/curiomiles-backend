@@ -64,6 +64,10 @@ describe('Products HTTP API', () => {
   let stayId = '';
   let eventActivityId = '';
   let basePayload: ProductInput;
+  let publishingImageOne = '';
+  let publishingImageTwo = '';
+  let publishingVideo = '';
+  let publishingMediaSeeded = false;
   const request = authedRequest(() => accessToken);
 
   function optionId(category: Parameters<typeof supplyOptionKey>[0], name: string): string {
@@ -160,6 +164,77 @@ describe('Products HTTP API', () => {
       ...overrides,
     });
     return created._id.toString();
+  }
+
+  async function ensurePublishingMediaFixtures(): Promise<void> {
+    if (publishingMediaSeeded) return;
+    publishingMediaSeeded = true;
+    const create = async (mediaType: 'image' | 'video', slug: string) => {
+      const isVideo = mediaType === 'video';
+      const extension = isVideo ? 'mp4' : 'png';
+      const id = new Types.ObjectId();
+      await MediaAssetModel.create({
+        _id: id,
+        folderId: 'folder-publishing',
+        fileName: `${slug}.${extension}`,
+        key: `website-database-store/media-service/folder-publishing/${slug}-${id.toHexString()}.${extension}`,
+        url: `https://cdn.example.com/publishing/${slug}.${extension}`,
+        mimeType: isVideo ? 'video/mp4' : 'image/png',
+        mediaType,
+        sizeBytes: 2048,
+        width: 1600,
+        height: 900,
+        durationSeconds: isVideo ? 10 : null,
+        title: isVideo ? 'Publishing cover video' : `Publishing ${slug}`,
+        alt: 'Publishing fixture',
+        tags: [],
+        source: 'internal',
+        createdBy: productUserId,
+      });
+      return id.toHexString();
+    };
+    publishingImageOne = await create('image', 'publish-image-1');
+    publishingImageTwo = await create('image', 'publish-image-2');
+    publishingVideo = await create('video', 'publish-video');
+  }
+
+  function completeContentPayload(overrides: Record<string, unknown> = {}) {
+    return {
+      inclusions: {
+        sameForAll: true,
+        tiers: { budget: { items: ['Breakfast'] } },
+      },
+      exclusions: {
+        sameForAll: true,
+        tiers: { budget: { items: ['Flights'] } },
+      },
+      faqs: {
+        sameForAll: true,
+        tiers: { budget: [{ question: 'Is breakfast included?', answer: 'Yes.' }] },
+      },
+      ...overrides,
+    };
+  }
+
+  async function completePublishingContent(id: string): Promise<void> {
+    await ensurePublishingMediaFixtures();
+    const content = await request(app)
+      .put(`/api/v1/products/${id}/inclusion-exclusion-faq`)
+      .send(completeContentPayload());
+    expect(content.status).toBe(200);
+    const media = await request(app)
+      .put(`/api/v1/products/${id}/media`)
+      .send({
+        desktop: {
+          items: [publishingImageOne],
+          cover: { type: 'single_image', mediaIds: [publishingImageOne] },
+        },
+        mobile: {
+          items: [publishingImageTwo],
+          cover: { type: 'video', mediaIds: [publishingVideo] },
+        },
+      });
+    expect(media.status).toBe(200);
   }
 
   beforeAll(async () => {
@@ -589,6 +664,7 @@ describe('Products HTTP API', () => {
       .put(`/api/v1/products/${id}/itinerary`)
       .send(baseItinerary());
     expect(itineraryResponse.status).toBe(200);
+    await completePublishingContent(id);
 
     const publishResponse = await request(app).post(`/api/v1/products/${id}/publish`);
     expect(publishResponse.status).toBe(200);
@@ -688,7 +764,6 @@ describe('Products HTTP API', () => {
     expect(createdWithPackages.packages).toEqual([{ tier: 'standard', displayName: 'Comfort' }]);
 
     const cases: Array<[unknown, string, number]> = [
-      [[], 'PRODUCT_PACKAGES_REQUIRED', 400],
       [[{ tier: 'luxury' }], 'VALIDATION_ERROR', 400],
       [[{ tier: 'budget' }, { tier: 'budget' }], 'PRODUCT_PACKAGE_TIER_DUPLICATE', 400],
       [[{ tier: 'standard', displayName: '   ' }], 'PRODUCT_PACKAGE_NAME_INVALID', 400],
@@ -700,7 +775,7 @@ describe('Products HTTP API', () => {
       expect(response.body).toMatchObject({ error: { code } });
     }
 
-    const invalidCreate = await request(app)
+    const createdWithEmpty = await request(app)
       .post('/api/v1/products')
       .send({
         ...basePayload,
@@ -709,8 +784,19 @@ describe('Products HTTP API', () => {
         productCode: 'CM-NO-TIERS',
         packages: [],
       });
-    expect(invalidCreate.status).toBe(400);
-    expect(invalidCreate.body).toMatchObject({ error: { code: 'PRODUCT_PACKAGES_REQUIRED' } });
+    expect(createdWithEmpty.status).toBe(201);
+    expect(createdWithEmpty.body.data.packages).toEqual([]);
+
+    const cleared = await request(app)
+      .put(`/api/v1/products/${id}/packages`)
+      .send({ packages: [] });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.data.packages).toEqual([]);
+    const publishWithoutTiers = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publishWithoutTiers.status).toBe(400);
+    expect(publishWithoutTiers.body).toMatchObject({
+      error: { code: 'PRODUCT_PACKAGES_REQUIRED' },
+    });
 
     const missing = await request(app)
       .put('/api/v1/products/does-not-exist/packages')
@@ -1036,6 +1122,7 @@ describe('Products HTTP API', () => {
     expect(missing.status).toBe(404);
     expect(missing.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
 
+    await completePublishingContent(id);
     const publish = await request(app).post(`/api/v1/products/${id}/publish`);
     expect(publish.status).toBe(200);
     expect(publish.body.data.lifecycle).toBe('published');
@@ -1425,6 +1512,156 @@ describe('Products HTTP API', () => {
     expect(missing.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
   });
 
+  it('evaluates publishing checks and supports save draft and publish (BR-035)', async () => {
+    await ensurePublishingMediaFixtures();
+    const created = await createProduct({
+      title: 'Publishing Ready Escape',
+      slug: 'publishing-ready-escape',
+      productCode: 'CM-PUBLISH-01',
+    });
+    const id = created.id as string;
+
+    const initialChecks = await request(app).get(`/api/v1/products/${id}/publishing-checks`);
+    expect(initialChecks.status).toBe(200);
+    expect(initialChecks.body.data).toMatchObject({
+      ready: false,
+      passed: 1,
+      total: 10,
+    });
+    const initialByKey = new Map(
+      (
+        initialChecks.body.data.checks as Array<{
+          key: string;
+          passed: boolean;
+          step: number;
+          label: string;
+          message: string;
+        }>
+      ).map((check) => [check.key, check]),
+    );
+    expect(initialByKey.get('product_details')).toMatchObject({
+      label: 'Product Details',
+      step: 1,
+      passed: true,
+    });
+    expect(initialByKey.get('packages')).toMatchObject({
+      step: 2,
+      passed: false,
+      message: 'Add at least one package tier.',
+    });
+    expect(initialByKey.get('itinerary')).toMatchObject({ step: 3, passed: false });
+    expect(initialByKey.get('inclusions')).toMatchObject({
+      step: 4,
+      passed: false,
+      message: 'Add at least one inclusion.',
+    });
+    expect(initialByKey.get('desktop_cover')).toMatchObject({
+      step: 5,
+      passed: false,
+      message: 'Select a desktop cover.',
+    });
+
+    const draftSaved = await request(app).post(`/api/v1/products/${id}/save-draft`);
+    expect(draftSaved.status).toBe(200);
+    expect(draftSaved.body.data).toMatchObject({
+      id,
+      lifecycle: 'draft',
+      updatedBy: productUserId,
+    });
+
+    const packages = await request(app)
+      .put(`/api/v1/products/${id}/packages`)
+      .send({ packages: [{ tier: 'standard' }] });
+    expect(packages.status).toBe(200);
+    const itinerary = await request(app)
+      .put(`/api/v1/products/${id}/itinerary`)
+      .send(baseItinerary());
+    expect(itinerary.status).toBe(200);
+
+    const publishWithoutInclusions = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publishWithoutInclusions.status).toBe(400);
+    expect(publishWithoutInclusions.body).toMatchObject({
+      error: { code: 'PRODUCT_INCLUSIONS_REQUIRED' },
+    });
+
+    const noFaqs = await request(app)
+      .put(`/api/v1/products/${id}/inclusion-exclusion-faq`)
+      .send(
+        completeContentPayload({
+          faqs: { sameForAll: false, tiers: {} },
+        }),
+      );
+    expect(noFaqs.status).toBe(200);
+    const publishWithoutFaqs = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publishWithoutFaqs.status).toBe(400);
+    expect(publishWithoutFaqs.body).toMatchObject({
+      error: { code: 'PRODUCT_FAQ_REQUIRED' },
+    });
+
+    const withContent = await request(app)
+      .put(`/api/v1/products/${id}/inclusion-exclusion-faq`)
+      .send(completeContentPayload());
+    expect(withContent.status).toBe(200);
+    const publishWithoutMedia = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publishWithoutMedia.status).toBe(400);
+    expect(publishWithoutMedia.body).toMatchObject({
+      error: { code: 'PRODUCT_MEDIA_ITEMS_REQUIRED' },
+    });
+
+    const media = await request(app)
+      .put(`/api/v1/products/${id}/media`)
+      .send({
+        desktop: {
+          items: [publishingImageOne],
+          cover: { type: 'single_image', mediaIds: [publishingImageOne] },
+        },
+        mobile: {
+          items: [publishingImageTwo],
+          cover: { type: 'video', mediaIds: [publishingVideo] },
+        },
+      });
+    expect(media.status).toBe(200);
+
+    const readyChecks = await request(app).get(`/api/v1/products/${id}/publishing-checks`);
+    expect(readyChecks.status).toBe(200);
+    expect(readyChecks.body.data).toMatchObject({
+      ready: true,
+      passed: 10,
+      total: 10,
+    });
+    const readyByKey = new Map(
+      (readyChecks.body.data.checks as Array<{ key: string; message: string }>).map((check) => [
+        check.key,
+        check.message,
+      ]),
+    );
+    expect(readyByKey.get('desktop_cover')).toBe('Desktop cover selected: single image cover.');
+    expect(readyByKey.get('mobile_cover')).toBe('Mobile cover selected: video cover.');
+
+    const publish = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publish.status).toBe(200);
+    expect(publish.body.data).toMatchObject({
+      id,
+      lifecycle: 'published',
+      publishedBy: productUserId,
+    });
+
+    const savePublishedDraft = await request(app).post(`/api/v1/products/${id}/save-draft`);
+    expect(savePublishedDraft.status).toBe(400);
+    expect(savePublishedDraft.body).toMatchObject({
+      error: { code: 'PRODUCT_LIFECYCLE_INVALID' },
+    });
+
+    const missingChecks = await request(app).get(
+      '/api/v1/products/does-not-exist/publishing-checks',
+    );
+    expect(missingChecks.status).toBe(404);
+    expect(missingChecks.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
+    const missingSaveDraft = await request(app).post('/api/v1/products/does-not-exist/save-draft');
+    expect(missingSaveDraft.status).toBe(404);
+    expect(missingSaveDraft.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
+  });
+
   it('lists products with search, filters, and pagination (BR-030)', async () => {
     const { audiences, themes } = await loadDefaults();
     const solo = audiences.find((item) => item.name === 'Solo')!;
@@ -1474,6 +1711,7 @@ describe('Products HTTP API', () => {
       .put(`/api/v1/products/${third.id}/itinerary`)
       .send(baseItinerary());
     expect(thirdItinerary.status).toBe(200);
+    await completePublishingContent(third.id as string);
     const publish = await request(app).post(`/api/v1/products/${third.id}/publish`);
     expect(publish.status).toBe(200);
 
@@ -1543,5 +1781,15 @@ describe('Products HTTP API', () => {
       .get('/api/v1/products/audiences')
       .set('Authorization', `Bearer ${noAccessToken}`);
     expect(noAccessAudiences.status).toBe(403);
+
+    const noAccessChecks = await supertest(app)
+      .get('/api/v1/products/does-not-exist/publishing-checks')
+      .set('Authorization', `Bearer ${noAccessToken}`);
+    expect(noAccessChecks.status).toBe(403);
+
+    const noAccessSaveDraft = await supertest(app)
+      .post('/api/v1/products/does-not-exist/save-draft')
+      .set('Authorization', `Bearer ${noAccessToken}`);
+    expect(noAccessSaveDraft.status).toBe(403);
   });
 });

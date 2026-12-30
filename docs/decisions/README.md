@@ -42,18 +42,20 @@ What else was considered and why it was rejected.
 
 ## Index
 
-| ADR                                                     | Title                                                        | Status                                                                |
-| ------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------- |
-| [0001](0001-clean-architecture-layering.md)             | Clean Architecture layering                                  | Accepted                                                              |
-| [0002](0002-mongodb-objectid-primary-ids.md)            | MongoDB ObjectId as the sole primary identifier              | Accepted                                                              |
-| [0003](0003-destination-geo-master-import.md)           | Destination geo master, streaming import, and backend RBAC   | Accepted                                                              |
-| [0004](0004-media-gallery-s3-storage.md)                | Media gallery storage on S3 with backend-proxied uploads     | Superseded by [0005](0005-media-videos-metadata-direct-s3-uploads.md) |
-| [0005](0005-media-videos-metadata-direct-s3-uploads.md) | Media videos, metadata, and direct S3 uploads                | Accepted                                                              |
-| [0006](0006-media-s3-key-prefix.md)                     | Prefix media S3 objects under `website-database-store/`      | Accepted                                                              |
-| [0007](0007-product-catalogue.md)                       | Product catalogue, option collections, and stepper shell     | Accepted                                                              |
-| [0008](0008-product-package-tiers.md)                   | Canonical product package tiers + website labels             | Accepted                                                              |
-| [0009](0009-product-itinerary.md)                       | Shared day-wise itinerary with per-tier content              | Accepted                                                              |
-| [0010](0010-product-stepper-draft-persistence.md)       | Product stepper autosave and local draft persistence         | Accepted                                                              |
-| [0011](0011-product-inclusion-exclusion-faq.md)         | Product inclusion, exclusion, special notes, and FAQ model   | Accepted                                                              |
-| [0012](0012-product-media-covers.md)                    | Product media with separate desktop/mobile images and covers | Accepted                                                              |
-| [0013](0013-product-media-picker-upload.md)             | Use Media Gallery picker upload for product media            | Accepted                                                              |
+| ADR                                                                 | Title                                                        | Status                                                                |
+| ------------------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------- |
+| [0001](0001-clean-architecture-layering.md)                         | Clean Architecture layering                                  | Accepted                                                              |
+| [0002](0002-mongodb-objectid-primary-ids.md)                        | MongoDB ObjectId as the sole primary identifier              | Accepted                                                              |
+| [0003](0003-destination-geo-master-import.md)                       | Destination geo master, streaming import, and backend RBAC   | Accepted                                                              |
+| [0004](0004-media-gallery-s3-storage.md)                            | Media gallery storage on S3 with backend-proxied uploads     | Superseded by [0005](0005-media-videos-metadata-direct-s3-uploads.md) |
+| [0005](0005-media-videos-metadata-direct-s3-uploads.md)             | Media videos, metadata, and direct S3 uploads                | Accepted                                                              |
+| [0006](0006-media-s3-key-prefix.md)                                 | Prefix media S3 objects under `website-database-store/`      | Accepted                                                              |
+| [0007](0007-product-catalogue.md)                                   | Product catalogue, option collections, and stepper shell     | Accepted                                                              |
+| [0008](0008-product-package-tiers.md)                               | Canonical product package tiers + website labels             | Accepted                                                              |
+| [0009](0009-product-itinerary.md)                                   | Shared day-wise itinerary with per-tier content              | Accepted                                                              |
+| [0010](0010-product-stepper-draft-persistence.md)                   | Product stepper autosave and local draft persistence         | Accepted                                                              |
+| [0011](0011-product-inclusion-exclusion-faq.md)                     | Product inclusion, exclusion, special notes, and FAQ model   | Accepted                                                              |
+| [0012](0012-product-media-covers.md)                                | Product media with separate desktop/mobile images and covers | Accepted                                                              |
+| [0013](0013-product-media-picker-upload.md)                         | Use Media Gallery picker upload for product media            | Accepted                                                              |
+| [0014](0014-product-publishing-checks.md)                           | Product publishing checks, Save Draft, and Publish step      | Accepted                                                              |
+| [0015](0015-draft-package-selection-and-selected-tier-authoring.md) | Optional draft package tiers and selected-tier authoring     | Accepted                                                              |

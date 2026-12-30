@@ -70,6 +70,20 @@ import {
   UpdateMediaAssetUseCase,
   UpdateMediaFolderUseCase,
 } from '../application/use-cases/media/media.use-cases.js';
+import {
+  CreateProductAudienceUseCase,
+  CreateProductThemeUseCase,
+  ListProductAudiencesUseCase,
+  ListProductThemesUseCase,
+} from '../application/use-cases/products/product-option.use-cases.js';
+import {
+  CreateProductUseCase,
+  GetProductUseCase,
+  ListProductsUseCase,
+  PublishProductUseCase,
+  UpdateProductUseCase,
+  type ProductDependencies,
+} from '../application/use-cases/products/product.use-cases.js';
 import { GetPermissionSettingsUseCase } from '../application/use-cases/permissions/get-permission-settings.use-case.js';
 import { GetUserPermissionsUseCase } from '../application/use-cases/permissions/get-user-permissions.use-case.js';
 import { SetPermissionRuleUseCase } from '../application/use-cases/permissions/set-permission-rule.use-case.js';
@@ -107,6 +121,11 @@ import { MongooseImportJobRepository } from '../infrastructure/database/mongoose
 import { MongooseMediaAssetRepository } from '../infrastructure/database/mongoose/repositories/mongoose-media-asset.repository.js';
 import { MongooseMediaFolderRepository } from '../infrastructure/database/mongoose/repositories/mongoose-media-folder.repository.js';
 import { MongoosePermissionRuleRepository } from '../infrastructure/database/mongoose/repositories/mongoose-permission-rule.repository.js';
+import {
+  MongooseProductAudienceRepository,
+  MongooseProductThemeRepository,
+} from '../infrastructure/database/mongoose/repositories/mongoose-product-option.repository.js';
+import { MongooseProductRepository } from '../infrastructure/database/mongoose/repositories/mongoose-product.repository.js';
 import { MongooseStayRepository } from '../infrastructure/database/mongoose/repositories/mongoose-stay.repository.js';
 import { MongooseSupplyOptionRepository } from '../infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
 import { MongooseTransportRepository } from '../infrastructure/database/mongoose/repositories/mongoose-transport.repository.js';
@@ -121,6 +140,7 @@ import { GeoImportController } from '../presentation/http/controllers/geo-import
 import { GeoController } from '../presentation/http/controllers/geo.controller.js';
 import { MediaController } from '../presentation/http/controllers/media.controller.js';
 import { PermissionController } from '../presentation/http/controllers/permission.controller.js';
+import { ProductController } from '../presentation/http/controllers/product.controller.js';
 import { StayController } from '../presentation/http/controllers/stay.controller.js';
 import { SupplyOptionController } from '../presentation/http/controllers/supply-option.controller.js';
 import { TransportController } from '../presentation/http/controllers/transport.controller.js';
@@ -143,6 +163,7 @@ export interface Container {
   mediaStaticDir?: string;
   mediaUploadMiddleware: RequestHandler;
   permissionController: PermissionController;
+  productController: ProductController;
   requirePermission: (permission: PermissionKey) => RequestHandler;
   stayController: StayController;
   supplyOptionController: SupplyOptionController;
@@ -168,6 +189,9 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   const mediaAssetRepository = new MongooseMediaAssetRepository();
   const mediaFolderRepository = new MongooseMediaFolderRepository();
   const permissionRuleRepository = new MongoosePermissionRuleRepository();
+  const productAudienceRepository = new MongooseProductAudienceRepository();
+  const productRepository = new MongooseProductRepository();
+  const productThemeRepository = new MongooseProductThemeRepository();
   const stayRepository = new MongooseStayRepository();
   const supplyOptionRepository = new MongooseSupplyOptionRepository();
   const transportRepository = new MongooseTransportRepository();
@@ -222,6 +246,16 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
   );
   const requirePermission = (permission: PermissionKey): RequestHandler =>
     createPermissionMiddleware(checkPermissionUseCase, permission);
+
+  const productDependencies: ProductDependencies = {
+    products: productRepository,
+    audiences: productAudienceRepository,
+    themes: productThemeRepository,
+    destinationReferences: destinationReferenceAdapter,
+    activities: activityRepository,
+    supplyOptions: supplyOptionRepository,
+    auditLogs: auditLogRepository,
+  };
 
   const listDestinationsUseCase = new ListDestinationsUseCase(
     destinationRepository,
@@ -399,6 +433,17 @@ export function buildContainer(env: Env, overrides: ContainerOverrides = {}): Co
         designationRepository,
       ),
       new GetUserPermissionsUseCase(userRepository, permissionRuleRepository),
+    ),
+    productController: new ProductController(
+      new ListProductsUseCase(productDependencies),
+      new GetProductUseCase(productDependencies),
+      new CreateProductUseCase(productDependencies),
+      new UpdateProductUseCase(productDependencies),
+      new PublishProductUseCase(productDependencies),
+      new ListProductAudiencesUseCase(productAudienceRepository),
+      new CreateProductAudienceUseCase(productAudienceRepository),
+      new ListProductThemesUseCase(productThemeRepository),
+      new CreateProductThemeUseCase(productThemeRepository),
     ),
     requirePermission,
     stayController: new StayController(

@@ -998,6 +998,108 @@ source? }` (explicit `destinationId: null` clears the destination; empty
 - `DELETE /media/assets/:id` — deletes the stored object and metadata; returns
   `{ data: { id } }`; unknown → `404 MEDIA_ASSET_NOT_FOUND`.
 
+## Products
+
+All Product APIs require the Bearer token and backend permission
+`product.manage` (missing permission → `403 PERMISSION_DENIED`).
+
+`Product` fields: `id`, `title`, `slug`, `tripUrl`
+(`https://curiomiles.com/trip/<slug>`), `operatedBy` (`in_house` | `partner` |
+`dmc`), `dmcName`, `productLink`, `visibility` (`public` | `internal`),
+`lifecycle` (`draft` | `published`, read-only), `productCode`, `productType`
+(`community` | `customised`), `departureMode` (`fixed_dates` for community,
+`on_request` for customised; read-only), `destinationIds`, `destinations`
+(`{ id, name, isPrimary }[]`), `primaryDestinationId`, `startPoint`,
+`endPoint`, `minAge`, `maxAge`, `minGroupSize`, `maxGroupSize`, `womenOnly`,
+`eventActivityId`, `eventActivityName`, `audienceIds`, `audiences`
+(`{ id, name }[]`), `themeIds`, `themes`, `metaTitle`, `metaDescription`,
+`vibeTitle` (Title input under the “Vibe of this Product” heading, default
+`Is this trip for me?`), `activityRatings`
+(`{ categoryId, categoryName, stars }[]`),
+`createdBy`, `updatedBy`, `publishedBy`, `publishedAt`, `createdAt`,
+`updatedAt`.
+
+### Product body
+
+Create (`POST /products`) and update (`PATCH /products/:id`) accept the same
+fields:
+
+```json
+{
+  "title": "Kasauli Weekend Escape",
+  "slug": "kasauli-weekend-escape",
+  "operatedBy": "in_house",
+  "dmcName": "",
+  "productLink": "",
+  "visibility": "public",
+  "productCode": "CM-KASAULI-01",
+  "productType": "community",
+  "destinationIds": ["<destinationId>", "<destinationId>"],
+  "primaryDestinationId": "<destinationId>",
+  "startPoint": "Delhi",
+  "endPoint": "Delhi",
+  "minAge": 18,
+  "maxAge": 60,
+  "minGroupSize": 2,
+  "maxGroupSize": 12,
+  "womenOnly": false,
+  "eventActivityId": "<activityId>",
+  "audienceIds": ["<audienceId>"],
+  "themeIds": ["<themeId>"],
+  "metaTitle": "Kasauli Weekend Escape",
+  "metaDescription": "A weekend in the hills.",
+  "vibeTitle": "Is this trip for me?",
+  "activityRatings": [{ "categoryId": "<activityCategoryOptionId>", "stars": 5 }]
+}
+```
+
+`slug` is derived from the title when omitted/blank; `operatedBy`, `visibility`, and `productType`
+have no preselected default. `dmcName` and an http(s)
+`productLink` are required only when `operatedBy` is `dmc`. Lifecycle is
+server-managed (starts `draft`; ignored if sent by clients). `destinationIds`
+must resolve through the Destination service and include `primaryDestinationId`.
+`eventActivityId` must resolve through Activities. `audienceIds` and `themeIds`
+must resolve from the option collections below. `vibeTitle` defaults to `Is this trip for me?` when omitted (1–160 chars).
+`activityRatings.categoryId` values must be `activity_category` options from
+Supply Options; stars are 1–5 and each category can be rated once.
+
+### Product endpoints
+
+- `GET /products` — query `page` (≥1, default 1), `limit` (1–50, default 12),
+  `q` (title/slug/product code), `lifecycle`, `visibility`, `operatedBy`,
+  `productType`, `departureMode`, `destinationId`, `audienceId`, `themeId`;
+  returns `{ data: Product[], meta: { page, limit, total, totalPages } }`
+  sorted by `updatedAt` desc.
+- `POST /products` — create (`201 { data: Product }`); unique slug/code
+  conflicts → `409 PRODUCT_SLUG_TAKEN` / `PRODUCT_CODE_TAKEN`.
+- `GET /products/:id` — `200 { data: Product }`; unknown →
+  `404 PRODUCT_NOT_FOUND`.
+- `PATCH /products/:id` — update product fields, preserving lifecycle and
+  publication metadata (`200 { data: Product }`); unknown →
+  `404 PRODUCT_NOT_FOUND`.
+- `POST /products/:id/publish` — move `draft` → `published`, recording
+  `publishedBy`/`publishedAt` (`200 { data: Product }`); repeat → `400
+PRODUCT_LIFECYCLE_INVALID`; unknown → `404 PRODUCT_NOT_FOUND`.
+- `GET /products/audiences` / `GET /products/themes` — return seeded/saved
+  options ordered by `sortOrder`:
+  `{ data: [{ id, name, sortOrder }] }`.
+- `POST /products/audiences` / `POST /products/themes` — body `{ name }`
+  (`201 { data }`); duplicate case-insensitive name →
+  `409 PRODUCT_AUDIENCE_NAME_TAKEN` / `PRODUCT_THEME_NAME_TAKEN`; invalid name
+  → `400 VALIDATION_ERROR` / `PRODUCT_AUDIENCE_NAME_INVALID` /
+  `PRODUCT_THEME_NAME_INVALID`.
+
+Product validation error codes include `PRODUCT_TITLE_INVALID`,
+`PRODUCT_SLUG_INVALID`, `PRODUCT_OPERATED_BY_INVALID`,
+`PRODUCT_DMC_NAME_INVALID`, `PRODUCT_DMC_LINK_INVALID`,
+`PRODUCT_VISIBILITY_INVALID`, `PRODUCT_CODE_INVALID`, `PRODUCT_TYPE_INVALID`,
+`PRODUCT_DESTINATION_INVALID`, `PRODUCT_PRIMARY_DESTINATION_REQUIRED`,
+`PRODUCT_PRIMARY_DESTINATION_INVALID`, `PRODUCT_AGE_RANGE_INVALID`,
+`PRODUCT_GROUP_SIZE_INVALID`, `PRODUCT_EVENT_ACTIVITY_INVALID`,
+`PRODUCT_AUDIENCE_INVALID`, `PRODUCT_THEME_INVALID`,
+`PRODUCT_ACTIVITY_RATING_INVALID`, `PRODUCT_ACTIVITY_CATEGORY_INVALID`, and
+`PRODUCT_LIFECYCLE_INVALID`.
+
 ## Error envelope
 
 All errors return JSON:

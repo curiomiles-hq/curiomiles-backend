@@ -1,0 +1,642 @@
+import type { Express } from 'express';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import supertest from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { Activity } from '../../src/domain/entities/activity.entity.js';
+import { Department } from '../../src/domain/entities/department.entity.js';
+import { Destination } from '../../src/domain/entities/destination.entity.js';
+import { Designation } from '../../src/domain/entities/designation.entity.js';
+import { PermissionRule } from '../../src/domain/entities/permission-rule.entity.js';
+import { DEFAULT_VIBE_TITLE, type ProductInput } from '../../src/domain/entities/product.entity.js';
+import type { SupplyOption } from '../../src/domain/entities/supply-option.entity.js';
+import { User } from '../../src/domain/entities/user.entity.js';
+import { loadEnv } from '../../src/infrastructure/config/env.js';
+import {
+  connectToDatabase,
+  disconnectFromDatabase,
+} from '../../src/infrastructure/database/mongoose/connection.js';
+import { ActivityModel } from '../../src/infrastructure/database/mongoose/models/activity.model.js';
+import { DepartmentModel } from '../../src/infrastructure/database/mongoose/models/department.model.js';
+import { DesignationModel } from '../../src/infrastructure/database/mongoose/models/designation.model.js';
+import { DestinationModel } from '../../src/infrastructure/database/mongoose/models/destination.model.js';
+import { PermissionRuleModel } from '../../src/infrastructure/database/mongoose/models/permission-rule.model.js';
+import {
+  ProductAudienceModel,
+  ProductThemeModel,
+} from '../../src/infrastructure/database/mongoose/models/product-option.model.js';
+import { ProductModel } from '../../src/infrastructure/database/mongoose/models/product.model.js';
+import { SupplyOptionModel } from '../../src/infrastructure/database/mongoose/models/supply-option.model.js';
+import { UserModel } from '../../src/infrastructure/database/mongoose/models/user.model.js';
+import { MongooseActivityRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-activity.repository.js';
+import { MongooseDepartmentRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-department.repository.js';
+import { MongooseDesignationRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-designation.repository.js';
+import { MongooseDestinationRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-destination.repository.js';
+import { MongoosePermissionRuleRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-permission-rule.repository.js';
+import { MongooseSupplyOptionRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-supply-option.repository.js';
+import { MongooseUserRepository } from '../../src/infrastructure/database/mongoose/repositories/mongoose-user.repository.js';
+import { createLogger } from '../../src/infrastructure/logging/logger.js';
+import { createApp } from '../../src/main/app.js';
+import { buildContainer } from '../../src/main/container.js';
+import { seedSupplyOptions, supplyOptionKey } from '../../src/main/supply-option-seed.js';
+import { authedRequest, createTestAccessToken } from '../support/http.js';
+
+interface OptionDTO {
+  id: string;
+  name: string;
+  sortOrder: number;
+}
+
+describe('Products HTTP API', () => {
+  let mongo: MongoMemoryServer | undefined;
+  let app: Express;
+  let accessToken = '';
+  let noAccessToken = '';
+  let productUserId = '';
+  let options: Map<string, SupplyOption>;
+  let optionRepository: MongooseSupplyOptionRepository;
+  let destinationOneId = '';
+  let destinationTwoId = '';
+  let eventActivityId = '';
+  let basePayload: ProductInput;
+  const request = authedRequest(() => accessToken);
+
+  function optionId(category: Parameters<typeof supplyOptionKey>[0], name: string): string {
+    return options.get(supplyOptionKey(category, name))!.id;
+  }
+
+  async function loadDefaults() {
+    const [audienceResponse, themeResponse] = await Promise.all([
+      request(app).get('/api/v1/products/audiences'),
+      request(app).get('/api/v1/products/themes'),
+    ]);
+    expect(audienceResponse.status).toBe(200);
+    expect(themeResponse.status).toBe(200);
+    return {
+      audiences: audienceResponse.body.data as OptionDTO[],
+      themes: themeResponse.body.data as OptionDTO[],
+    };
+  }
+
+  async function createProduct(overrides: Record<string, unknown> = {}) {
+    const response = await request(app)
+      .post('/api/v1/products')
+      .send({ ...basePayload, ...overrides });
+    expect(response.status).toBe(201);
+    return response.body.data as Record<string, unknown>;
+  }
+
+  async function seedEventActivity(): Promise<string> {
+    const repository = new MongooseActivityRepository();
+    const activity = await repository.save(
+      Activity.create({
+        name: 'Kasauli Heritage Walk',
+        destination: 'Himachal',
+        categoryId: optionId('activity_category', 'Sightseeing'),
+        startLocation: 'Mall Road, Kasauli',
+        endLocation: 'Gilbert Trail, Kasauli',
+        durationMinutes: 240,
+        description: '',
+        photos: [],
+      }),
+    );
+    return activity.id;
+  }
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryServer.create();
+    const env = loadEnv({
+      NODE_ENV: 'test',
+      MONGODB_URL: mongo.getUri(),
+      MONGODB_DB_NAME: 'curiomiles_test',
+      LOG_LEVEL: 'silent',
+      JWT_SECRET: 'test-secret-at-least-16-chars',
+      JWT_EXPIRES_IN: '1h',
+    });
+
+    await connectToDatabase({ url: env.MONGODB_URL, name: env.MONGODB_DB_NAME });
+    await Promise.all([
+      DepartmentModel.init(),
+      DesignationModel.init(),
+      DestinationModel.init(),
+      PermissionRuleModel.init(),
+      ProductModel.init(),
+      ProductAudienceModel.init(),
+      ProductThemeModel.init(),
+      ActivityModel.init(),
+      SupplyOptionModel.init(),
+      UserModel.init(),
+    ]);
+
+    optionRepository = new MongooseSupplyOptionRepository();
+    options = await seedSupplyOptions(optionRepository);
+
+    const destinationRepository = new MongooseDestinationRepository();
+    const seedDestination = async (name: string) =>
+      (
+        await destinationRepository.save(
+          Destination.create(
+            {
+              name,
+              categoryId: 'category-test',
+              countryCode: 'IN',
+              latitude: 30.9,
+              longitude: 77.1,
+            },
+            'test-actor',
+          ),
+        )
+      ).id;
+    destinationOneId = await seedDestination('Kasauli');
+    destinationTwoId = await seedDestination('Mall Road');
+
+    const departmentRepository = new MongooseDepartmentRepository();
+    const designationRepository = new MongooseDesignationRepository();
+    const ruleRepository = new MongoosePermissionRuleRepository();
+    const userRepository = new MongooseUserRepository();
+
+    const productDepartment = await departmentRepository.save(
+      Department.create({ name: 'Product Team' }),
+    );
+    const designation = await designationRepository.save(
+      Designation.create({ name: 'Product Editor' }),
+    );
+    await ruleRepository.save(
+      PermissionRule.create({
+        targetType: 'department',
+        targetId: productDepartment.id,
+        permissions: ['product.manage'],
+      }),
+    );
+    const productUser = await userRepository.save(
+      User.create({
+        firstName: 'Product',
+        lastName: 'Editor',
+        phoneCountryCode: '+91',
+        phoneNumber: '9816044220',
+        email: 'product.editor@curiomiles.com',
+        departmentId: productDepartment.id,
+        designationId: designation.id,
+      }),
+    );
+    productUserId = productUser.id;
+    accessToken = await createTestAccessToken(env, productUser.id);
+
+    const plainDepartment = await departmentRepository.save(
+      Department.create({ name: 'No Product Access' }),
+    );
+    const plainUser = await userRepository.save(
+      User.create({
+        firstName: 'Plain',
+        lastName: 'User',
+        phoneCountryCode: '+91',
+        phoneNumber: '9816044221',
+        email: 'plain.product@curiomiles.com',
+        departmentId: plainDepartment.id,
+        designationId: designation.id,
+      }),
+    );
+    noAccessToken = await createTestAccessToken(env, plainUser.id);
+
+    basePayload = {
+      title: 'Kasauli Weekend Escape',
+      slug: 'kasauli-weekend-escape',
+      operatedBy: 'in_house',
+      visibility: 'public',
+      productCode: 'CM-KASAULI-01',
+      productType: 'community',
+      destinationIds: [destinationOneId, destinationTwoId],
+      primaryDestinationId: destinationOneId,
+      startPoint: 'Delhi',
+      endPoint: 'Delhi',
+      minAge: 18,
+      maxAge: 60,
+      minGroupSize: 2,
+      maxGroupSize: 12,
+      womenOnly: false,
+      eventActivityId: null,
+      audienceIds: [],
+      themeIds: [],
+      metaTitle: 'Kasauli Weekend Escape',
+      metaDescription: 'A weekend in the hills.',
+      activityRatings: [{ categoryId: optionId('activity_category', 'Sightseeing'), stars: 5 }],
+    };
+
+    app = createApp({ env, logger: createLogger(env), container: buildContainer(env) });
+  }, 180_000);
+
+  afterAll(async () => {
+    await disconnectFromDatabase();
+    await mongo?.stop();
+  });
+
+  beforeEach(async () => {
+    await Promise.all([
+      ProductModel.deleteMany({}),
+      ProductAudienceModel.deleteMany({}),
+      ProductThemeModel.deleteMany({}),
+      ActivityModel.deleteMany({}),
+    ]);
+    eventActivityId = await seedEventActivity();
+  });
+
+  it('seeds audience and theme defaults and lets users add more options (BR-029)', async () => {
+    const { audiences, themes } = await loadDefaults();
+    expect(audiences.map((item) => item.name)).toEqual(['Solo', 'Friends', 'Family', 'Couple']);
+    expect(themes.map((item) => item.name)).toEqual([
+      'Weekend Getaways',
+      'Adventure',
+      'Luxury',
+      'Culture',
+      'Festivals',
+      'Wellness',
+      'Romantic Escapes',
+    ]);
+
+    const secondLoad = await loadDefaults();
+    expect(secondLoad.audiences).toHaveLength(4);
+    expect(secondLoad.themes).toHaveLength(7);
+
+    const createdAudience = await request(app)
+      .post('/api/v1/products/audiences')
+      .send({ name: '  Solo Women  ' });
+    expect(createdAudience.status).toBe(201);
+    expect(createdAudience.body.data).toMatchObject({ name: 'Solo Women', sortOrder: 4 });
+
+    const duplicateAudience = await request(app)
+      .post('/api/v1/products/audiences')
+      .send({ name: 'solo women' });
+    expect(duplicateAudience.status).toBe(409);
+    expect(duplicateAudience.body).toMatchObject({
+      error: { code: 'PRODUCT_AUDIENCE_NAME_TAKEN' },
+    });
+
+    const createdTheme = await request(app)
+      .post('/api/v1/products/themes')
+      .send({ name: 'Food Trails' });
+    expect(createdTheme.status).toBe(201);
+    expect(createdTheme.body.data).toMatchObject({ name: 'Food Trails', sortOrder: 7 });
+
+    const duplicateTheme = await request(app)
+      .post('/api/v1/products/themes')
+      .send({ name: 'FOOD TRAILS' });
+    expect(duplicateTheme.status).toBe(409);
+    expect(duplicateTheme.body).toMatchObject({ error: { code: 'PRODUCT_THEME_NAME_TAKEN' } });
+
+    const invalidName = await request(app).post('/api/v1/products/themes').send({ name: '   ' });
+    expect(invalidName.status).toBe(400);
+    expect(invalidName.body).toMatchObject({ error: { code: 'VALIDATION_ERROR' } });
+
+    const refreshed = await loadDefaults();
+    expect(refreshed.audiences.map((item) => item.name)).toContain('Solo Women');
+    expect(refreshed.themes.map((item) => item.name)).toContain('Food Trails');
+  });
+
+  it('creates, resolves, and fetches a community product with defaults (BR-028)', async () => {
+    const { audiences, themes } = await loadDefaults();
+    const solo = audiences.find((item) => item.name === 'Solo')!;
+    const couple = audiences.find((item) => item.name === 'Couple')!;
+    const adventure = themes.find((item) => item.name === 'Adventure')!;
+
+    const created = await createProduct({
+      eventActivityId,
+      audienceIds: [solo.id, couple.id],
+      themeIds: [adventure.id],
+    });
+
+    expect(created.id).toMatch(/^[a-f\d]{24}$/);
+    expect(created).toMatchObject({
+      title: 'Kasauli Weekend Escape',
+      slug: 'kasauli-weekend-escape',
+      tripUrl: 'https://curiomiles.com/trip/kasauli-weekend-escape',
+      operatedBy: 'in_house',
+      dmcName: '',
+      productLink: '',
+      visibility: 'public',
+      lifecycle: 'draft',
+      productCode: 'CM-KASAULI-01',
+      productType: 'community',
+      departureMode: 'fixed_dates',
+      primaryDestinationId: destinationOneId,
+      startPoint: 'Delhi',
+      endPoint: 'Delhi',
+      minAge: 18,
+      maxAge: 60,
+      minGroupSize: 2,
+      maxGroupSize: 12,
+      womenOnly: false,
+      eventActivityId,
+      eventActivityName: 'Kasauli Heritage Walk',
+      metaTitle: 'Kasauli Weekend Escape',
+      metaDescription: 'A weekend in the hills.',
+      vibeTitle: DEFAULT_VIBE_TITLE,
+      createdBy: productUserId,
+      updatedBy: productUserId,
+      publishedBy: null,
+      publishedAt: null,
+    });
+    expect(created.destinations).toEqual([
+      { id: destinationOneId, name: 'Kasauli', isPrimary: true },
+      { id: destinationTwoId, name: 'Mall Road', isPrimary: false },
+    ]);
+    expect(created.audiences).toEqual([
+      { id: solo.id, name: 'Solo' },
+      { id: couple.id, name: 'Couple' },
+    ]);
+    expect(created.themes).toEqual([{ id: adventure.id, name: 'Adventure' }]);
+    expect(created.activityRatings).toEqual([
+      {
+        categoryId: optionId('activity_category', 'Sightseeing'),
+        categoryName: 'Sightseeing',
+        stars: 5,
+      },
+    ]);
+
+    const fetched = await request(app).get(`/api/v1/products/${created.id}`);
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.data).toEqual(created);
+  });
+
+  it('derives departure mode and validates DMC details and non-preselected choices (BR-028)', async () => {
+    const dmcProduct = await createProduct({
+      title: 'Private Desert Trail',
+      slug: '',
+      productCode: 'CM-CUSTOM-01',
+      productType: 'customised',
+      operatedBy: 'dmc',
+      dmcName: 'Desert DMC',
+      productLink: 'https://desert.example.com/trip',
+      visibility: 'internal',
+      destinationIds: [destinationTwoId],
+      primaryDestinationId: destinationTwoId,
+    });
+
+    expect(dmcProduct).toMatchObject({
+      slug: 'private-desert-trail',
+      operatedBy: 'dmc',
+      dmcName: 'Desert DMC',
+      productLink: 'https://desert.example.com/trip',
+      visibility: 'internal',
+      productType: 'customised',
+      departureMode: 'on_request',
+      lifecycle: 'draft',
+    });
+
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [{ operatedBy: undefined }, 'VALIDATION_ERROR'],
+      [{ productType: undefined }, 'VALIDATION_ERROR'],
+      [{ visibility: undefined }, 'VALIDATION_ERROR'],
+      [{ vibeTitle: '' }, 'VALIDATION_ERROR'],
+      [{ vibeTitle: 'x'.repeat(161) }, 'VALIDATION_ERROR'],
+      [
+        { operatedBy: 'dmc', dmcName: '', productLink: 'https://dmc.example.com' },
+        'PRODUCT_DMC_NAME_INVALID',
+      ],
+      [{ operatedBy: 'dmc', dmcName: 'DMC', productLink: '' }, 'PRODUCT_DMC_LINK_INVALID'],
+      [{ destinationIds: [] }, 'VALIDATION_ERROR'],
+      [{ primaryDestinationId: '' }, 'PRODUCT_PRIMARY_DESTINATION_REQUIRED'],
+      [{ primaryDestinationId: 'not-selected' }, 'PRODUCT_PRIMARY_DESTINATION_INVALID'],
+      [
+        { destinationIds: [destinationOneId, 'missing-destination'] },
+        'PRODUCT_DESTINATION_INVALID',
+      ],
+      [{ minAge: 60, maxAge: 18 }, 'PRODUCT_AGE_RANGE_INVALID'],
+      [{ minGroupSize: 12, maxGroupSize: 2 }, 'PRODUCT_GROUP_SIZE_INVALID'],
+      [{ eventActivityId: 'missing-event' }, 'PRODUCT_EVENT_ACTIVITY_INVALID'],
+      [{ audienceIds: ['missing-audience'] }, 'PRODUCT_AUDIENCE_INVALID'],
+      [{ themeIds: ['missing-theme'] }, 'PRODUCT_THEME_INVALID'],
+      [
+        { activityRatings: [{ categoryId: optionId('transport_kind', 'Car'), stars: 4 }] },
+        'PRODUCT_ACTIVITY_CATEGORY_INVALID',
+      ],
+      [
+        { activityRatings: [{ categoryId: 'missing-category', stars: 4 }] },
+        'PRODUCT_ACTIVITY_CATEGORY_INVALID',
+      ],
+      [
+        { activityRatings: [{ categoryId: optionId('activity_category', 'Culture'), stars: 6 }] },
+        'VALIDATION_ERROR',
+      ],
+    ];
+    for (const [overrides, code] of cases) {
+      const response = await request(app)
+        .post('/api/v1/products')
+        .send({ ...basePayload, ...overrides });
+      expect(response.status, `${code}: ${JSON.stringify(response.body)}`).toBe(400);
+      expect(response.body).toMatchObject({ error: { code } });
+    }
+  });
+
+  it('enforces unique slug and product code across products (BR-028)', async () => {
+    await createProduct();
+
+    const duplicateSlug = await request(app)
+      .post('/api/v1/products')
+      .send({ ...basePayload, productCode: 'CM-OTHER-01' });
+    expect(duplicateSlug.status).toBe(409);
+    expect(duplicateSlug.body).toMatchObject({ error: { code: 'PRODUCT_SLUG_TAKEN' } });
+
+    const duplicateCode = await request(app)
+      .post('/api/v1/products')
+      .send({
+        ...basePayload,
+        title: 'Other Trip',
+        slug: 'other-trip',
+        productCode: 'cm-kasauli-01',
+      });
+    expect(duplicateCode.status).toBe(409);
+    expect(duplicateCode.body).toMatchObject({ error: { code: 'PRODUCT_CODE_TAKEN' } });
+  });
+
+  it('updates, publishes once, and keeps lifecycle read-only (BR-028)', async () => {
+    const created = await createProduct();
+    const id = created.id as string;
+
+    const updatedResponse = await request(app)
+      .patch(`/api/v1/products/${id}`)
+      .send({
+        ...basePayload,
+        title: 'Updated Kasauli Escape',
+        slug: 'updated-kasauli-escape',
+        productCode: 'CM-KASAULI-02',
+        productType: 'customised',
+        operatedBy: 'dmc',
+        dmcName: 'Hill DMC',
+        productLink: 'https://hill.example.com/trip',
+        visibility: 'internal',
+        lifecycle: 'published',
+        womenOnly: true,
+        vibeTitle: 'Vibe of the Hills',
+      });
+    expect(updatedResponse.status).toBe(200);
+    expect(updatedResponse.body.data).toMatchObject({
+      id,
+      title: 'Updated Kasauli Escape',
+      slug: 'updated-kasauli-escape',
+      tripUrl: 'https://curiomiles.com/trip/updated-kasauli-escape',
+      productCode: 'CM-KASAULI-02',
+      productType: 'customised',
+      departureMode: 'on_request',
+      operatedBy: 'dmc',
+      dmcName: 'Hill DMC',
+      productLink: 'https://hill.example.com/trip',
+      visibility: 'internal',
+      lifecycle: 'draft',
+      womenOnly: true,
+      vibeTitle: 'Vibe of the Hills',
+    });
+
+    const publishResponse = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publishResponse.status).toBe(200);
+    expect(publishResponse.body.data).toMatchObject({
+      id,
+      lifecycle: 'published',
+      publishedBy: productUserId,
+    });
+    expect(publishResponse.body.data.publishedAt).toEqual(expect.any(String));
+
+    const publishAgain = await request(app).post(`/api/v1/products/${id}/publish`);
+    expect(publishAgain.status).toBe(400);
+    expect(publishAgain.body).toMatchObject({ error: { code: 'PRODUCT_LIFECYCLE_INVALID' } });
+
+    const updatePublished = await request(app)
+      .patch(`/api/v1/products/${id}`)
+      .send({
+        ...basePayload,
+        title: 'Edited While Published',
+        slug: 'edited-published',
+        productCode: 'CM-KASAULI-02',
+        lifecycle: 'draft',
+      });
+    expect(updatePublished.status).toBe(200);
+    expect(updatePublished.body.data).toMatchObject({
+      id,
+      title: 'Edited While Published',
+      lifecycle: 'published',
+      publishedBy: productUserId,
+    });
+
+    const missing = await request(app).patch('/api/v1/products/does-not-exist').send(basePayload);
+    expect(missing.status).toBe(404);
+    expect(missing.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
+
+    const missingGet = await request(app).get('/api/v1/products/does-not-exist');
+    expect(missingGet.status).toBe(404);
+    expect(missingGet.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
+
+    const missingPublish = await request(app).post('/api/v1/products/does-not-exist/publish');
+    expect(missingPublish.status).toBe(404);
+    expect(missingPublish.body).toMatchObject({ error: { code: 'PRODUCT_NOT_FOUND' } });
+  });
+
+  it('lists products with search, filters, and pagination (BR-030)', async () => {
+    const { audiences, themes } = await loadDefaults();
+    const solo = audiences.find((item) => item.name === 'Solo')!;
+    const family = audiences.find((item) => item.name === 'Family')!;
+    const couple = audiences.find((item) => item.name === 'Couple')!;
+    const adventure = themes.find((item) => item.name === 'Adventure')!;
+    const luxury = themes.find((item) => item.name === 'Luxury')!;
+    const culture = themes.find((item) => item.name === 'Culture')!;
+
+    await createProduct({
+      title: 'Kasauli Weekend Escape',
+      slug: 'kasauli-weekend-escape',
+      productCode: 'CM-001',
+      audienceIds: [solo.id, family.id],
+      themeIds: [adventure.id],
+    });
+    await createProduct({
+      title: 'Munnar Luxury Retreat',
+      slug: 'munnar-luxury-retreat',
+      productCode: 'CM-002',
+      productType: 'customised',
+      operatedBy: 'partner',
+      visibility: 'internal',
+      destinationIds: [destinationTwoId],
+      primaryDestinationId: destinationTwoId,
+      audienceIds: [couple.id],
+      themeIds: [luxury.id],
+    });
+    const third = await createProduct({
+      title: 'Rishikesh Rafting',
+      slug: 'rishikesh-rafting',
+      productCode: 'CM-003',
+      operatedBy: 'dmc',
+      dmcName: 'River DMC',
+      productLink: 'https://river.example.com/trip',
+      visibility: 'internal',
+      destinationIds: [destinationOneId],
+      primaryDestinationId: destinationOneId,
+      audienceIds: [family.id],
+      themeIds: [adventure.id, culture.id],
+    });
+    const publish = await request(app).post(`/api/v1/products/${third.id}/publish`);
+    expect(publish.status).toBe(200);
+
+    const all = await request(app).get('/api/v1/products');
+    expect(all.status).toBe(200);
+    expect(all.body.meta).toEqual({ page: 1, limit: 12, total: 3, totalPages: 1 });
+    expect(all.body.data).toHaveLength(3);
+
+    const pageOne = await request(app).get('/api/v1/products').query({ page: 1, limit: 2 });
+    expect(pageOne.status).toBe(200);
+    expect(pageOne.body.data).toHaveLength(2);
+    expect(pageOne.body.meta).toEqual({ page: 1, limit: 2, total: 3, totalPages: 2 });
+    const pageTwo = await request(app).get('/api/v1/products').query({ page: 2, limit: 2 });
+    expect(pageTwo.status).toBe(200);
+    expect(pageTwo.body.data).toHaveLength(1);
+    expect(pageTwo.body.meta).toEqual({ page: 2, limit: 2, total: 3, totalPages: 2 });
+
+    const titles = (response: { body: { data: Array<{ title: string }> } }) =>
+      response.body.data.map((item) => item.title).sort();
+
+    const queries: Array<[Record<string, string>, string[]]> = [
+      [{ q: 'kasauli' }, ['Kasauli Weekend Escape']],
+      [{ q: 'cm-002' }, ['Munnar Luxury Retreat']],
+      [{ lifecycle: 'published' }, ['Rishikesh Rafting']],
+      [{ visibility: 'internal' }, ['Munnar Luxury Retreat', 'Rishikesh Rafting']],
+      [{ operatedBy: 'dmc' }, ['Rishikesh Rafting']],
+      [{ operatedBy: 'in_house' }, ['Kasauli Weekend Escape']],
+      [{ productType: 'customised' }, ['Munnar Luxury Retreat']],
+      [{ departureMode: 'fixed_dates' }, ['Kasauli Weekend Escape', 'Rishikesh Rafting']],
+      [{ departureMode: 'on_request' }, ['Munnar Luxury Retreat']],
+      [{ destinationId: destinationTwoId }, ['Kasauli Weekend Escape', 'Munnar Luxury Retreat']],
+      [{ audienceId: family.id }, ['Kasauli Weekend Escape', 'Rishikesh Rafting']],
+      [{ themeId: adventure.id }, ['Kasauli Weekend Escape', 'Rishikesh Rafting']],
+      [{ themeId: luxury.id }, ['Munnar Luxury Retreat']],
+      [{ productType: 'community', visibility: 'internal' }, ['Rishikesh Rafting']],
+    ];
+    for (const [query, expected] of queries) {
+      const response = await request(app).get('/api/v1/products').query(query);
+      expect(response.status, JSON.stringify(query)).toBe(200);
+      expect(titles(response), JSON.stringify(query)).toEqual(expected);
+    }
+
+    const emptyPage = await request(app).get('/api/v1/products').query({ q: 'nothing-matches' });
+    expect(emptyPage.status).toBe(200);
+    expect(emptyPage.body.data).toEqual([]);
+    expect(emptyPage.body.meta).toEqual({ page: 1, limit: 12, total: 0, totalPages: 0 });
+  });
+
+  it('requires product.manage permission on all product endpoints (BR-030)', async () => {
+    const anonymous = await supertest(app).get('/api/v1/products');
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body).toMatchObject({ error: { code: 'AUTHENTICATION_REQUIRED' } });
+
+    const noAccess = await supertest(app)
+      .get('/api/v1/products')
+      .set('Authorization', `Bearer ${noAccessToken}`);
+    expect(noAccess.status).toBe(403);
+    expect(noAccess.body).toMatchObject({ error: { code: 'PERMISSION_DENIED' } });
+
+    const noAccessCreate = await supertest(app)
+      .post('/api/v1/products')
+      .set('Authorization', `Bearer ${noAccessToken}`)
+      .send(basePayload);
+    expect(noAccessCreate.status).toBe(403);
+
+    const noAccessAudiences = await supertest(app)
+      .get('/api/v1/products/audiences')
+      .set('Authorization', `Bearer ${noAccessToken}`);
+    expect(noAccessAudiences.status).toBe(403);
+  });
+});

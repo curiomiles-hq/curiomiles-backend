@@ -527,9 +527,11 @@ designation)`.
   `designation.controller.ts`, `permission.controller.ts`; routes mounted at
   `/access/departments`, `/access/designations`, and `/access` (`/permissions`,
   `/users/:userId/permissions`).
-- Enforcement is frontend-only: frontend stores the "View as" user id and uses
+- Frontend stores the "View as" user id and uses
   `GET /access/users/:userId/permissions` to decide sidebar links, routes, and
-  user-management actions; the backend does not reject API calls by permission.
+  user-management actions. Destination, media, and product routes additionally
+  enforce their keys server-side through `createPermissionMiddleware`
+  (`403 PERMISSION_DENIED`); the remaining API routes require authentication.
 
 ## Destination module (geographical master + curated destinations)
 
@@ -804,6 +806,94 @@ designation)`.
   use cases, controller, and upload middleware (multipart max is the larger of
   image/video limits).
 
+## Product catalogue
+
+### Domain
+
+- `src/domain/entities/product.entity.ts` — constants
+  `PRODUCT_OPERATED_BY` (`in_house`/`partner`/`dmc`), `PRODUCT_VISIBILITIES`
+  (`public`/`internal`), `PRODUCT_LIFECYCLES` (`draft`/`published`),
+  `PRODUCT_TYPES` (`community`/`customised`), `PRODUCT_DEPARTURE_MODES`
+  (`fixed_dates`/`on_request`), `PRODUCT_SLUG_PREFIX`
+  (`curiomiles.com/trip/`), and `DEFAULT_VIBE_TITLE` (`Is this trip for me?`). `Product.create`,
+  `Product.update`, `Product.publish`, and `Product.restore` normalize/validate
+  title, slug (derived from title when empty), DMC details (required only for
+  `dmc`, cleared otherwise), visibility, product code + uppercase unique
+  `productCodeKey`, product type and derived `departureMode`, destination ids
+  - mandatory primary, start/end points, age and group ranges, women-only flag,
+    optional event activity, audience/theme ids, metadata, editable vibe title
+    (default `Is this trip for me?`, 1–160 chars), and unique activity category
+    ratings (1–5 stars). New products start
+    in `draft`; update preserves lifecycle and publication fields; publish moves
+    `draft` → `published` once with `publishedBy`/`publishedAt`.
+- `src/domain/entities/product-option.entity.ts` — `ProductAudience` and
+  `ProductTheme` validate trimmed 1–60 char names, derive lowercase
+  `nameKey`, store `sortOrder`, and support `create`/`restore`.
+- Repository ports: `product.repository.ts` (`list` with search/filter/pagination,
+  `findById`, `findBySlug`, `findByProductCodeKey`, `save`) and
+  `product-option.repository.ts` (`ProductAudienceRepository`,
+  `ProductThemeRepository`: `list`, `findById`, `findByIds`, `findByNameKey`,
+  `save`).
+
+### Application
+
+- `dtos/product.dto.ts` + `mappers/product.mapper.ts` — `ProductDTO` includes
+  resolved `destinations` (with `isPrimary`), `eventActivityName`, `audiences`,
+  `themes`, and `activityRatings` with category names, plus `tripUrl`
+  (`https://curiomiles.com/trip/<slug>`); `ProductOptionDTO` exposes
+  `{ id, name, sortOrder }`.
+- `use-cases/products/product-option.use-cases.ts` —
+  `ListProductAudiencesUseCase`/`ListProductThemesUseCase` lazily seed defaults
+  when empty; `CreateProductAudienceUseCase`/`CreateProductThemeUseCase` assign
+  the next sort order and reject duplicate names case-insensitively with
+  `PRODUCT_AUDIENCE_NAME_TAKEN`/`PRODUCT_THEME_NAME_TAKEN` (also mapping Mongo
+  duplicate key errors).
+- `use-cases/products/product.use-cases.ts` — `ProductDependencies` bundles
+  product/option/activity/supply-option/audit repositories and the destination
+  reference port. Shared helpers build lookups for resolved DTO names, validate
+  destination/activity/audience/theme/activity-category references, and assert
+  unique slug/product code. `ListProductsUseCase`, `GetProductUseCase`,
+  `CreateProductUseCase`, `UpdateProductUseCase`, and `PublishProductUseCase`
+  implement the workflows, raise `PRODUCT_NOT_FOUND` (404),
+  `PRODUCT_SLUG_TAKEN`/`PRODUCT_CODE_TAKEN` (409), and validation errors for
+  unresolved references; create/update/publish write audit logs.
+
+### Infrastructure
+
+- `models/product.model.ts` (`products` collection, unique `slug` and
+  `productCodeKey`, indexes on lifecycle/visibility/operatedBy/productType/
+  departureMode/destinations/audiences/themes/activity/updatedAt) and
+  `models/product-option.model.ts` (`product_audiences`, `product_themes` with
+  unique `nameKey` and `sortOrder` index).
+- `mappers/product.mapper.ts`, `mappers/product-option.mapper.ts`, and
+  repositories `mongoose-product.repository.ts` (escaped title/slug/code `q`
+  regex, filters, updatedAt desc + `_id` desc sort) and
+  `mongoose-product-option.repository.ts` (shared option repository base for
+  both collections).
+
+### Presentation
+
+- `schemas/product.schemas.ts` — create/update product body (all fields;
+  numeric fields parsed from inputs), list query schema (`page`, `limit` max
+  50 default 12, `q`, lifecycle/visibility/operator/type/departure filters,
+  destination/audience/theme id filters), product id and option name schemas.
+- `controllers/product.controller.ts` + `routes/product.routes.ts` — every
+  route requires Bearer auth and `product.manage`: `GET/POST /products`,
+  `GET/PATCH /products/:id`, `POST /products/:id/publish`, and GET/POST
+  `/products/audiences` and `/products/themes` (mounted before `/:id`).
+- `src/main/container.ts` wires product repositories, use cases, and
+  controller; `src/main/app.ts` exposes `productController`.
+- Frontend: `src/pages/products/products-page.tsx` (search, filters, paginated
+  cards, publish, edit, manage options dialog), `product-stepper-page.tsx`
+  (stepper step 1 Product Details + Search & Sharing; create/update/publish;
+  conditional DMC fields; read-only lifecycle/departure mode; destination
+  multi-picker with primary; searchable event activity picker; audience/theme
+  chips; visibility with no default selection; editable “Vibe of this
+  Product” copy combined with activity category rating rows and an “Add
+  Category” button; supply-options link),
+  `src/components/product/destination-multi-picker.tsx`, and
+  `src/components/product/product-options-dialog.tsx`.
+
 ## HTTP application
 
 ### `src/main/app.ts`
@@ -924,5 +1014,13 @@ designation)`.
   canonicalization and suggestions, metadata update (`PATCH`) validation,
   presigned direct upload presign/complete validation and cleanup, config/local
   direct-unavailable, delete/cascade, auth and `media.manage` RBAC.
+- `tests/unit/domain/product.entity.test.ts` — product defaults/derived
+  departure mode, slug/code normalization, DMC validation, ranges/ratings,
+  primary destination, lifecycle-preserving update, single publish transition.
+- `tests/integration/products.routes.test.ts` — default option seeding and
+  duplicate protection, product create/resolve/fetch, DMC/customised rules
+  and validation error codes, unique slug/code conflicts, update/publish/
+  lifecycle immutability, list search/filter/pagination, and `product.manage`
+  RBAC.
 - `tests/support/http.ts` — test JWT helper and authed Supertest wrapper used
   by integration tests.

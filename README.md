@@ -285,6 +285,27 @@ SUPPLY_OPTION_IN_USE` when referenced).
     direct S3 upload path used when S3 storage is configured; supports large
     videos and returns the S3 link `url`.
   - `DELETE /media/assets/:id` → deletes the stored object and metadata.
+- Product catalogue (`product.manage` permission):
+  - `GET /products` — paginated search/filter list (`page`, `limit`, `q`,
+    `lifecycle`, `visibility`, `operatedBy`, `productType`, `departureMode`,
+    `destinationId`, `audienceId`, `themeId`); responses resolve destinations,
+    event activity, audiences, themes, and activity ratings.
+  - `GET/POST /products`, `GET/PATCH /products/:id`,
+    `POST /products/:id/publish` — create/update product details, keep Draft vs
+    Published lifecycle server-managed, and publish drafts once.
+  - `GET/POST /products/audiences`, `GET/POST /products/themes` — manage the
+    separate “Who it's for” and Product Theme option collections (seeded with
+    Solo/Friends/Family/Couple and the seven default themes).
+  - Product details cover operated-by (In-House/Partner/DMC with DMC name/link),
+    visibility, product code, product type deriving Fixed Dates vs On Request
+    departure mode, multi-destinations with mandatory primary, start/end
+    points, age/group ranges, women-only toggle, optional event activity,
+    audiences/themes, meta title/description, a “Vibe of this Product” heading
+    with a Title input defaulting to “Is this trip for me?” (`vibeTitle`), and
+    activity category 1–5 star ratings from Supply Options.
+  - The frontend **Product** sidebar tab shows the product list with search,
+    filters, publish/edit actions, and **Add a Product** which opens the
+    stepper (first step: Product Details + Search & Sharing).
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 
@@ -323,7 +344,7 @@ requests.
    object's leading bytes and size. Local development without AWS variables
    uses the backend multipart endpoint and local disk under `.media/`, served
    from `/api/v1/media/files`.
-6. Grant `media.manage` to the relevant departments/designations in Access
+6. Grant `media.manage` and `product.manage` to the relevant departments/designations in Access
    Control → Permissions (or re-run `npm run seed:users-sample` locally to give
    the Founder designation every permission key).
 7. Redeploy after env changes.

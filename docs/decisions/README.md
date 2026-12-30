@@ -50,3 +50,4 @@ What else was considered and why it was rejected.
 | [0004](0004-media-gallery-s3-storage.md)                | Media gallery storage on S3 with backend-proxied uploads   | Superseded by [0005](0005-media-videos-metadata-direct-s3-uploads.md) |
 | [0005](0005-media-videos-metadata-direct-s3-uploads.md) | Media videos, metadata, and direct S3 uploads              | Accepted                                                              |
 | [0006](0006-media-s3-key-prefix.md)                     | Prefix media S3 objects under `website-database-store/`    | Accepted                                                              |
+| [0007](0007-product-catalogue.md)                       | Product catalogue, option collections, and stepper shell   | Accepted                                                              |

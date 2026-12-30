@@ -10,6 +10,7 @@ import type { GeoImportController } from '../controllers/geo-import.controller.j
 import type { GeoController } from '../controllers/geo.controller.js';
 import type { MediaController } from '../controllers/media.controller.js';
 import type { PermissionController } from '../controllers/permission.controller.js';
+import type { ProductController } from '../controllers/product.controller.js';
 import type { StayController } from '../controllers/stay.controller.js';
 import type { SupplyOptionController } from '../controllers/supply-option.controller.js';
 import type { TransportController } from '../controllers/transport.controller.js';
@@ -23,6 +24,7 @@ import { createGeoImportRouter } from './geo-import.routes.js';
 import { createGeoRouter, type PermissionMiddlewareFactory } from './geo.routes.js';
 import { createMediaRouter } from './media.routes.js';
 import { createPermissionRouter } from './permission.routes.js';
+import { createProductRouter } from './product.routes.js';
 import { createStayRouter } from './stay.routes.js';
 import { createSupplyOptionRouter } from './supply-option.routes.js';
 import { createTransportRouter } from './transport.routes.js';
@@ -41,6 +43,7 @@ export interface ApiRouterDependencies {
   mediaController: MediaController;
   mediaUploadMiddleware: RequestHandler;
   permissionController: PermissionController;
+  productController: ProductController;
   requirePermission: (permission: PermissionKey) => RequestHandler;
   stayController: StayController;
   supplyOptionController: SupplyOptionController;
@@ -61,6 +64,7 @@ export function createApiRouter({
   mediaController,
   mediaUploadMiddleware,
   permissionController,
+  productController,
   requirePermission,
   stayController,
   supplyOptionController,
@@ -85,6 +89,7 @@ export function createApiRouter({
   router.use('/supply/transports', createTransportRouter(transportController));
   router.use('/geo', createGeoRouter(geoController, permission));
   router.use('/media', createMediaRouter(mediaController, permission, mediaUploadMiddleware));
+  router.use('/products', createProductRouter(productController, permission));
   router.use('/destinations', createDestinationRouter(destinationController, permission));
   router.use(
     '/destination-categories',

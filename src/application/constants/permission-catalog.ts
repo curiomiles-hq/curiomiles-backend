@@ -39,6 +39,12 @@ export const PERMISSION_CATALOG: PermissionCatalogItem[] = [
     description: 'See the Media tab, create folders, upload images, and select media in forms.',
   },
   {
+    key: 'product.manage',
+    label: 'Product',
+    group: 'tab',
+    description: 'See the Product tab and create, edit, and publish products.',
+  },
+  {
     key: 'destination.read',
     label: 'Destination',
     group: 'tab',

@@ -97,6 +97,7 @@ export function createApp({ env, logger, container, beforeApiRoutes }: AppDepend
       mediaController: container.mediaController,
       mediaUploadMiddleware: container.mediaUploadMiddleware,
       permissionController: container.permissionController,
+      productController: container.productController,
       requirePermission: container.requirePermission,
       stayController: container.stayController,
       supplyOptionController: container.supplyOptionController,

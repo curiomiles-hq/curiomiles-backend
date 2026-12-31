@@ -285,6 +285,44 @@ SUPPLY_OPTION_IN_USE` when referenced).
     direct S3 upload path used when S3 storage is configured; supports large
     videos and returns the S3 link `url`.
   - `DELETE /media/assets/:id` → deletes the stored object and metadata.
+- Product catalogue (`product.manage` permission):
+  - `GET /products` — paginated search/filter list (`page`, `limit`, `q`,
+    `lifecycle`, `visibility`, `operatedBy`, `productType`, `departureMode`,
+    `destinationId`, `audienceId`, `themeId`); responses resolve destinations,
+    event activity, audiences, themes, and activity ratings.
+  - `GET/POST /products`, `GET/PATCH /products/:id`,
+    `PUT /products/:id/packages`, `PUT /products/:id/itinerary`,
+    `PUT /products/:id/inclusion-exclusion-faq`, `PUT /products/:id/media`,
+    `GET /products/:id/publishing-checks`, `POST /products/:id/save-draft`,
+    `POST /products/:id/publish` — create/update product details, save package
+    tiers (canonical Budget/Standard/Premium + website display names; drafts may
+    save zero tiers, at least one required to publish), save the shared day-wise itinerary (per-tier stays,
+    transfers, activities, notes, meals), save inclusions/exclusions/special
+    notes/FAQs with shared-per-package toggles, save desktop/mobile product
+    media with single image, image carousel, or single video covers, keep Draft
+    vs Published lifecycle server-managed, return publishing checks, save
+    drafts explicitly, and publish drafts only after all publishing checks pass.
+  - `GET/POST /products/audiences`, `GET/POST /products/themes` — manage the
+    separate “Who it's for” and Product Theme option collections (seeded with
+    Solo/Friends/Family/Couple and the seven default themes).
+  - Product details cover operated-by (In-House/Partner/DMC with DMC name/link),
+    visibility, product code, product type deriving Fixed Dates vs On Request
+    departure mode, multi-destinations with mandatory primary, start/end
+    points, age/group ranges, women-only toggle, optional event activity,
+    audiences/themes, meta title/description, a “Vibe of this Product” heading
+    with a Title input defaulting to “Is this trip for me?” (`vibeTitle`), and
+    activity category 1–5 star ratings from Supply Options.
+  - The frontend **Product** sidebar tab shows the product list with search,
+    filters, publish/edit actions, and **Add a Product** which opens the
+    stepper (Step 1: Product Details + Search & Sharing; Step 2: Packages with
+    Budget/Standard/Premium tier selection and website display names; Step 3:
+    Itinerary with shared start/end pattern, day-wise details, and per-tier
+    stays, transfers, activities, notes, and meals; Step 4: Inclusion /
+    Exclusion / FAQ with tier tabs, shared toggles, reorderable entries,
+    special notes, and FAQs; Step 5: Media with separate Desktop/Mobile image
+    lists, Media Gallery selection with upload, reorder, and
+    single image / carousel / single video covers; Step 6: Publish with grouped
+    Publishing Checks, Save Draft, and Publish actions).
 - Unknown routes → `404` `ROUTE_NOT_FOUND`.
 - Invalid payloads → `400 VALIDATION_ERROR`.
 
@@ -323,7 +361,7 @@ requests.
    object's leading bytes and size. Local development without AWS variables
    uses the backend multipart endpoint and local disk under `.media/`, served
    from `/api/v1/media/files`.
-6. Grant `media.manage` to the relevant departments/designations in Access
+6. Grant `media.manage` and `product.manage` to the relevant departments/designations in Access
    Control → Permissions (or re-run `npm run seed:users-sample` locally to give
    the Founder designation every permission key).
 7. Redeploy after env changes.

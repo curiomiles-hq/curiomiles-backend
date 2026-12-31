@@ -998,6 +998,287 @@ source? }` (explicit `destinationId: null` clears the destination; empty
 - `DELETE /media/assets/:id` — deletes the stored object and metadata; returns
   `{ data: { id } }`; unknown → `404 MEDIA_ASSET_NOT_FOUND`.
 
+## Products
+
+All Product APIs require the Bearer token and backend permission
+`product.manage` (missing permission → `403 PERMISSION_DENIED`).
+
+`Product` fields: `id`, `title`, `slug`, `tripUrl`
+(`https://curiomiles.com/trip/<slug>`), `operatedBy` (`in_house` | `partner` |
+`dmc`), `dmcName`, `productLink`, `visibility` (`public` | `internal`),
+`lifecycle` (`draft` | `published`, read-only), `productCode`, `productType`
+(`community` | `customised`), `departureMode` (`fixed_dates` for community,
+`on_request` for customised; read-only), `destinationIds`, `destinations`
+(`{ id, name, isPrimary }[]`), `primaryDestinationId`, `startPoint`,
+`endPoint`, `minAge`, `maxAge`, `minGroupSize`, `maxGroupSize`, `womenOnly`,
+`eventActivityId`, `eventActivityName`, `audienceIds`, `audiences`
+(`{ id, name }[]`), `themeIds`, `themes`, `metaTitle`, `metaDescription`,
+`vibeTitle` (Title input under the “Vibe of this Product” heading, default
+`Is this trip for me?`), `packages` (`{ tier: "budget" | "standard" |
+"premium", displayName }[]`), `itinerary` (`{ startEndType, days }` with shared
+day fields including `overnightDestinationId`/`overnightDestinationName` and
+per-tier ordered `items` mixing stays, transfers, activities, notes, and meals,
+or `null`), `inclusionExclusionFaq` (`{ inclusions, exclusions, faqs }` with
+shared toggles and per-tier content, or `null`), `media` (`{ desktop, mobile }`
+with resolved image `items` and `cover` `{ type, mediaIds, items }`, or `null`),
+`activityRatings`
+(`{ categoryId, categoryName, stars }[]`),
+`createdBy`, `updatedBy`, `publishedBy`, `publishedAt`, `createdAt`,
+`updatedAt`.
+
+### Product body
+
+Create (`POST /products`) and update (`PATCH /products/:id`) accept the same
+fields:
+
+```json
+{
+  "title": "Kasauli Weekend Escape",
+  "slug": "kasauli-weekend-escape",
+  "operatedBy": "in_house",
+  "dmcName": "",
+  "productLink": "",
+  "visibility": "public",
+  "productCode": "CM-KASAULI-01",
+  "productType": "community",
+  "destinationIds": ["<destinationId>", "<destinationId>"],
+  "primaryDestinationId": "<destinationId>",
+  "startPoint": "Delhi",
+  "endPoint": "Delhi",
+  "minAge": 18,
+  "maxAge": 60,
+  "minGroupSize": 2,
+  "maxGroupSize": 12,
+  "womenOnly": false,
+  "eventActivityId": "<activityId>",
+  "audienceIds": ["<audienceId>"],
+  "themeIds": ["<themeId>"],
+  "metaTitle": "Kasauli Weekend Escape",
+  "metaDescription": "A weekend in the hills.",
+  "vibeTitle": "Is this trip for me?",
+  "packages": [{ "tier": "budget", "displayName": "Essential" }],
+  "itinerary": {
+    "startEndType": "starts_day_1",
+    "days": [
+      {
+        "kind": "day",
+        "dayNumber": 1,
+        "title": "Arrival",
+        "overnightDestinationId": "<destinationId>",
+        "description": "Settle in and explore.",
+        "tiers": {
+          "budget": {
+            "items": [
+              { "type": "stay", "stayId": "<stayId>" },
+              { "type": "meals", "meals": ["breakfast", "dinner"] }
+            ]
+          },
+          "standard": { "items": [] },
+          "premium": { "items": [] }
+        }
+      }
+    ]
+  },
+  "inclusionExclusionFaq": {
+    "inclusions": {
+      "sameForAll": false,
+      "tiers": {
+        "budget": {
+          "items": ["Handpicked stays", "Daily breakfast"],
+          "specialNotes": [
+            { "heading": "Permit requirements", "summary": "Inner line permits are arranged." }
+          ]
+        },
+        "standard": { "items": [], "specialNotes": [] },
+        "premium": { "items": [], "specialNotes": [] }
+      }
+    },
+    "exclusions": {
+      "sameForAll": true,
+      "tiers": {
+        "budget": { "items": ["Airfare"], "specialNotes": [] },
+        "standard": { "items": ["Airfare"], "specialNotes": [] },
+        "premium": { "items": ["Airfare"], "specialNotes": [] }
+      }
+    },
+    "faqs": {
+      "sameForAll": true,
+      "tiers": {
+        "budget": [{ "question": "Is airport pickup included?", "answer": "Yes." }],
+        "standard": [{ "question": "Is airport pickup included?", "answer": "Yes." }],
+        "premium": [{ "question": "Is airport pickup included?", "answer": "Yes." }]
+      }
+    }
+  },
+  "media": {
+    "desktop": {
+      "items": ["<imageMediaAssetId>", "<imageMediaAssetId>"],
+      "cover": {
+        "type": "image_carousel",
+        "mediaIds": ["<imageMediaAssetId>", "<imageMediaAssetId>"]
+      }
+    },
+    "mobile": {
+      "items": ["<imageMediaAssetId>"],
+      "cover": { "type": "video", "mediaIds": ["<videoMediaAssetId>"] }
+    }
+  },
+  "activityRatings": [{ "categoryId": "<activityCategoryOptionId>", "stars": 5 }]
+}
+```
+
+`slug` is derived from the title when omitted/blank; `operatedBy`, `visibility`, and `productType`
+have no preselected default. `dmcName` and an http(s)
+`productLink` are required only when `operatedBy` is `dmc`. Lifecycle is
+server-managed (starts `draft`; ignored if sent by clients). `destinationIds`
+must resolve through the Destination service and include `primaryDestinationId`.
+`eventActivityId` must resolve through Activities. `audienceIds` and `themeIds`
+must resolve from the option collections below. `vibeTitle` defaults to `Is this trip for me?` when omitted (1–160 chars).
+`packages` is optional on product create/update: omitting it creates a draft
+with `[]` on POST and preserves existing tiers on PATCH; when supplied it may
+contain 0–3 unique tiers from `budget`/`standard`/`premium` (canonical order is
+returned; an explicit empty list clears draft tiers) with optional `displayName`
+(1–60 chars, defaults to Budget / Standard / Premium). At least one tier is
+required to publish (see publishing checks). `itinerary` is optional on create/update (omitted creates `null` on POST and
+preserves the existing itinerary on PATCH; when supplied it is validated as
+below). `inclusionExclusionFaq` is optional on create/update: omitting it creates
+`null` on POST and preserves existing content on PATCH; each section defaults
+`sameForAll: false` with empty per-tier content. When a section's `sameForAll`
+is `true`, the canonical `budget` tier content is mirrored to `standard` and
+`premium` on save. Inclusions/exclusions accept up to 50 items (1–300 chars) and
+up to 20 special notes (`heading` 1–160, `summary` 1–1000) per tier; FAQs accept
+up to 50 entries (`question` 1–300, `answer` 1–2000) per tier.
+`media` is optional on create/update (omitted creates `null` on POST and
+preserves existing media on PATCH). Each viewport (`desktop`, `mobile`) requires
+1–30 unique image asset ids in `items` and a `cover`: `single_image` (exactly 1
+image id from `items`), `image_carousel` (2–10 unique image ids from `items`), or
+`video` (exactly 1 video asset id from Media Gallery). Image ids must resolve
+to Media Gallery image assets; video cover ids must resolve to video assets.
+`activityRatings.categoryId` values must be `activity_category` options
+from Supply Options; stars are 1–5 and each category can be rated once.
+
+### Product endpoints
+
+- `GET /products` — query `page` (≥1, default 1), `limit` (1–50, default 12),
+  `q` (title/slug/product code), `lifecycle`, `visibility`, `operatedBy`,
+  `productType`, `departureMode`, `destinationId`, `audienceId`, `themeId`;
+  returns `{ data: Product[], meta: { page, limit, total, totalPages } }`
+  sorted by `updatedAt` desc.
+- `POST /products` — create (`201 { data: Product }`); unique slug/code
+  conflicts → `409 PRODUCT_SLUG_TAKEN` / `PRODUCT_CODE_TAKEN`.
+- `GET /products/:id` — `200 { data: Product }`; unknown →
+  `404 PRODUCT_NOT_FOUND`.
+- `PATCH /products/:id` — update product fields, preserving lifecycle and
+  publication metadata (`200 { data: Product }`); unknown →
+  `404 PRODUCT_NOT_FOUND`.
+- `PUT /products/:id/packages` — replace package tiers with body
+  `{ packages: [{ tier, displayName? }] }`; drafts may save `packages: []` and
+  clear tiers (publishing still requires at least one tier); tiers must be
+  unique `budget`/`standard`/`premium` (`400 PRODUCT_PACKAGE_TIER_DUPLICATE`;
+  invalid tier → `400 VALIDATION_ERROR`); blank/invalid display name →
+  `400 PRODUCT_PACKAGE_NAME_INVALID` / `VALIDATION_ERROR`; returns
+  `200 { data: Product }` with tiers in canonical order; unknown product →
+  `404 PRODUCT_NOT_FOUND`.
+- `PUT /products/:id/itinerary` — replace the shared itinerary with body
+  `{ startEndType, days }`. `startEndType` is `starts_day_1`,
+  `starts_day_1_end_day`, `overnight_start_end_day`, or `overnight_start`.
+  Days must match the pattern (`start` first when overnight start, numbered
+  `day` entries 1..N, `end` last when end day selected); each day has `title`
+  (1–160), optional `overnightDestinationId` (must be one of the product's
+  selected `destinationIds`, or `null`), optional `description` (≤2000), and
+  `tiers: { budget, standard, premium }`, where each tier has an ordered
+  `items` array of up to 50 discriminated items: `{ type: "stay", stayId }`,
+  `{ type: "transfer", startDestinationId, startName, endDestinationId,
+endName, mode }` (`airways`/`waterways`/`railways`/`roadways`),
+  `{ type: "activity", activityId, leisure? }` (`leisure` boolean defaults
+  to `false`; `true` marks an activity the customer does on their own),
+  `{ type: "note", note }` (1–500 chars),
+  or `{ type: "meals", meals }` (`breakfast`/`lunch`/`dinner` subset). Item
+  order is preserved across types. Returns `200 { data: Product }` with each
+  each day including `overnightDestinationId` and resolved
+  `overnightDestinationName`, stay item expanded to `{ type, stayId, name,
+destination, location, starRating, typeName }`, activity items to
+  `{ type, activityId, leisure, name, destination, categoryName,
+durationMinutes }`, and transfer items to
+  `{ type, startDestinationId, startDestinationName, startName,
+endDestinationId, endDestinationName, endName, mode }`. Invalid references
+  fail with `400 PRODUCT_ITINERARY_STAY_INVALID` /
+  `PRODUCT_ITINERARY_ACTIVITY_INVALID` / `PRODUCT_ITINERARY_TRANSFER_INVALID`;
+  invalid items fail with `400 PRODUCT_ITINERARY_ITEM_INVALID` /
+  `PRODUCT_ITINERARY_NOTE_INVALID` / `PRODUCT_ITINERARY_MEAL_INVALID`; an
+  overnight destination outside the product's selected destinations fails with
+  `400 PRODUCT_ITINERARY_OVERNIGHT_INVALID`; invalid structure fails with `400 PRODUCT_ITINERARY_STRUCTURE_INVALID` /
+  `PRODUCT_ITINERARY_DAYS_REQUIRED` / `PRODUCT_ITINERARY_DAY_ORDER_INVALID`;
+  unknown product → `404 PRODUCT_NOT_FOUND`.
+- `PUT /products/:id/inclusion-exclusion-faq` — replace `inclusionExclusionFaq`
+  with body `{ inclusions?, exclusions?, faqs? }` using the shape and limits
+  above (same-for-all sections mirror `budget` content to all tiers). Returns
+  `200 { data: Product }`; invalid sections/items/notes/FAQs fail with
+  `400 PRODUCT_INCLUSION_EXCLUSION_FAQ_INVALID` / `PRODUCT_INCLUSION_INVALID` /
+  `PRODUCT_EXCLUSION_INVALID` / `PRODUCT_FAQ_INVALID` (shape errors may also
+  surface as `400 VALIDATION_ERROR`); unknown product → `404 PRODUCT_NOT_FOUND`.
+- `PUT /products/:id/media` — replace product media with body
+  `{ desktop: { items, cover }, mobile: { items, cover } }` using the limits and
+  cover rules above. Returns `200 { data: Product }` with resolved image/video
+  summaries; errors: `PRODUCT_MEDIA_INVALID`,
+  `PRODUCT_MEDIA_ITEMS_REQUIRED`, `PRODUCT_MEDIA_COVER_REQUIRED`,
+  `PRODUCT_MEDIA_COVER_INVALID`, `PRODUCT_MEDIA_ITEM_INVALID`,
+  `PRODUCT_MEDIA_VIDEO_COVER_INVALID` (400); unknown product →
+  `404 PRODUCT_NOT_FOUND`.
+- `GET /products/:id/publishing-checks` — return the publishing checklist
+  `{ ready, passed, total, checks }` where each check is
+  `{ key, label, step (1–5), passed, message }`. Checks cover Product Details,
+  Packages, Itinerary, Inclusions, Exclusions, FAQs, Desktop Images, Mobile
+  Images, Desktop Cover, and Mobile Cover. Unknown → `404 PRODUCT_NOT_FOUND`.
+- `POST /products/:id/save-draft` — save the current product as a draft
+  (`200 { data: Product }`, audit log `product.draft_saved`); already published
+  → `400 PRODUCT_LIFECYCLE_INVALID`; unknown → `404 PRODUCT_NOT_FOUND`.
+- `POST /products/:id/publish` — move `draft` → `published` only after all
+  publishing checks pass (`PRODUCT_DETAILS_INCOMPLETE`,
+  `PRODUCT_PACKAGES_REQUIRED`, `PRODUCT_ITINERARY_REQUIRED`,
+  `PRODUCT_INCLUSIONS_REQUIRED`, `PRODUCT_EXCLUSIONS_REQUIRED`,
+  `PRODUCT_FAQ_REQUIRED`, `PRODUCT_MEDIA_ITEMS_REQUIRED`,
+  `PRODUCT_MEDIA_COVER_REQUIRED`), recording `publishedBy`/`publishedAt`
+  (`200 { data: Product }`); repeat → `400 PRODUCT_LIFECYCLE_INVALID`; unknown
+  → `404 PRODUCT_NOT_FOUND`.
+- `GET /products/audiences` / `GET /products/themes` — return seeded/saved
+  options ordered by `sortOrder`:
+  `{ data: [{ id, name, sortOrder }] }`.
+- `POST /products/audiences` / `POST /products/themes` — body `{ name }`
+  (`201 { data }`); duplicate case-insensitive name →
+  `409 PRODUCT_AUDIENCE_NAME_TAKEN` / `PRODUCT_THEME_NAME_TAKEN`; invalid name
+  → `400 VALIDATION_ERROR` / `PRODUCT_AUDIENCE_NAME_INVALID` /
+  `PRODUCT_THEME_NAME_INVALID`.
+
+Product validation error codes include `PRODUCT_TITLE_INVALID`,
+`PRODUCT_SLUG_INVALID`, `PRODUCT_OPERATED_BY_INVALID`,
+`PRODUCT_DMC_NAME_INVALID`, `PRODUCT_DMC_LINK_INVALID`,
+`PRODUCT_VISIBILITY_INVALID`, `PRODUCT_CODE_INVALID`, `PRODUCT_TYPE_INVALID`,
+`PRODUCT_DESTINATION_INVALID`, `PRODUCT_PRIMARY_DESTINATION_REQUIRED`,
+`PRODUCT_PRIMARY_DESTINATION_INVALID`, `PRODUCT_AGE_RANGE_INVALID`,
+`PRODUCT_GROUP_SIZE_INVALID`, `PRODUCT_EVENT_ACTIVITY_INVALID`,
+`PRODUCT_AUDIENCE_INVALID`, `PRODUCT_THEME_INVALID`,
+`PRODUCT_ACTIVITY_RATING_INVALID`, `PRODUCT_ACTIVITY_CATEGORY_INVALID`,
+`PRODUCT_PACKAGES_REQUIRED`, `PRODUCT_PACKAGES_INVALID`,
+`PRODUCT_PACKAGE_TIER_INVALID`, `PRODUCT_PACKAGE_TIER_DUPLICATE`,
+`PRODUCT_PACKAGE_NAME_INVALID`, `PRODUCT_ITINERARY_REQUIRED`,
+`PRODUCT_ITINERARY_INVALID`, `PRODUCT_ITINERARY_START_END_TYPE_INVALID`,
+`PRODUCT_ITINERARY_DAYS_INVALID`, `PRODUCT_ITINERARY_DAYS_REQUIRED`,
+`PRODUCT_ITINERARY_ITEM_INVALID`, `PRODUCT_ITINERARY_DAY_INVALID`,
+`PRODUCT_ITINERARY_DAY_TITLE_INVALID`,
+`PRODUCT_ITINERARY_DAY_ORDER_INVALID`, `PRODUCT_ITINERARY_STRUCTURE_INVALID`,
+`PRODUCT_ITINERARY_OVERNIGHT_INVALID`, `PRODUCT_ITINERARY_DESCRIPTION_INVALID`,
+`PRODUCT_ITINERARY_TIER_INVALID`, `PRODUCT_ITINERARY_STAY_INVALID`,
+`PRODUCT_ITINERARY_ACTIVITY_INVALID`, `PRODUCT_ITINERARY_TRANSFER_INVALID`,
+`PRODUCT_ITINERARY_NOTE_INVALID`, `PRODUCT_ITINERARY_MEAL_INVALID`,
+`PRODUCT_INCLUSION_EXCLUSION_FAQ_INVALID`, `PRODUCT_INCLUSION_INVALID`,
+`PRODUCT_EXCLUSION_INVALID`, `PRODUCT_FAQ_INVALID`, `PRODUCT_MEDIA_INVALID`,
+`PRODUCT_MEDIA_ITEMS_REQUIRED`, `PRODUCT_MEDIA_COVER_REQUIRED`,
+`PRODUCT_MEDIA_COVER_INVALID`, `PRODUCT_MEDIA_ITEM_INVALID`,
+`PRODUCT_MEDIA_VIDEO_COVER_INVALID`, `PRODUCT_DETAILS_INCOMPLETE`,
+`PRODUCT_INCLUSIONS_REQUIRED`, `PRODUCT_EXCLUSIONS_REQUIRED`,
+`PRODUCT_FAQ_REQUIRED`, and `PRODUCT_LIFECYCLE_INVALID`.
+
 ## Error envelope
 
 All errors return JSON:

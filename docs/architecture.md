@@ -32,19 +32,22 @@ src/
 │   ├── entities/destination-category.entity.ts # Destination taxonomy
 │   ├── entities/media-folder.entity.ts       # Media gallery folder invariants
 │   ├── entities/media-asset.entity.ts        # Media image/video asset invariants + metadata
+│   ├── entities/product.entity.ts            # Product catalogue invariants + lifecycle
+│   ├── entities/product-option.entity.ts     # Product audience/theme option masters
 │   ├── entities/import-job.entity.ts         # Import job progress/error types
 │   ├── entities/audit-log.entity.ts          # Audit log record types
 │   ├── services/geo-text.ts                  # Unicode normalization/tokenize/Levenshtein
 │   ├── services/media-type.ts                # Image/video format detection from magic bytes
 │   ├── repositories/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.repository.ts
 │   ├── repositories/{geo,destination,destination-category,import-job,audit-log,media-folder,media-asset}.repository.ts
+│   ├── repositories/{product,product-option}.repository.ts
 │   └── errors/domain.error.ts               # transport-agnostic business errors
 ├── application/
 │   ├── constants/permission-catalog.ts      # Permission key labels/descriptions
 │   ├── dtos/{stay,supply-option,transport,activity,user,access,ref}.dto.ts
-│   ├── dtos/{geo,destination,import-job,media}.dto.ts
+│   ├── dtos/{geo,destination,import-job,media,product}.dto.ts
 │   ├── mappers/{stay,supply-option,transport,activity,user,access}.mapper.ts
-│   ├── mappers/{geo,destination,media}.mapper.ts
+│   ├── mappers/{geo,destination,media,product}.mapper.ts
 │   ├── services/{supply-option,user-reference}-validator.ts
 │   ├── services/{geo-lookup,destination-lookup,destination-reference-resolver}.ts
 │   ├── services/effective-permissions.ts    # combines department + designation rules
@@ -65,6 +68,8 @@ src/
 │   ├── use-cases/destination-categories/destination-category.use-cases.ts
 │   ├── use-cases/geo-imports/geo-import.use-cases.ts
 │   ├── use-cases/media/media.use-cases.ts
+│   ├── use-cases/products/product.use-cases.ts
+│   ├── use-cases/products/product-option.use-cases.ts
 │   ├── ports/geo-import.port.ts
 │   └── errors/application.error.ts          # use-case errors mapped to HTTP
 ├── infrastructure/
@@ -80,16 +85,17 @@ src/
 │       ├── strip-document-meta.ts            # Strip domain id/timestamps before writes
 │       ├── models/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.model.ts
 │       ├── models/{country,geo-place,geo-place-name,geo-place-relation,geo-feature-class,geo-feature-code,destination-category,destination,import-job,audit-log,media-folder,media-asset}.model.ts
+│       ├── models/{product,product-option}.model.ts
 │       ├── mappers/{stay,supply-option,transport,activity,user,department,designation,permission-rule}.mapper.ts
-│       ├── mappers/{geo,destination,media}.mapper.ts
-│       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule,geo,destination,destination-category,import-job,audit-log,media-folder,media-asset}.repository.ts
+│       ├── mappers/{geo,destination,media,product}.mapper.ts
+│       └── repositories/mongoose-{stay,supply-option,transport,activity,user,department,designation,permission-rule,geo,destination,destination-category,import-job,audit-log,media-folder,media-asset,product,product-option}.repository.ts
 ├── presentation/http/
 │   ├── controllers/{auth,stay,transport,activity,supply-option,user,department,designation,permission}.controller.ts
-│   ├── controllers/{geo,destination,destination-category,geo-import,media}.controller.ts
+│   ├── controllers/{geo,destination,destination-category,geo-import,media,product}.controller.ts
 │   ├── schemas/{auth,stay,transport,activity,supply-option,user,access}.schemas.ts
-│   ├── schemas/{geo,destination,geo-import,media}.schemas.ts
+│   ├── schemas/{geo,destination,geo-import,media,product}.schemas.ts
 │   ├── routes/{api,stay,transport,activity,supply-option,user,department,designation,permission}.routes.ts
-│   ├── routes/{geo,destination,destination-category,geo-import,media}.routes.ts
+│   ├── routes/{geo,destination,destination-category,geo-import,media,product}.routes.ts
 │   ├── middlewares/{auth,error-handler,not-found,media-upload}.middleware.ts
 │   └── middlewares/permission.middleware.ts
 ├── main/
@@ -240,6 +246,33 @@ other layer instantiates adapters. New modules extend the container and router.
   leading bytes and size on completion); local development uses the multipart
   backend upload. Media routes and the frontend Media tab / picker require
   `media.manage`.
+- Product catalogue collections: `products` (title, unique lowercase `slug`,
+  `operatedBy`/`dmcName`/`productLink`, `visibility`, `lifecycle`
+  (`draft`/`published`) with `publishedBy`/`publishedAt`, unique uppercase
+  `productCodeKey`, `productType`, derived `departureMode`, `destinationIds`
+  with `primaryDestinationId`, `startPoint`/`endPoint`, age/group ranges,
+  `womenOnly`, `eventActivityId`, `audienceIds`, `themeIds`, `metaTitle`,
+  `metaDescription`, `vibeTitle` (default `Is this trip for me?`), `packages`
+  (canonical `budget`/`standard`/`premium` tier + editable website
+  `displayName`), `itinerary` (shared `startEndType` + day-wise titles /
+  overnight destination id (from the product's selected destinations) /
+  description with independent ordered Budget, Standard, and Premium item lists
+  mixing stays, transfers, activities, notes, meals), `inclusionExclusionFaq`
+  (nullable `{ inclusions, exclusions, faqs }`: inclusion/exclusion sections
+  with `sameForAll` + per-tier ordered `items` and `specialNotes`
+  `{ heading, summary }`, and FAQ sections with `sameForAll` + per-tier ordered
+  `{ question, answer }` lists; when `sameForAll` is true budget content is
+  mirrored to standard/premium), `media` (nullable `{ desktop, mobile }`;
+  each viewport has ordered image asset id `items` and a required `cover` of
+  `single_image`, `image_carousel`, or `video` with `mediaIds`), `activityRatings`,
+  `createdBy`/
+  `updatedBy`), `product_audiences` (defaults Solo, Friends, Family, Couple),
+  and `product_themes` (defaults Weekend Getaways, Adventure, Luxury, Culture,
+  Festivals, Wellness, Romantic Escapes). Product option collections store
+  unique case-insensitive `nameKey` and `sortOrder` and are lazily seeded on
+  first list. Product APIs resolve destinations via `DestinationReferencePort`
+  and event activities via `ActivityRepository`; all product routes and the
+  frontend Product tab require `product.manage`.
 - Photo URLs (stay photos, transport `photoUrl`, activity `photos`, and
   destination `images`) are still stored as strings; the media service supplies
   the gallery and URL chosen through the shared media picker dialog in these
@@ -302,9 +335,11 @@ archive/verify/publish/category.manage/import.manage`; backend permission
   ranking/fuzzy semantics are not available without Atlas Search.
 - Authentication is enforced by the backend: Google ID tokens are verified and
   exchanged for HS256 JWT access tokens; every `/api/v1` route except
-  `POST /auth/google` requires a Bearer token. Permission-based RBAC visibility
-  remains frontend-only; the API stores permission rules and resolves effective
-  permissions via the union of department and designation rules.
+  `POST /auth/google` requires a Bearer token. The API stores permission rules
+  and resolves effective permissions via the union of department and
+  designation rules; destination, media, and product routes enforce their keys
+  with `createPermissionMiddleware`, while frontend route/sidebar visibility
+  uses the same effective permissions.
 
 ## Testing
 
@@ -325,4 +360,15 @@ sole primary identifier, ADR-0003 records the destination geo master/import/RBAC
 decision, ADR-0004 records media gallery storage on S3 with backend-proxied
 uploads (superseded by ADR-0005), and ADR-0005 records the video/metadata
 support and direct S3 uploads for large media; ADR-0006 records the
-`website-database-store/media-service/` key layout under the S3 bucket.
+`website-database-store/media-service/` key layout under the S3 bucket;
+ADR-0007 records the product catalogue model, option collections, and stepper
+shell; ADR-0008 records canonical package tiers with editable website labels;
+ADR-0009 records the shared day-wise itinerary with per-tier content;
+ADR-0010 records the stepper autosave and local draft persistence strategy;
+ADR-0011 records the inclusion/exclusion/special-note/FAQ model, shared
+`sameForAll` mirroring, and the fourth stepper step; ADR-0012 records the
+desktop/mobile product media model, cover variants, and the fifth stepper step
+(superseded for upload entry points by ADR-0013, which uses the Media Gallery
+picker upload flow for product media); ADR-0014 records server-side publishing
+checks, Save Draft, and the sixth Publish stepper screen; ADR-0015 records
+optional draft package tiers and selected-tier-only authoring in Steps 3–4.
